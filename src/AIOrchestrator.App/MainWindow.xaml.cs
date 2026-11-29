@@ -130,6 +130,14 @@ public sealed partial class MainWindow : Window
         });
         details.Children.Add(new TextBlock
         {
+            Text = $"Action fingerprint: {record.ActionHash}",
+            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+            FontSize = 12,
+            Opacity = 0.7,
+            TextWrapping = TextWrapping.Wrap
+        });
+        details.Children.Add(new TextBlock
+        {
             Text = $"Expires: {record.ExpiresAt.LocalDateTime:g}",
             Opacity = 0.65
         });
