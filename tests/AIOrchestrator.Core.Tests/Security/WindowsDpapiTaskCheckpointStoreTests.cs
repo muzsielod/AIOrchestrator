@@ -21,8 +21,7 @@ public sealed class WindowsDpapiTaskCheckpointStoreTests
         var files = Directory.GetFiles(directory, "*.dpapi");
         var file = Assert.Single(files);
         var encrypted = await File.ReadAllBytesAsync(file);
-        Assert.NotEqual(content, encrypted);
-        Assert.DoesNotContain(content, encrypted);
+        Assert.Equal(-1, encrypted.AsSpan().IndexOf(content));
         var restored = await store.LoadAsync(reference, CancellationToken.None);
         Assert.Equal(content, restored);
 
