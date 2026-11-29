@@ -85,11 +85,16 @@ public sealed class WindowsDpapiTaskCheckpointStore : ITaskCheckpointStore
         if (!File.Exists(path))
             return null;
 
-        var info = new FileInfo(path);
-        if (info.Length <= 0 || info.Length > MaximumCiphertextBytes)
-            throw new InvalidDataException("Protected checkpoint has an invalid size.");
+        byte[] protectedBytes;
+        await using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
+        {
+            if (stream.Length <= 0 || stream.Length > MaximumCiphertextBytes)
+                throw new InvalidDataException("Protected checkpoint has an invalid size.");
+            protectedBytes = new byte[checked((int)stream.Length)];
+            await stream.ReadExactlyAsync(protectedBytes, cancellationToken).ConfigureAwait(false);
+        }
 
-        var protectedBytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -152,7 +157,7 @@ public sealed class WindowsDpapiTaskCheckpointStore : ITaskCheckpointStore
             if (!CryptUnprotectData(ref input, out description, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero,
                 UiForbidden, out output))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not unprotect task checkpoint with DPAPI.");
-            return CopyAndClear(output);
+            return CopyAndClear(output, MaximumCheckpointBytes);
         }
         finally
         {
@@ -170,9 +175,9 @@ public sealed class WindowsDpapiTaskCheckpointStore : ITaskCheckpointStore
         return new DataBlob { Size = bytes.Length, Data = pointer };
     }
 
-    private static byte[] CopyAndClear(DataBlob blob)
+    private static byte[] CopyAndClear(DataBlob blob, int maximumSize)
     {
-        if (blob.Size < 0 || blob.Size > MaximumCiphertextBytes)
+        if (blob.Size < 0 || blob.Size > maximumSize || (blob.Size > 0 && blob.Data == IntPtr.Zero))
             throw new InvalidDataException("DPAPI returned an invalid checkpoint size.");
         var result = new byte[blob.Size];
         if (result.Length > 0)
