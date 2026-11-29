@@ -6,6 +6,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AIOrchestrator.Core", "src\
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AIOrchestrator.Core.Tests", "tests\AIOrchestrator.Core.Tests\AIOrchestrator.Core.Tests.csproj", "{A1C9B4D2-2D43-4A89-8E9C-1A0D4C7B5E02}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AIOrchestrator.Infrastructure", "src\AIOrchestrator.Infrastructure\AIOrchestrator.Infrastructure.csproj", "{B2D8E5F3-3E54-4B90-9F1D-2B1E5C8A6F03}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
