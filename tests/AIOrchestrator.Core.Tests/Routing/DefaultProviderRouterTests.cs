@@ -118,6 +118,22 @@ public sealed class DefaultProviderRouterTests
         Assert.Null(result.SelectedProviderId);
     }
 
+    [Fact]
+    public void Select_RejectsUnknownContextCapacityWhenTaskEstimateIsProvided()
+    {
+        var unknownContext = Candidate("unknown-context", CostClass.FreeVerified) with
+        {
+            Model = Model("unknown-context", CostClass.FreeVerified, contextWindowTokens: null)
+        };
+
+        var result = _router.Select(
+            Requirements(),
+            [unknownContext],
+            UsagePolicyMode.FreeOnly);
+
+        Assert.Null(result.SelectedProviderId);
+    }
+
     private static TaskRequirements Requirements(bool needsImages = false) =>
         new(needsImages, false, false, 100, "test");
 
@@ -134,11 +150,12 @@ public sealed class DefaultProviderRouterTests
     private static ModelDescriptor Model(
         string providerId,
         CostClass costClass,
-        bool imageInput = true) =>
+        bool imageInput = true,
+        int? contextWindowTokens = 10_000) =>
         new(
             providerId,
             "model",
             providerId,
-            new ModelCapabilities(true, true, true, imageInput, true, true, 10_000),
+            new ModelCapabilities(true, true, true, imageInput, true, true, contextWindowTokens),
             costClass);
 }
