@@ -17,7 +17,8 @@ public enum OperationalEventCode
     LocalTaskStarted = 2,
     LocalTaskCompleted = 3,
     LocalTaskFailed = 4,
-    LocalTaskCancelled = 5
+    LocalTaskCancelled = 5,
+    WaitResumeTickFailed = 6
 }
 
 public enum OperationalOutcome
