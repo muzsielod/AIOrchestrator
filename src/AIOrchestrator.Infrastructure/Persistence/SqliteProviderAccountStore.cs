@@ -38,6 +38,10 @@ public sealed class SqliteProviderAccountStore : IProviderAccountStore
         ArgumentNullException.ThrowIfNull(account);
         if (account.AccountId == Guid.Empty) throw new ArgumentException("Account ID must not be empty.", nameof(account));
         ArgumentException.ThrowIfNullOrWhiteSpace(account.ProviderId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(account.DisplayName);
+        if (!Enum.IsDefined(account.AuthenticationKind) || !Enum.IsDefined(account.ConnectionState) ||
+            !Enum.IsDefined(account.Entitlement) || !Enum.IsDefined(account.Billing))
+            throw new ArgumentException("Provider account contains an unsupported enum value.", nameof(account));
         ArgumentException.ThrowIfNullOrWhiteSpace(account.SecretReferenceId);
         if (account.SecretReferenceId.Length > 40 &&
             (account.SecretReferenceId.StartsWith("sk-", StringComparison.OrdinalIgnoreCase) ||
@@ -94,8 +98,13 @@ public sealed class SqliteProviderAccountStore : IProviderAccountStore
         {
             cancellationToken.ThrowIfCancellationRequested();
             ArgumentNullException.ThrowIfNull(account);
+            if (account.AccountId == Guid.Empty) throw new InvalidDataException("Legacy account metadata has an empty account ID.");
             ArgumentException.ThrowIfNullOrWhiteSpace(account.ProviderId);
+            ArgumentException.ThrowIfNullOrWhiteSpace(account.DisplayName);
             ArgumentException.ThrowIfNullOrWhiteSpace(account.SecretReferenceId);
+            if (!Enum.IsDefined(account.AuthenticationKind) || !Enum.IsDefined(account.ConnectionState) ||
+                !Enum.IsDefined(account.Entitlement) || !Enum.IsDefined(account.Billing))
+                throw new InvalidDataException("Legacy account metadata contains an unsupported enum value.");
             if (account.SecretReferenceId.Length > 40 &&
                 (account.SecretReferenceId.StartsWith("sk-", StringComparison.OrdinalIgnoreCase) ||
                  account.SecretReferenceId.Contains("Bearer ", StringComparison.OrdinalIgnoreCase)))
