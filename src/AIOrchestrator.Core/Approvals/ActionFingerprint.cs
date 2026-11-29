@@ -28,8 +28,15 @@ public static class ActionFingerprint
     {
         ArgumentNullException.ThrowIfNull(action);
         var expected = Create(action.Kind, action.Target, action.Summary, action.ExpiresAt);
-        return CryptographicOperations.FixedTimeEquals(
-            Convert.FromHexString(expected),
-            Convert.FromHexString(action.ActionHash));
+        try
+        {
+            return CryptographicOperations.FixedTimeEquals(
+                Convert.FromHexString(expected),
+                Convert.FromHexString(action.ActionHash));
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 }
