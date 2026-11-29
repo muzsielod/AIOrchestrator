@@ -33,7 +33,14 @@ public sealed record ApprovalRecord(
     string ActionHash,
     ApprovalState State,
     DateTimeOffset? DecidedAt,
-    DateTimeOffset ExpiresAt);
+    DateTimeOffset ExpiresAt)
+{
+    // Auditable action description only; never persist request bodies or credentials.
+    public ProposedActionKind? ActionKind { get; init; }
+    public string? Target { get; init; }
+    public string? Summary { get; init; }
+    public DateTimeOffset? RequestedAt { get; init; }
+}
 
 public interface IApprovalService
 {
