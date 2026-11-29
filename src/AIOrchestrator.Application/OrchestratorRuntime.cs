@@ -51,7 +51,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public static OrchestratorRuntime CreateForCurrentUser(
         string? dataDirectory = null,
         Uri? ollamaEndpoint = null,
-        HttpClient? ollamaHttpClient = null,
+        HttpMessageHandler? ollamaHandler = null,
         bool enableLocalOllama = true)
     {
         if (!OperatingSystem.IsWindows())
@@ -65,7 +65,7 @@ public sealed class OrchestratorRuntime : IDisposable
         var approvals = new JsonApprovalService(Path.Combine(root, "approvals.json"));
         var secrets = new WindowsCredentialManagerSecretStore();
         var providers = new ProviderRegistry();
-        var ollama = new OllamaLocalProvider(ollamaHttpClient, ollamaEndpoint);
+        var ollama = new OllamaLocalProvider(ollamaHandler, ollamaEndpoint);
         providers.Register(ollama);
 
         var localCatalog = new LocalProviderCatalogService(ollama, enableLocalOllama);
