@@ -79,7 +79,7 @@ public sealed partial class MainWindow : Window
             {
                 ApprovalItems.Children.Add(new Border
                 {
-                    Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
+                    Background = new SolidColorBrush(Color.FromArgb(255, 38, 41, 48)),
                     CornerRadius = new CornerRadius(12),
                     Padding = new Thickness(20),
                     Child = new StackPanel
