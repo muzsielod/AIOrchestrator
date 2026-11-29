@@ -181,17 +181,51 @@ public sealed class SqliteApprovalService : IApprovalService
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (record.ActionId == Guid.Empty || record.ActionHash.Length != 64 ||
-                record.ActionKind is null || string.IsNullOrWhiteSpace(record.Target) ||
-                string.IsNullOrWhiteSpace(record.Summary) || record.RequestedAt is null)
+                !record.ActionHash.All(Uri.IsHexDigit) || record.ActionKind is null ||
+                !Enum.IsDefined(record.ActionKind.Value) || !Enum.IsDefined(record.State) ||
+                string.IsNullOrWhiteSpace(record.Target) || string.IsNullOrWhiteSpace(record.Summary) ||
+                record.RequestedAt is null || record.RequestedAt > record.ExpiresAt ||
+                (record.State is ApprovalState.Approved or ApprovalState.Rejected &&
+                 (record.DecidedAt is null || record.DecidedAt < record.RequestedAt || record.DecidedAt >= record.ExpiresAt)))
                 throw new InvalidDataException("Legacy approval data contains an invalid record; import was stopped.");
+
             await using var connection = await _database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-            await using var command = connection.CreateCommand();
-            command.CommandText = """
-                INSERT OR IGNORE INTO approval_records(action_id, action_hash, state, decided_at, expires_at, action_kind, target, summary, requested_at)
-                VALUES ($id, $hash, $state, $decided, $expires, $kind, $target, $summary, $requested);
-                """;
-            BindRecord(command, record);
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            int inserted;
+            await using (var command = connection.CreateCommand())
+            {
+                command.Transaction = (SqliteTransaction)transaction;
+                command.CommandText = """
+                    INSERT OR IGNORE INTO approval_records(action_id, action_hash, state, decided_at, expires_at, action_kind, target, summary, requested_at)
+                    VALUES ($id, $hash, $state, $decided, $expires, $kind, $target, $summary, $requested);
+                    """;
+                BindRecord(command, record);
+                inserted = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (inserted > 0)
+            {
+                await SqliteAuditEventStore.InsertHistoricalAsync(connection, (SqliteTransaction)transaction,
+                    "ApprovalRequested", "Approval", record.ActionId.ToString("D"),
+                    "Imported legacy approval request.", record.RequestedAt.Value, cancellationToken).ConfigureAwait(false);
+                if (record.State is ApprovalState.Approved or ApprovalState.Rejected && record.DecidedAt is not null)
+                {
+                    var eventType = record.State == ApprovalState.Approved ? "ApprovalApproved" : "ApprovalRejected";
+                    var summary = record.State == ApprovalState.Approved
+                        ? "Imported legacy approval decision."
+                        : "Imported legacy rejection decision.";
+                    await SqliteAuditEventStore.InsertHistoricalAsync(connection, (SqliteTransaction)transaction,
+                        eventType, "Approval", record.ActionId.ToString("D"), summary,
+                        record.DecidedAt.Value, cancellationToken).ConfigureAwait(false);
+                }
+                else if (record.State == ApprovalState.Expired)
+                {
+                    await SqliteAuditEventStore.InsertHistoricalAsync(connection, (SqliteTransaction)transaction,
+                        "ApprovalExpired", "Approval", record.ActionId.ToString("D"),
+                        "Imported expired legacy approval request.", record.ExpiresAt, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
