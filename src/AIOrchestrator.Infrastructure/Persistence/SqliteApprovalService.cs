@@ -180,7 +180,7 @@ public sealed class SqliteApprovalService : IApprovalService
         foreach (var record in records)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (record.ActionId == Guid.Empty || record.ActionHash.Length != 64 ||
+            if (record.ActionId == Guid.Empty || string.IsNullOrEmpty(record.ActionHash) || record.ActionHash.Length != 64 ||
                 !record.ActionHash.All(Uri.IsHexDigit) || record.ActionKind is null ||
                 !Enum.IsDefined(record.ActionKind.Value) || !Enum.IsDefined(record.State) ||
                 string.IsNullOrWhiteSpace(record.Target) || string.IsNullOrWhiteSpace(record.Summary) ||
