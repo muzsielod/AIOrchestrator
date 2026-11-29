@@ -1,4 +1,4 @@
-# Secure Credential and Approval Storage
+# Secure Credential and Application Data Storage
 
 ## Provider credentials
 
@@ -11,23 +11,38 @@
 - The managed input/output contract uses `string`, so plaintext necessarily exists briefly in process memory during calls. The implementation clears temporary UTF-8 byte buffers and unmanaged write buffers; it cannot erase immutable .NET strings.
 - The implementation refuses to run on non-Windows platforms. Do not replace it with plaintext file storage as a development fallback.
 
-Credential Manager protects stored blobs using Windows' per-user credential protection. It does not protect a credential from malware or a process already running as the same user. Do not log secrets, include them in exceptions, or put them in provider-account JSON.
+Credential Manager protects stored blobs using Windows' per-user credential protection. It does not protect a credential from malware or a process already running as the same user. Do not log secrets, include them in exceptions, or put them in provider-account metadata.
 
-## Durable approvals
+## SQLite application database
 
-`JsonApprovalService` implements `IApprovalService` with a versioned JSON document.
+The desktop runtime uses `%LOCALAPPDATA%\\AIOrchestrator\\orchestrator.db` through `SqliteOrchestratorDatabase`.
 
-- It persists action ID, SHA-256 action fingerprint, action kind, target, human-readable summary, request time, expiry, state, and decision time.
-- It deliberately does not persist prompts, source files, provider payloads, access tokens, or API keys.
-- Writes use a temporary file in the same directory, flush the file, and atomically replace the store.
-- A named mutex serializes read/modify/write operations between application processes using the same normalized path.
+- Schema migrations are versioned using SQLite `PRAGMA user_version` and recorded in `schema_migrations`.
+- Migration startup uses an immediate SQLite transaction, a busy timeout, WAL journaling, and full synchronous durability.
+- Provider-account metadata and approval records are stored in separate tables. Credential values are not stored in either table; only opaque Credential Manager references are persisted.
+- Existing `provider-accounts.json` and `approvals.json` files are imported idempotently when present. Source files are retained unchanged as recovery backups.
+- An unsupported future schema version, malformed legacy approvals, or database I/O failure stops startup rather than silently replacing data.
+
+SQLite is local application storage, not a tamper-proof security boundary. A process running as the signed-in user can access or modify the database file. The approval invocation gate must continue to re-check the exact action fingerprint and billing policy immediately before execution.
+
+## Approval history and audit events
+
+`SqliteApprovalService` implements `IApprovalService` using transactional SQLite operations.
+
+- Approval requests persist action ID, SHA-256 fingerprint, action kind, target, human-readable summary, request time, expiry, state, and decision time.
+- Approval state changes and their audit events are committed in the same transaction.
 - Duplicate action IDs and repeat decisions are rejected. Expired approvals cannot authorize an invocation.
-- Unsupported schemas, malformed JSON, invalid records, and I/O errors fail closed. The service never resets a corrupt store to an empty approval set.
+- Historical JSON approvals are imported with their original request and decision timestamps.
+- Prompts, source files, provider payloads, access tokens, and API keys are not stored in approval records or audit events.
 
-Use a per-user path beneath `%LOCALAPPDATA%\AIOrchestrator` (for example `approvals.json`). Keep the directory private to the signed-in Windows user and do not place the file on a shared/network location. The service accepts a path rather than silently choosing a location so the application composition root can control its data directory and permissions.
+The audit ledger records safe operational metadata for approval and provider-account events. SQLite triggers reject ordinary UPDATE and DELETE statements against the audit table. This is append-only application history, not cryptographic or remote tamper evidence; a user with database-file access can still replace the database or its schema.
 
-The store is durable application state, not a tamper-proof external audit service. A local administrator or a process with the user's permissions can modify local files. The invocation coordinator must continue to re-check the exact action fingerprint and billing policy immediately before provider execution.
+The audit browser bounds each query to at most 500 records (the UI currently requests 200) and supports text search and event-family filtering. It does not expose prompts, source content, provider request/response bodies, or credentials.
+
+## Recovery
+
+Back up `orchestrator.db` while the application is closed, or use a SQLite-aware backup mechanism that includes the WAL state. Keep the retained legacy JSON files until a verified backup exists. Credential Manager secrets are separate from the SQLite database; copying the database alone does not back up provider credentials.
 
 ## Validation
 
-The CI workflow runs the full solution on Ubuntu and Windows. The Windows job exercises an actual Credential Manager write/read/delete round trip; the non-Windows test run validates platform guards and input validation only.
+CI runs the full solution on Ubuntu and Windows and separately builds the WinUI desktop project on Windows. SQLite tests cover schema migration, future-schema rejection, provider-account persistence, exact-action approvals, audit append-only triggers, and idempotent legacy JSON import.
