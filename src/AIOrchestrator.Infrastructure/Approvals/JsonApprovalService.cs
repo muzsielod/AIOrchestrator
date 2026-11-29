@@ -60,6 +60,31 @@ public sealed class JsonApprovalService : IApprovalService
         }, cancellationToken);
     }
 
+    public Task<IReadOnlyList<ApprovalRecord>> GetPendingAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return WithLockAsync(records =>
+        {
+            var now = _timeProvider.GetUtcNow();
+            var changed = false;
+            foreach (var id in records.Keys.ToArray())
+            {
+                var record = records[id];
+                if (record.State == ApprovalState.Pending && record.ExpiresAt <= now)
+                {
+                    records[id] = record with { State = ApprovalState.Expired };
+                    changed = true;
+                }
+            }
+
+            IReadOnlyList<ApprovalRecord> pending = records.Values
+                .Where(record => record.State == ApprovalState.Pending)
+                .OrderBy(record => record.ExpiresAt)
+                .ToArray();
+            return (pending, changed);
+        }, cancellationToken);
+    }
+
     public Task<bool> IsApprovedForExactActionAsync(Guid actionId, string actionHash, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
