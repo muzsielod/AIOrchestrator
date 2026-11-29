@@ -27,7 +27,8 @@ This matrix is an implementation investigation list, not a blanket claim of prov
 | OpenAI ChatGPT | Official ChatGPT OAuth integration where supported | A published OmniRoute release describes sign-in for eligible public Responses API requests. This is not the same as automating ChatGPT Web. Verify current OpenAI authorization and plan restrictions. |
 | OpenAI Codex | Official Codex OAuth/device flow where supported | Codex product entitlement and API-key billing are distinct. |
 | Anthropic Claude Code | Claude Code OAuth / documented setup-token flow, only if terms permit the intended third-party client | This is Claude Code product authentication, not a general Claude.ai web-session integration. |
-| Google Gemini CLI | Official Gemini CLI OAuth where supported | Distinguish Gemini CLI access from Gemini web-app subscription and Gemini Developer API access. |
+| GitHub Copilot CLI | Official Copilot CLI OAuth browser/device flow | Initial account-linking adapter delegates login to the official CLI; SDK inference and quota preflight remain disabled until billing safety is verified. |
+| Google Gemini CLI | Official Gemini CLI OAuth where supported | Distinguish Gemini CLI access from Gemini web-app subscription and Gemini Developer API access. Direct third-party use of Gemini CLI OAuth is restricted by Google's published terms; do not reuse its consumer OAuth token in this app. |
 | Google Gemini Developer API | Official developer credentials / supported Google authorization | API free-tier limits and billing are separate from consumer Gemini subscription benefits. |
 | DeepSeek | Official API key | Do not reuse DeepSeek web-app sessions. |
 | Groq | Official API key | Developer API account and quotas. |
