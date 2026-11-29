@@ -81,7 +81,7 @@ public sealed class WindowsCredentialManagerSecretStore : ISecretStore
                 (credential.CredentialBlobSize > 0 && credential.CredentialBlob == IntPtr.Zero))
                 throw new InvalidDataException("Credential Manager returned an invalid credential blob.");
 
-            var bytes = new byte[credential.CredentialBlobSize];
+            var bytes = new byte[checked((int)credential.CredentialBlobSize)];
             try
             {
                 if (bytes.Length > 0)
