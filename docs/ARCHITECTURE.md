@@ -1,0 +1,37 @@
+# Architecture
+
+## Design
+Use a modular monolith. The desktop application owns policy and orchestration; provider gateways are optional transport/routing components.
+
+## Layers
+- Presentation: WinUI 3 views and view models.
+- Application: task orchestration, conversations, project context and approval workflows.
+- Core: provider contracts, routing models, cost policy, task state and approval domain.
+- Infrastructure: provider adapters, optional OmniRoute/LiteLLM adapter, GitHub API, SQLite, Windows secret store, Git worktrees and command execution.
+
+## Routing sequence
+1. Classify the request and required capabilities.
+2. Identify allowed data handling and attachment constraints.
+3. Discover eligible provider/model candidates.
+4. Filter by authentication, capabilities, health, user preferences and cost policy.
+5. In FreeOnly mode, reject Paid and Unknown cost classes.
+6. Rank remaining candidates by capability fit, verified quota, reliability, latency and user preference.
+7. Execute with bounded retries and cancellation.
+8. On rate limit or transient failure, try another eligible candidate.
+9. Preserve task context and show provider transitions.
+10. Record provenance, usage confidence and errors.
+
+## Optional gateway evaluation
+Evaluate OmniRoute and LiteLLM as replaceable adapters. Before adopting either, verify current license and dependencies, Windows deployment, provider-specific authentication compliance, quota-data accuracy, secret handling, local network exposure, paid-fallback defaults and central policy enforcement.
+
+The gateway must not bypass the application's cost policy. All requests pass through the application's policy enforcement point.
+
+## Data storage
+SQLite stores provider metadata and secret references, model capability snapshots, projects and exclusions, conversations, messages, tasks, task attempts, agent runs, approval requests, usage records and GitHub metadata.
+
+Credentials remain in Windows Credential Manager or DPAPI-protected storage.
+
+## Initial domain contracts
+IAiProvider, IProviderRegistry, IProviderRouter, ICostPolicy, ICredentialStore, IApprovalService, ITaskOrchestrator, IGitHubService and IWorkspaceExecutor.
+
+Keep provider-specific request/response types inside adapters; normalize them at the boundary.
