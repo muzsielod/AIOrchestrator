@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="../AIOrchestrator.Core/AIOrchestrator.Core.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Copilot.SDK" Version="2.0.4" />
   </ItemGroup>
 </Project>
