@@ -9,13 +9,13 @@ public sealed class WaitResumeBackgroundWorkerTests
     [Fact]
     public async Task StartsImmediatelyAndStopWaitsForCurrentTickToFinish()
     {
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var logger = new RecordingLogger();
         var worker = new WaitResumeBackgroundWorker(async (_, maximumCount, cancellationToken) =>
         {
             Assert.Equal(7, maximumCount);
-            started.TrySetResult();
+            started.TrySetResult(true);
             await release.Task.WaitAsync(cancellationToken);
             return 0;
         }, logger, TimeSpan.FromHours(1), maximumCount: 7);
@@ -38,12 +38,12 @@ public sealed class WaitResumeBackgroundWorkerTests
     {
         var calls = 0;
         var logger = new RecordingLogger();
-        var secondTick = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondTick = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var worker = new WaitResumeBackgroundWorker((_, _, _) =>
         {
             if (Interlocked.Increment(ref calls) == 1)
                 throw new InvalidOperationException("sensitive task details must not be logged");
-            secondTick.TrySetResult();
+            secondTick.TrySetResult(true);
             return Task.FromResult(0);
         }, logger, TimeSpan.FromSeconds(1));
 
@@ -61,10 +61,10 @@ public sealed class WaitResumeBackgroundWorkerTests
     [Fact]
     public async Task DisposeStopsWorkerAndPreventsRestart()
     {
-        var invoked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var invoked = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var worker = new WaitResumeBackgroundWorker((_, _, _) =>
         {
-            invoked.TrySetResult();
+            invoked.TrySetResult(true);
             return Task.FromResult(0);
         }, new RecordingLogger(), TimeSpan.FromHours(1));
 
