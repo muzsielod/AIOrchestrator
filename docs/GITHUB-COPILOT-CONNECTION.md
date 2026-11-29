@@ -8,7 +8,7 @@ The first cloud-provider account connector delegates sign-in to GitHub's officia
 
 The CLI owns the OAuth token and stores it in the operating-system credential store. On Windows, GitHub documents Windows Credential Manager and the service name `copilot-cli`. AI Orchestrator stores only the non-secret external reference `copilot-cli:default`; it never reads, copies, exports, or logs the token.
 
-The configured CLI executable path must be absolute. The process is started without a shell and with fixed arguments. Ambient `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, and `GITHUB_TOKEN` values are removed from the child process so they cannot silently override the account explicitly authorized by the user. CLI output is forwarded only to the caller's transient UI progress callback and is not written to operational logs; token-shaped strings are redacted.
+The runtime exposes the connection service only when `CreateForCurrentUser` receives the configured CLI executable path. The configured CLI executable path must be absolute. The process is started without a shell and with fixed arguments. Ambient `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, and `GITHUB_TOKEN` values are removed from the child process so they cannot silently override the account explicitly authorized by the user. CLI output is forwarded only to the caller's transient UI progress callback and is not written to operational logs; token-shaped strings are redacted.
 
 ## Critical billing boundary
 
