@@ -16,7 +16,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         RootNavigation.SelectedItem = RootNavigation.MenuItems[0];
-        Closed += (_, _) => _runtime?.Dispose();
+        Closed += OnClosed;
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -29,12 +29,19 @@ public sealed partial class MainWindow : Window
         try
         {
             _runtime ??= OrchestratorRuntime.CreateForCurrentUser();
+            _runtime.WaitResumeWorker?.Start();
             await RefreshApprovalsAsync();
         }
         catch (Exception exception)
         {
             ShowError("Runtime initialization failed", exception.Message);
         }
+    }
+
+    private async void OnClosed(object sender, WindowEventArgs args)
+    {
+        if (_runtime is not null)
+            await _runtime.DisposeAsync();
     }
 
     private void OnNavigationSelectionChanged(
