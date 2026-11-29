@@ -1,0 +1,154 @@
+using Microsoft.Data.Sqlite;
+using System.Collections.Concurrent;
+
+namespace AIOrchestrator.Infrastructure.Persistence;
+
+/// <summary>Owns the local SQLite database and applies ordered, transactional schema migrations.</summary>
+public sealed class SqliteOrchestratorDatabase
+{
+    private const int CurrentSchemaVersion = 1;
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
+    private readonly string _connectionString;
+    private readonly string _databasePath;
+    private readonly SemaphoreSlim _gate;
+
+    public SqliteOrchestratorDatabase(string databasePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+        _databasePath = Path.GetFullPath(databasePath);
+        _gate = Gates.GetOrAdd(_databasePath, _ => new SemaphoreSlim(1, 1));
+        _connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = _databasePath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Cache = SqliteCacheMode.Shared,
+            Pooling = true,
+            DefaultTimeout = 10
+        }.ToString();
+    }
+
+    public string DatabasePath => _databasePath;
+
+    public async Task<SqliteConnection> OpenConnectionAsync(CancellationToken cancellationToken)
+    {
+        await InitializeAsync(cancellationToken).ConfigureAwait(false);
+        var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var pragma = connection.CreateCommand();
+        pragma.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 10000;";
+        await pragma.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return connection;
+    }
+
+    public async Task InitializeAsync(CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var directory = Path.GetDirectoryName(_databasePath)
+                ?? throw new InvalidOperationException("Database path has no parent directory.");
+            Directory.CreateDirectory(directory);
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using (var pragmas = connection.CreateCommand())
+            {
+                pragmas.CommandText = "PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;";
+                await pragmas.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            // BEGIN IMMEDIATE serializes first-run migration across multiple app processes.
+            await using (var begin = connection.CreateCommand())
+            {
+                begin.CommandText = "BEGIN IMMEDIATE;";
+                await begin.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            try
+            {
+                long version;
+                await using (var versionCommand = connection.CreateCommand())
+                {
+                    versionCommand.CommandText = "PRAGMA user_version;";
+                    version = (long)(await versionCommand.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? 0L);
+                }
+
+                if (version > CurrentSchemaVersion)
+                    throw new InvalidDataException($"Database schema version {version} is newer than supported version {CurrentSchemaVersion}.");
+
+                if (version < 1)
+                {
+                    await ExecuteAsync(connection, """
+                        CREATE TABLE IF NOT EXISTS schema_migrations (
+                            version INTEGER PRIMARY KEY,
+                            applied_at TEXT NOT NULL
+                        );
+                        CREATE TABLE IF NOT EXISTS provider_accounts (
+                            account_id TEXT PRIMARY KEY NOT NULL,
+                            provider_id TEXT NOT NULL,
+                            display_name TEXT NOT NULL,
+                            authentication_kind INTEGER NOT NULL,
+                            connection_state INTEGER NOT NULL,
+                            entitlement INTEGER NOT NULL,
+                            billing INTEGER NOT NULL,
+                            secret_reference_id TEXT NOT NULL,
+                            created_at TEXT NOT NULL,
+                            updated_at TEXT NOT NULL,
+                            last_validated_at TEXT NULL
+                        );
+                        CREATE INDEX IF NOT EXISTS ix_provider_accounts_provider
+                            ON provider_accounts(provider_id, display_name);
+                        CREATE TABLE IF NOT EXISTS approval_records (
+                            action_id TEXT PRIMARY KEY NOT NULL,
+                            action_hash TEXT NOT NULL,
+                            state INTEGER NOT NULL,
+                            decided_at TEXT NULL,
+                            expires_at TEXT NOT NULL,
+                            action_kind INTEGER NOT NULL,
+                            target TEXT NOT NULL,
+                            summary TEXT NOT NULL,
+                            requested_at TEXT NOT NULL
+                        );
+                        CREATE INDEX IF NOT EXISTS ix_approval_records_state_expiry
+                            ON approval_records(state, expires_at);
+                        CREATE TABLE IF NOT EXISTS audit_events (
+                            event_id TEXT PRIMARY KEY NOT NULL,
+                            occurred_at TEXT NOT NULL,
+                            event_type TEXT NOT NULL,
+                            entity_type TEXT NOT NULL,
+                            entity_id TEXT NOT NULL,
+                            summary TEXT NOT NULL
+                        );
+                        CREATE INDEX IF NOT EXISTS ix_audit_events_occurred
+                            ON audit_events(occurred_at DESC);
+                        INSERT OR IGNORE INTO schema_migrations(version, applied_at)
+                            VALUES (1, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                        PRAGMA user_version = 1;
+                        """, cancellationToken).ConfigureAwait(false);
+                }
+
+                await using var commit = connection.CreateCommand();
+                commit.CommandText = "COMMIT;";
+                await commit.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                await using var rollback = connection.CreateCommand();
+                rollback.CommandText = "ROLLBACK;";
+                await rollback.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+                throw;
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static async Task ExecuteAsync(SqliteConnection connection, string sql, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+}
