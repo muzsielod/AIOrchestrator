@@ -27,6 +27,7 @@ public sealed class SqlitePersistenceTests
             }
 
             var futurePath = NewDatabasePath();
+            Directory.CreateDirectory(Path.GetDirectoryName(futurePath)!);
             try
             {
                 await using var future = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = futurePath }.ToString());
@@ -148,8 +149,8 @@ public sealed class SqlitePersistenceTests
         }
         finally
         {
+            SqliteConnection.ClearAllPools();
             if (Directory.Exists(root)) Directory.Delete(root, true);
-            DeleteDatabase(path);
         }
     }
 
@@ -173,6 +174,7 @@ public sealed class SqlitePersistenceTests
 
     private static void DeleteDatabase(string path)
     {
+        SqliteConnection.ClearAllPools();
         var directory = Path.GetDirectoryName(path)!;
         if (Directory.Exists(directory)) Directory.Delete(directory, true);
     }
