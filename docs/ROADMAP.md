@@ -10,11 +10,12 @@
 - [x] .NET 10 Core, Application and Infrastructure projects.
 - [x] WinUI 3 shell and dark Fluent Design navigation.
 - [x] Explicit application composition root.
-- [ ] SQLite migrations.
+- [x] Versioned SQLite database and transactional schema migration baseline.
+- [x] SQLite provider-account and approval stores.
+- [x] One-time/idempotent import of existing JSON account and approval metadata (legacy files retained).
 - [x] Windows Credential Manager adapter.
-- [x] Durable approval store and application approval inbox service.
-- [x] Visual approval center for pending approve/reject decisions.
-- [ ] Historical audit browser and filtering.
+- [x] Append-only audit event ledger for approval and provider-account metadata events.
+- [x] Historical audit browser with bounded search and event-type filtering.
 - [ ] Logging with secret redaction.
 
 ## Phase 2 — Provider connections
