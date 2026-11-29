@@ -144,7 +144,7 @@ public sealed class SqlitePersistenceTests
             var database = new SqliteOrchestratorDatabase(path);
             var accounts = new SqliteProviderAccountStore(database);
             var approvals = new SqliteApprovalService(database);
-            var importer = new SqliteLegacyDataImporter(accounts, approvals);
+            var importer = new SqliteLegacyDataImporter(database, accounts, approvals);
             await importer.ImportIfPresentAsync(root, CancellationToken.None);
             await importer.ImportIfPresentAsync(root, CancellationToken.None);
 
@@ -157,6 +157,13 @@ public sealed class SqlitePersistenceTests
             Assert.Equal(2, events.Count);
             Assert.Contains(events, item => item.EventType == "ApprovalRequested" && item.OccurredAt == decided.RequestedAt);
             Assert.Contains(events, item => item.EventType == "ApprovalApproved" && item.OccurredAt == decided.DecidedAt);
+
+            Assert.True(await accounts.DeleteAsync(account.AccountId, CancellationToken.None));
+            await importer.ImportIfPresentAsync(root, CancellationToken.None);
+            Assert.Null(await accounts.GetAsync(account.AccountId, CancellationToken.None));
+            var accountEvents = await new SqliteAuditEventStore(database)
+                .QueryAsync(new AuditEventQuery(SearchText: account.AccountId.ToString(), Limit: 20), CancellationToken.None);
+            Assert.Equal(2, accountEvents.Count); // One import and one deletion; no resurrection or duplicate import event.
         }
         finally
         {
