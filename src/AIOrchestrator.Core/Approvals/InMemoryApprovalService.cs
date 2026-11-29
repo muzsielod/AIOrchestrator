@@ -31,7 +31,13 @@ public sealed class InMemoryApprovalService : IApprovalService
             throw new ArgumentException("Action fingerprint does not match the proposed action.", nameof(action));
 
         var record = new ApprovalRecord(
-            action.Id, action.ActionHash, ApprovalState.Pending, null, action.ExpiresAt);
+            action.Id, action.ActionHash, ApprovalState.Pending, null, action.ExpiresAt)
+        {
+            ActionKind = action.Kind,
+            Target = action.Target,
+            Summary = action.Summary,
+            RequestedAt = now
+        };
 
         if (!_records.TryAdd(action.Id, record))
             throw new InvalidOperationException("An approval request with this action ID already exists.");
