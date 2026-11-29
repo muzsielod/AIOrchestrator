@@ -24,7 +24,7 @@ public sealed class SqliteAuditEventStore : IAuditEventStore
         }
         if (!string.IsNullOrWhiteSpace(query.EventType))
         {
-            predicates.Add("event_type = $eventType");
+            predicates.Add(query.EventType.TrimEnd('%').Length == query.EventType.Length ? "event_type = $eventType" : "event_type LIKE $eventType");
             command.Parameters.AddWithValue("$eventType", query.EventType.Trim());
         }
         if (query.From is not null)
