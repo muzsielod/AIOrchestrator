@@ -1,0 +1,48 @@
+namespace AIOrchestrator.Core.Approvals;
+
+public enum ProposedActionKind
+{
+    ModifyWorkspaceFiles,
+    ExecuteCommand,
+    PaidProviderCall,
+    PushCommit,
+    CreatePullRequest,
+    DispatchWorkflow,
+    MergePullRequest,
+    Deploy
+}
+
+public enum ApprovalState
+{
+    Pending,
+    Approved,
+    Rejected,
+    Expired
+}
+
+public sealed record ProposedAction(
+    Guid Id,
+    ProposedActionKind Kind,
+    string Target,
+    string Summary,
+    string ActionHash,
+    DateTimeOffset ExpiresAt);
+
+public sealed record ApprovalRecord(
+    Guid ActionId,
+    string ActionHash,
+    ApprovalState State,
+    DateTimeOffset? DecidedAt,
+    DateTimeOffset ExpiresAt);
+
+public interface IApprovalService
+{
+    Task<ApprovalRecord> RequestApprovalAsync(
+        ProposedAction action,
+        CancellationToken cancellationToken);
+
+    Task<bool> IsApprovedForExactActionAsync(
+        Guid actionId,
+        string actionHash,
+        CancellationToken cancellationToken);
+}
