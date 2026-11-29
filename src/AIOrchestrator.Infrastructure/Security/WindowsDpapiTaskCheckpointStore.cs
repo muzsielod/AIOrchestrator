@@ -138,7 +138,7 @@ public sealed class WindowsDpapiTaskCheckpointStore : ITaskCheckpointStore
             if (!CryptProtectData(ref input, null, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero,
                 UiForbidden, out output))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not protect task checkpoint with DPAPI.");
-            return CopyAndClear(output);
+            return CopyAndClear(output, MaximumCiphertextBytes);
         }
         finally
         {
