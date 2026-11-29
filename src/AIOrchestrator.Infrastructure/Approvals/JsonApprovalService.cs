@@ -26,9 +26,8 @@ public sealed class JsonApprovalService : IApprovalService
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         _filePath = Path.GetFullPath(filePath);
         _timeProvider = timeProvider ?? TimeProvider.System;
-        var pathHash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(_filePath)))[..24];
         var mutexPath = OperatingSystem.IsWindows() ? _filePath.ToUpperInvariant() : _filePath;
-        pathHash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(mutexPath)))[..24];
+        var pathHash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(mutexPath)))[..24];
         _mutexName = "AIOrchestrator.Approvals." + pathHash;
     }
 
