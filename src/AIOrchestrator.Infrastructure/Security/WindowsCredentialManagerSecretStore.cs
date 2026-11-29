@@ -64,8 +64,8 @@ public sealed class WindowsCredentialManagerSecretStore : ISecretStore
     public Task<string?> RetrieveAsync(string referenceId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        EnsureWindows();
         var target = GetTarget(referenceId);
+        EnsureWindows();
 
         if (!CredRead(target, GenericCredential, 0, out var credentialPointer))
         {
@@ -103,8 +103,8 @@ public sealed class WindowsCredentialManagerSecretStore : ISecretStore
     public Task DeleteAsync(string referenceId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        EnsureWindows();
         var target = GetTarget(referenceId);
+        EnsureWindows();
         if (!CredDelete(target, GenericCredential, 0))
         {
             var error = Marshal.GetLastWin32Error();
