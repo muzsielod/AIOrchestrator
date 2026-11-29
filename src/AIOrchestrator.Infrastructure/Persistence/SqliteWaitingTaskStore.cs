@@ -8,7 +8,7 @@ namespace AIOrchestrator.Infrastructure.Persistence;
 /// SQLite-backed durable wait queue. It stores scheduling metadata only; task prompts,
 /// source files, provider tokens and credentials must live outside this table.
 /// </summary>
-public sealed class SqliteWaitingTaskStore
+public sealed class SqliteWaitingTaskStore : IWaitingTaskStore
 {
     private readonly SqliteOrchestratorDatabase _database;
 

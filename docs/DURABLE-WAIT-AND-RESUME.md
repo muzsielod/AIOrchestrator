@@ -28,7 +28,7 @@ If no verified-free route is available, the task remains waiting. If every possi
 - `SqliteWaitingTaskStore` persists queue state and acquires transactional resume leases.
 - `WaitResumeCoordinator.ProcessDueAsync` performs bounded polling, fresh dependency probes, retry scheduling, and idempotent resume delegation.
 
-The desktop host still needs to register and supervise a periodic worker, and concrete dependency probes/checkpoint storage/task resumers must be wired into the runtime. Until that integration is complete, this is infrastructure groundwork rather than a user-visible automatic-wait feature.
+A supervised periodic worker and WinUI start/stop lifecycle are now available. The runtime creates the worker only when both a concrete dependency probe and an idempotent task resumer are supplied. The default desktop composition does not yet supply those adapters, so automatic resume is not active in the standard app configuration. Protected checkpoint storage, concrete probes, the resumer, and user-facing wait-queue controls remain to be implemented.
 
 ## Operational limits
 
