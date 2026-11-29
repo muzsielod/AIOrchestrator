@@ -111,6 +111,13 @@ public sealed class GitHubCopilotCliAuthenticator : IProviderAuthenticator
         var safe = Regex.Replace(line, @"(?i)\b(gho_|ghu_|ghp_|github_pat_)[A-Za-z0-9_]+\b", "[REDACTED]");
         if (safe.Length > 2048)
             safe = safe[..2048];
-        output.Report(safe);
+        try
+        {
+            output.Report(safe);
+        }
+        catch (Exception)
+        {
+            // A transient UI progress failure must not change provider authentication.
+        }
     }
 }
