@@ -50,6 +50,6 @@ OmniRoute and LiteLLM are optional routing backends, not trusted security author
 - tests — unit and integration tests
 - docs — product, architecture, security and roadmap
 
-Current implementation includes the .NET 10 Core, Application and Infrastructure layers, a WinUI 3 desktop shell with approval center and audit history, versioned SQLite persistence with legacy JSON import, Windows Credential Manager storage, a loopback-only Ollama adapter, and secret-redacted local operational logging. Cloud provider adapters and account linking are not yet enabled.
+Current implementation includes the .NET 10 Core, Application and Infrastructure layers, a WinUI 3 desktop shell with approval center and audit history, versioned SQLite persistence with legacy JSON import, Windows Credential Manager storage, a loopback-only Ollama adapter, and secret-redacted local operational logging. An initial GitHub Copilot CLI account-linking adapter delegates OAuth to the official CLI; it does not yet enable Copilot inference or quota consumption.
 
 See docs/ for the detailed design decisions and security requirements.
