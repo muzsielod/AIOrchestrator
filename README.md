@@ -19,7 +19,7 @@ A modular monolith with a native WinUI 3 desktop client and replaceable integrat
 - Core: provider-neutral contracts, routing policy, task state and approvals
 - Application: runtime composition, local task execution, approval inbox and future project/GitHub use cases
 - Infrastructure: local Ollama adapter, SQLite persistence and audit history, secret-redacted local diagnostics, Windows Credential Manager, and future GitHub/Git adapters
-- Storage: versioned SQLite database for metadata/history; Windows Credential Manager for secrets
+- Storage: versioned SQLite database for metadata/history; Windows Credential Manager for secrets; Windows DPAPI CurrentUser-protected checkpoint files
 
 OmniRoute and LiteLLM are optional routing backends, not trusted security authorities. The application remains responsible for authentication boundaries, cost policy, approvals and GitHub permissions.
 
@@ -50,6 +50,6 @@ OmniRoute and LiteLLM are optional routing backends, not trusted security author
 - tests — unit and integration tests
 - docs — product, architecture, security and roadmap
 
-Current implementation includes the .NET 10 Core, Application and Infrastructure layers, a WinUI 3 desktop shell with approval center and audit history, versioned SQLite persistence with legacy JSON import, Windows Credential Manager storage, a loopback-only Ollama adapter, and secret-redacted local operational logging. An initial GitHub Copilot CLI account-linking adapter delegates OAuth to the official CLI; it does not yet enable Copilot inference or quota consumption.
+Current implementation includes the .NET 10 Core, Application and Infrastructure layers, a WinUI 3 desktop shell with approval center and audit history, versioned SQLite persistence with legacy JSON import, Windows Credential Manager storage, Windows DPAPI-protected task checkpoint storage, a loopback-only Ollama adapter, and secret-redacted local operational logging. An initial GitHub Copilot CLI account-linking adapter delegates OAuth to the official CLI; it does not yet enable Copilot inference or quota consumption.
 
 See docs/ for the detailed design decisions and security requirements.

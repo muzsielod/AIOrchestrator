@@ -46,3 +46,18 @@ Back up `orchestrator.db` while the application is closed, or use a SQLite-aware
 ## Validation
 
 CI runs the full solution on Ubuntu and Windows and separately builds the WinUI desktop project on Windows. SQLite tests cover schema migration, future-schema rejection, provider-account persistence, exact-action approvals, audit append-only triggers, and idempotent legacy JSON import.
+
+
+## Suspended task checkpoints
+
+`WindowsDpapiTaskCheckpointStore` implements `ITaskCheckpointStore` using Windows DPAPI with CurrentUser scope.
+
+- Checkpoint bytes are encrypted before being written to a dedicated `%LOCALAPPDATA%\\AIOrchestrator\\Checkpoints` directory.
+- SQLite wait-queue rows contain only opaque GUID references; checkpoint payloads are not placed in SQLite scheduling metadata.
+- Checkpoint files use bounded sizes (10 MiB plaintext maximum), unique temporary files, write-through flushing, and atomic rename.
+- DPAPI authenticates ciphertext; modified checkpoint files fail to decrypt.
+- Temporary managed and unmanaged buffers are cleared on a best-effort basis.
+- Callers own loaded plaintext byte arrays and must clear them after use.
+- Checkpoint cleanup is the responsibility of the task lifecycle owner; this storage component does not infer completion.
+
+DPAPI CurrentUser protects data from other Windows user profiles, but not from malware or processes already running as the same user. The files inherit the LocalAppData directory ACL. File deletion is not guaranteed secure erasure on SSDs; the remaining on-disk bytes are DPAPI ciphertext.

@@ -29,7 +29,8 @@
 ## Phase 3 — Free-first orchestration
 - Cost classification and FreeOnly enforcement.
 - [x] Durable wait queue and supervised periodic worker foundation.
-- [ ] Protected checkpoints, concrete dependency probes, idempotent resumer, and user-facing wait-queue controls.
+- [x] Protected task checkpoint storage using Windows DPAPI CurrentUser.
+- [ ] Concrete dependency probes, idempotent resumer, and user-facing wait-queue controls.
 - Candidate selection and fallback.
 - Rate-limit and transient error handling.
 - Usage and quota confidence dashboard.

@@ -23,8 +23,8 @@ public sealed class OrchestratorRuntime : IDisposable
     private OrchestratorRuntime(
         IProviderAccountStore accounts, ISecretStore secrets, IApprovalService approvals,
         IAuditEventStore auditEvents, SqliteOrchestratorDatabase database,
-        SqliteWaitingTaskStore waitingTasks, WaitResumeBackgroundWorker? waitResumeWorker,
-        ProviderRegistry providers, OllamaLocalProvider ollama,
+        SqliteWaitingTaskStore waitingTasks, ITaskCheckpointStore checkpoints,
+        WaitResumeBackgroundWorker? waitResumeWorker, ProviderRegistry providers, OllamaLocalProvider ollama,
         LocalProviderCatalogService localCatalog, JsonlOperationalLogger operationalLogger,
         ProviderAccountConnectionService? githubCopilotAccountConnection)
     {
@@ -35,6 +35,7 @@ public sealed class OrchestratorRuntime : IDisposable
         AuditEvents = auditEvents;
         Database = database;
         WaitingTasks = waitingTasks;
+        Checkpoints = checkpoints;
         WaitResumeWorker = waitResumeWorker;
         Providers = providers;
         Router = new DefaultProviderRouter();
@@ -54,6 +55,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public IAuditEventStore AuditEvents { get; }
     public SqliteOrchestratorDatabase Database { get; }
     public SqliteWaitingTaskStore WaitingTasks { get; }
+    public ITaskCheckpointStore Checkpoints { get; }
     public WaitResumeBackgroundWorker? WaitResumeWorker { get; }
     public ProviderRegistry Providers { get; }
     public IProviderRouter Router { get; }
@@ -92,6 +94,8 @@ public sealed class OrchestratorRuntime : IDisposable
         importer.ImportIfPresentAsync(root, CancellationToken.None).GetAwaiter().GetResult();
 
         var waitingTasks = new SqliteWaitingTaskStore(database);
+        ITaskCheckpointStore checkpoints =
+            new WindowsDpapiTaskCheckpointStore(Path.Combine(root, "Checkpoints"));
         WaitResumeBackgroundWorker? waitResumeWorker = null;
         if (waitDependencyProbe is not null && waitingTaskResumer is not null)
         {
@@ -112,7 +116,7 @@ public sealed class OrchestratorRuntime : IDisposable
             : new ProviderAccountConnectionService(accounts,
                 new GitHubCopilotCliAuthenticator(copilotCliExecutablePath));
         var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
-            new SqliteAuditEventStore(database), database, waitingTasks, waitResumeWorker,
+            new SqliteAuditEventStore(database), database, waitingTasks, checkpoints, waitResumeWorker,
             providers, ollama, localCatalog, operationalLogger, copilotConnection);
         try
         {
