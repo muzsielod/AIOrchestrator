@@ -87,10 +87,17 @@ public sealed class WaitResumeBackgroundWorker : IAsyncDisposable
 
     private async Task RunAsync(CancellationToken cancellationToken)
     {
-        using var timer = new PeriodicTimer(_interval);
-        await TickAsync(cancellationToken).ConfigureAwait(false);
-        while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+        try
+        {
+            using var timer = new PeriodicTimer(_interval);
             await TickAsync(cancellationToken).ConfigureAwait(false);
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+                await TickAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected shutdown path.
+        }
     }
 
     private async Task TickAsync(CancellationToken cancellationToken)
