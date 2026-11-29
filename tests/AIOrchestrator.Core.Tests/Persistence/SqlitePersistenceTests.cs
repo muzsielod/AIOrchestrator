@@ -137,8 +137,7 @@ public sealed class SqlitePersistenceTests
             await importer.ImportIfPresentAsync(root, CancellationToken.None);
 
             Assert.Equal(account, await accounts.GetAsync(account.AccountId, CancellationToken.None));
-            var persisted = Assert.Single(await approvals.GetPendingAsync(CancellationToken.None)) is null;
-            Assert.True(persisted); // No pending record remains after importing the approved decision.
+            Assert.Empty(await approvals.GetPendingAsync(CancellationToken.None)); // The imported decision is already approved.
             Assert.True(await approvals.IsApprovedForExactActionAsync(action.Id, action.ActionHash, CancellationToken.None));
 
             var events = await new SqliteAuditEventStore(database)
@@ -164,9 +163,9 @@ public sealed class SqlitePersistenceTests
         var expires = DateTimeOffset.UtcNow.AddMinutes(10);
         const string target = "provider/model";
         const string summary = "Run one model completion";
-        const varKind = ProposedActionKind.PaidProviderCall;
-        return new ProposedAction(Guid.NewGuid(), constKind, target, summary,
-            ActionFingerprint.Create(constKind, target, summary, expires), expires);
+        const ProposedActionKind kind = ProposedActionKind.PaidProviderCall;
+        return new ProposedAction(Guid.NewGuid(), kind, target, summary,
+            ActionFingerprint.Create(kind, target, summary, expires), expires);
     }
 
     private static string NewDatabasePath() =>
