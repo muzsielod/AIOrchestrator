@@ -70,13 +70,13 @@ public sealed class JsonApprovalService : IApprovalService
         }, cancellationToken);
     }
 
-    public Task<ApprovalRecord> DecideAsync(Guid actionId, ApprovalState decision, CancellationToken cancellationToken)
+    public async Task<ApprovalRecord> DecideAsync(Guid actionId, ApprovalState decision, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (decision is not (ApprovalState.Approved or ApprovalState.Rejected))
             throw new ArgumentOutOfRangeException(nameof(decision), "Decision must be Approved or Rejected.");
 
-        return WithLockAsync(records =>
+        var result = await WithLockCoreAsync(records =>
         {
             if (!records.TryGetValue(actionId, out var current))
                 throw new KeyNotFoundException("Approval request was not found.");
@@ -88,33 +88,22 @@ public sealed class JsonApprovalService : IApprovalService
             {
                 var expired = current with { State = ApprovalState.Expired };
                 records[actionId] = expired;
-                return (expired, true, true);
+                return (expired, true);
             }
 
             var next = current with { State = decision, DecidedAt = now };
             records[actionId] = next;
-            return (next, true, false);
-        }, cancellationToken).ContinueWith(task =>
-        {
-            var result = task.GetAwaiter().GetResult();
-            if (result.Item3)
-                throw new InvalidOperationException("Approval request has expired.");
-            return result.Item1;
-        }, cancellationToken, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return (next, true);
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (result.State == ApprovalState.Expired)
+            throw new InvalidOperationException("Approval request has expired.");
+        return result;
     }
 
     private Task<T> WithLockAsync<T>(Func<Dictionary<Guid, ApprovalRecord>, (T Result, bool Changed)> operation,
         CancellationToken cancellationToken) =>
         WithLockCoreAsync(operation, cancellationToken);
-
-    private Task<T> WithLockAsync<T>(Func<Dictionary<Guid, ApprovalRecord>, (T Result, bool Changed, bool Expired)> operation,
-        CancellationToken cancellationToken) =>
-        WithLockCoreAsync(records =>
-        {
-            var result = operation(records);
-            return (result.Result, result.Changed);
-        }, cancellationToken).ContinueWith(task => task.GetAwaiter().GetResult(), cancellationToken,
-            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
     private Task<T> WithLockCoreAsync<T>(Func<Dictionary<Guid, ApprovalRecord>, (T Result, bool Changed)> operation,
         CancellationToken cancellationToken)
