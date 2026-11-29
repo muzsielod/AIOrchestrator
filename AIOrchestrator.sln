@@ -1,0 +1,30 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AIOrchestrator.Core", "src\AIOrchestrator.Core\AIOrchestrator.Core.csproj", "{D3D7C6A1-7B7B-4A4D-91D8-8B5C9B6F3C01}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AIOrchestrator.Core.Tests", "tests\AIOrchestrator.Core.Tests\AIOrchestrator.Core.Tests.csproj", "{A1C9B4D2-2D43-4A89-8E9C-1A0D4C7B5E02}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AIOrchestrator.Infrastructure", "src\AIOrchestrator.Infrastructure\AIOrchestrator.Infrastructure.csproj", "{B2D8E5F3-3E54-4B90-9F1D-2B1E5C8A6F03}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{D3D7C6A1-7B7B-4A4D-91D8-8B5C9B6F3C01}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D3D7C6A1-7B7B-4A4D-91D8-8B5C9B6F3C01}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D3D7C6A1-7B7B-4A4D-91D8-8B5C9B6F3C01}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D3D7C6A1-7B7B-4A4D-91D8-8B5C9B6F3C01}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A1C9B4D2-2D43-4A89-8E9C-1A0D4C7B5E02}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1C9B4D2-2D43-4A89-8E9C-1A0D4C7B5E02}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1C9B4D2-2D43-4A89-8E9C-1A0D4C7B5E02}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1C9B4D2-2D43-4A89-8E9C-1A0D4C7B5E02}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B2D8E5F3-3E54-4B90-9F1D-2B1E5C8A6F03}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B2D8E5F3-3E54-4B90-9F1D-2B1E5C8A6F03}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B2D8E5F3-3E54-4B90-9F1D-2B1E5C8A6F03}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B2D8E5F3-3E54-4B90-9F1D-2B1E5C8A6F03}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
