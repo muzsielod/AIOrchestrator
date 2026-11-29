@@ -23,6 +23,7 @@ public sealed class OrchestratorRuntime : IDisposable
     private OrchestratorRuntime(
         IProviderAccountStore accounts, ISecretStore secrets, IApprovalService approvals,
         IAuditEventStore auditEvents, SqliteOrchestratorDatabase database,
+        SqliteWaitingTaskStore waitingTasks, WaitResumeBackgroundWorker? waitResumeWorker,
         ProviderRegistry providers, OllamaLocalProvider ollama,
         LocalProviderCatalogService localCatalog, JsonlOperationalLogger operationalLogger,
         ProviderAccountConnectionService? githubCopilotAccountConnection)
@@ -33,6 +34,8 @@ public sealed class OrchestratorRuntime : IDisposable
         ApprovalInbox = new ApprovalInboxService(approvals);
         AuditEvents = auditEvents;
         Database = database;
+        WaitingTasks = waitingTasks;
+        WaitResumeWorker = waitResumeWorker;
         Providers = providers;
         Router = new DefaultProviderRouter();
         InvocationCoordinator = new ProviderInvocationCoordinator(providers, approvals);
@@ -50,6 +53,8 @@ public sealed class OrchestratorRuntime : IDisposable
     public ApprovalInboxService ApprovalInbox { get; }
     public IAuditEventStore AuditEvents { get; }
     public SqliteOrchestratorDatabase Database { get; }
+    public SqliteWaitingTaskStore WaitingTasks { get; }
+    public WaitResumeBackgroundWorker? WaitResumeWorker { get; }
     public ProviderRegistry Providers { get; }
     public IProviderRouter Router { get; }
     public ProviderInvocationCoordinator InvocationCoordinator { get; }
@@ -62,7 +67,11 @@ public sealed class OrchestratorRuntime : IDisposable
     public static OrchestratorRuntime CreateForCurrentUser(
         string? dataDirectory = null, Uri? ollamaEndpoint = null,
         HttpMessageHandler? ollamaHandler = null, bool enableLocalOllama = true,
-        string? copilotCliExecutablePath = null)
+        string? copilotCliExecutablePath = null,
+        IWaitDependencyProbe? waitDependencyProbe = null,
+        IWaitingTaskResumer? waitingTaskResumer = null,
+        TimeSpan? waitWorkerInterval = null,
+        int waitWorkerBatchSize = 20)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("The desktop runtime requires Windows Credential Manager.");
@@ -71,6 +80,9 @@ public sealed class OrchestratorRuntime : IDisposable
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIOrchestrator"));
         Directory.CreateDirectory(root);
 
+        if ((waitDependencyProbe is null) != (waitingTaskResumer is null))
+            throw new ArgumentException("A dependency probe and task resumer must be configured together.");
+
         var operationalLogger = new JsonlOperationalLogger(Path.Combine(root, "Logs"));
         var database = new SqliteOrchestratorDatabase(Path.Combine(root, "orchestrator.db"));
         var accounts = new SqliteProviderAccountStore(database);
@@ -78,6 +90,17 @@ public sealed class OrchestratorRuntime : IDisposable
         var importer = new SqliteLegacyDataImporter(database, accounts, approvals);
         database.InitializeAsync(CancellationToken.None).GetAwaiter().GetResult();
         importer.ImportIfPresentAsync(root, CancellationToken.None).GetAwaiter().GetResult();
+
+        var waitingTasks = new SqliteWaitingTaskStore(database);
+        WaitResumeBackgroundWorker? waitResumeWorker = null;
+        if (waitDependencyProbe is not null && waitingTaskResumer is not null)
+        {
+            var coordinator = new WaitResumeCoordinator(waitingTasks, waitDependencyProbe, waitingTaskResumer);
+            waitResumeWorker = new WaitResumeBackgroundWorker(
+                (now, maximumCount, cancellationToken) =>
+                    coordinator.ProcessDueAsync(now, maximumCount, cancellationToken),
+                operationalLogger, waitWorkerInterval, waitWorkerBatchSize);
+        }
 
         var secrets = new WindowsCredentialManagerSecretStore();
         var providers = new ProviderRegistry();
@@ -89,8 +112,8 @@ public sealed class OrchestratorRuntime : IDisposable
             : new ProviderAccountConnectionService(accounts,
                 new GitHubCopilotCliAuthenticator(copilotCliExecutablePath));
         var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
-            new SqliteAuditEventStore(database), database, providers, ollama, localCatalog, operationalLogger,
-            copilotConnection);
+            new SqliteAuditEventStore(database), database, waitingTasks, waitResumeWorker,
+            providers, ollama, localCatalog, operationalLogger, copilotConnection);
         try
         {
             operationalLogger.WriteAsync(new OperationalLogEvent(Guid.NewGuid(),
@@ -103,9 +126,13 @@ public sealed class OrchestratorRuntime : IDisposable
         return runtime;
     }
 
-    public void Dispose()
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+    public async ValueTask DisposeAsync()
     {
+        if (WaitResumeWorker is not null)
+            await WaitResumeWorker.DisposeAsync().ConfigureAwait(false);
         Ollama.Dispose();
-        _operationalLogger.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        await _operationalLogger.DisposeAsync().ConfigureAwait(false);
     }
 }
