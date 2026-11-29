@@ -14,11 +14,13 @@ public sealed class SqliteLegacyDataImporter
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
 
+    private readonly SqliteOrchestratorDatabase _database;
     private readonly SqliteProviderAccountStore _accounts;
     private readonly SqliteApprovalService _approvals;
 
-    public SqliteLegacyDataImporter(SqliteProviderAccountStore accounts, SqliteApprovalService approvals)
+    public SqliteLegacyDataImporter(SqliteOrchestratorDatabase database, SqliteProviderAccountStore accounts, SqliteApprovalService approvals)
     {
+        _database = database;
         _accounts = accounts;
         _approvals = approvals;
     }
@@ -26,15 +28,20 @@ public sealed class SqliteLegacyDataImporter
     public async Task ImportIfPresentAsync(string dataDirectory, CancellationToken cancellationToken)
     {
         var accountPath = Path.Combine(dataDirectory, "provider-accounts.json");
-        if (File.Exists(accountPath))
+        const string accountSource = "provider-accounts.json";
+        if (File.Exists(accountPath) &&
+            !await _database.IsLegacyImportCompletedAsync(accountSource, cancellationToken).ConfigureAwait(false))
         {
             var accounts = JsonSerializer.Deserialize<List<ProviderAccount>>(
                 await File.ReadAllTextAsync(accountPath, cancellationToken).ConfigureAwait(false), AccountOptions) ?? [];
             await _accounts.ImportLegacyAsync(accounts, cancellationToken).ConfigureAwait(false);
+            await _database.MarkLegacyImportCompletedAsync(accountSource, cancellationToken).ConfigureAwait(false);
         }
 
         var approvalPath = Path.Combine(dataDirectory, "approvals.json");
-        if (File.Exists(approvalPath))
+        const string approvalSource = "approvals.json";
+        if (File.Exists(approvalPath) &&
+            !await _database.IsLegacyImportCompletedAsync(approvalSource, cancellationToken).ConfigureAwait(false))
         {
             var document = JsonSerializer.Deserialize<LegacyApprovalDocument>(
                 await File.ReadAllTextAsync(approvalPath, cancellationToken).ConfigureAwait(false), ApprovalOptions)
@@ -42,6 +49,7 @@ public sealed class SqliteLegacyDataImporter
             if (document.SchemaVersion != 1 || document.Records is null)
                 throw new InvalidDataException("Legacy approval store schema is unsupported.");
             await _approvals.ImportLegacyAsync(document.Records, cancellationToken).ConfigureAwait(false);
+            await _database.MarkLegacyImportCompletedAsync(approvalSource, cancellationToken).ConfigureAwait(false);
         }
     }
 
