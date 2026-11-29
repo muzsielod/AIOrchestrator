@@ -23,8 +23,9 @@ Local inference is classified as non-cloud-billable. This does not mean it is co
 ## Application wiring
 
 `OrchestratorRuntime.CreateForCurrentUser` composes:
-- JSON provider-account metadata store under the per-user application data directory.
-- Durable JSON approval service.
+- Versioned SQLite database (`orchestrator.db`) under the per-user application data directory.
+- SQLite provider-account metadata and approval stores, with transactional audit events.
+- Idempotent import of legacy JSON account and approval files; the source files are retained as backups.
 - Windows Credential Manager secret-store adapter.
 - Provider registry, default router, and last-mile invocation coordinator.
 - Ollama local provider, local provider catalog, and local task execution service.
@@ -34,9 +35,7 @@ The runtime is Windows-only because it wires the Windows Credential Manager adap
 
 ## Approval review boundary
 
-`ApprovalInboxService` is the application API intended for the future visual approval center. It exposes pending records and explicit approve/reject operations. Records contain action descriptions and fingerprints, not request payloads or credentials.
-
-The WinUI 3 visual approval center has not yet been built. Until that UI exists, the approval inbox is available as an application service and test surface, not as a user-facing screen.
+`ApprovalInboxService` exposes pending records and explicit approve/reject operations to the WinUI 3 approval center. Approval records and corresponding audit events are committed together in SQLite. The Audit History screen displays safe operational metadata only; it excludes prompts, request bodies, source files, and credentials.
 
 ## Validation
 
@@ -48,3 +47,4 @@ Tests cover:
 - End-to-end local task routing through the router and invocation coordinator.
 - Capability mismatch blocking before the chat request.
 - Explicit approval and rejection through the approval inbox.
+- SQLite schema migration, legacy JSON import, and audit history persistence.
