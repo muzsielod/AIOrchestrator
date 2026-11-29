@@ -48,3 +48,7 @@ Tests cover:
 - Capability mismatch blocking before the chat request.
 - Explicit approval and rejection through the approval inbox.
 - SQLite schema migration, legacy JSON import, and audit history persistence.
+
+## Wait dependency probing
+
+`OllamaWaitDependencyProbe` checks `ollama-local:daemon` or `ollama-local:model:<model-id>` using the configured loopback-only provider adapter. It issues GET requests to `/api/version` and `/api/tags`; it never invokes inference, pulls models, or starts services. Missing models require explicit user action. See `docs/OLLAMA-DEPENDENCY-PROBES.md`.
