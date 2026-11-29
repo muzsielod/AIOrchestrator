@@ -20,12 +20,12 @@ public sealed class OllamaLocalProviderTests
     [Fact]
     public async Task DiscoversLocalModelsAsNonCloudBillable()
     {
-        using var client = new HttpClient(new StubHandler(_ =>
+        var handler = new StubHandler(_ =>
             new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("{\"models\":[{\"name\":\"qwen2.5-coder:7b\"},{\"name\":\"llama3.2\"}]}")
-            }));
-        using var provider = new OllamaLocalProvider(client);
+            });
+        using var provider = new OllamaLocalProvider(handler);
 
         var models = await provider.GetModelsAsync(CancellationToken.None);
 
@@ -63,8 +63,8 @@ public sealed class OllamaLocalProviderTests
     [Fact]
     public async Task RejectsAttachmentsInsteadOfSilentlyDroppingThem()
     {
-        using var client = new HttpClient(new StubHandler(_ => throw new InvalidOperationException("Request should not be sent.")));
-        using var provider = new OllamaLocalProvider(client);
+        var handler = new StubHandler(_ => throw new InvalidOperationException("Request should not be sent."));
+        using var provider = new OllamaLocalProvider(handler);
         var request = new ProviderRequest("llama3.2", "", "Explain this file", ["file-1"], 64);
 
         await Assert.ThrowsAsync<NotSupportedException>(async () =>
