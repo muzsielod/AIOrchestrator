@@ -12,7 +12,7 @@ public sealed class OllamaWaitDependencyProbeTests
     public async Task DaemonIsAvailableWhenLocalApiResponds()
     {
         using var provider = Provider(_ => Ok("{\"version\":\"0.5.0\"}"));
-        var result = await new OllamaWaitDependencyProbe(provider).CheckAsync(Task(OllamaWaitDependencyProbe.DaemonDependencyId), CancellationToken.None);
+        var result = await new OllamaWaitDependencyProbe(provider).CheckAsync(CreateWaitingTask(OllamaWaitDependencyProbe.DaemonDependencyId), CancellationToken.None);
         Assert.Equal(DependencyAvailability.Available, result.Availability);
     }
 
@@ -51,12 +51,12 @@ public sealed class OllamaWaitDependencyProbeTests
     {
         var called = false;
         using var provider = Provider(_ => { called = true; return Ok("{}"); });
-        var result = await new OllamaWaitDependencyProbe(provider).CheckAsync(Task("remote-host:thing"), CancellationToken.None);
+        var result = await new OllamaWaitDependencyProbe(provider).CheckAsync(CreateWaitingTask("remote-host:thing"), CancellationToken.None);
         Assert.Equal(DependencyAvailability.PermanentlyUnavailable, result.Availability);
         Assert.False(called);
     }
 
-    private static WaitingTask Task(string dependency) => new(Guid.NewGuid(), Guid.NewGuid(), WaitReason.ExternalDependencyUnavailable, dependency, null, DateTimeOffset.UtcNow, 0, 5, WaitState.Waiting, null, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null);
+    private static WaitingTask CreateWaitingTask(string dependency) => new(Guid.NewGuid(), Guid.NewGuid(), WaitReason.ExternalDependencyUnavailable, dependency, null, DateTimeOffset.UtcNow, 0, 5, WaitState.Waiting, null, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null);
     private static OllamaLocalProvider Provider(Func<HttpRequestMessage, HttpResponseMessage> handler) => new(new StubHandler(handler));
     private static HttpResponseMessage Ok(string json) => new(HttpStatusCode.OK) { Content = new StringContent(json) };
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
