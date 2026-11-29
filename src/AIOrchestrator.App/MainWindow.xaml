@@ -90,8 +90,8 @@
                                              Grid.Column="0" />
                                     <ComboBox x:Name="AuditTypeFilter" SelectedIndex="0" MinWidth="170" Grid.Column="1">
                                         <ComboBoxItem Content="All events" Tag="" />
-                                        <ComboBoxItem Content="Approvals" Tag="ApprovalRequested" />
-                                        <ComboBoxItem Content="Provider accounts" Tag="ProviderAccountSaved" />
+                                        <ComboBoxItem Content="Approvals" Tag="Approval%" />
+                                        <ComboBoxItem Content="Provider accounts" Tag="ProviderAccount%" />
                                     </ComboBox>
                                     <Button Content="Search" Click="OnAuditSearchClick" Grid.Column="2" />
                                 </Grid>
