@@ -42,12 +42,14 @@ public sealed class ProviderAccountConnectionService
         var result = await _authenticator.AuthenticateAsync(
             authenticationKind, userVisibleOutput, cancellationToken).ConfigureAwait(false);
 
+        var credentialReference = result.CredentialReference;
         if (!string.Equals(result.ProviderId, _authenticator.ProviderId, StringComparison.Ordinal) ||
             result.AuthenticationKind != authenticationKind ||
             string.IsNullOrWhiteSpace(result.DisplayName) ||
             result.DisplayName.Length > 128 ||
             result.DisplayName.Any(char.IsControl) ||
-            !Regex.IsMatch(result.CredentialReference ?? string.Empty, @"^[A-Za-z0-9][A-Za-z0-9._:-]{0,39}$"))
+            credentialReference is null ||
+            !Regex.IsMatch(credentialReference, @"^[A-Za-z0-9][A-Za-z0-9._:-]{0,39}$"))
         {
             throw new InvalidDataException("Provider authenticator returned invalid or secret-bearing connection metadata.");
         }
@@ -69,7 +71,7 @@ public sealed class ProviderAccountConnectionService
             ProviderConnectionState.Connected,
             EntitlementState.Unknown,
             BillingState.Unknown,
-            result.CredentialReference,
+            credentialReference,
             existing?.CreatedAt ?? now,
             now,
             result.AuthenticatedAt);
