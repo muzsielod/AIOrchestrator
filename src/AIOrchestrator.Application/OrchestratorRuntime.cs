@@ -72,7 +72,7 @@ public sealed class OrchestratorRuntime : IDisposable
         var database = new SqliteOrchestratorDatabase(Path.Combine(root, "orchestrator.db"));
         var accounts = new SqliteProviderAccountStore(database);
         var approvals = new SqliteApprovalService(database);
-        var importer = new SqliteLegacyDataImporter(accounts, approvals);
+        var importer = new SqliteLegacyDataImporter(database, accounts, approvals);
         database.InitializeAsync(CancellationToken.None).GetAwaiter().GetResult();
         importer.ImportIfPresentAsync(root, CancellationToken.None).GetAwaiter().GetResult();
 
