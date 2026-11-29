@@ -14,7 +14,7 @@ The application layer now includes a supervised periodic worker for the durable 
 
 ## Host integration contract
 
-The WinUI host starts the worker only when both a concrete dependency probe and an idempotent checkpoint resumer are supplied to the runtime composition root. The current default runtime deliberately does not supply these integrations, so it does not automatically resume tasks yet. This avoids marking tasks failed or invoking incomplete resume behavior.
+The runtime can create a worker only when both a concrete dependency probe and an idempotent checkpoint resumer are supplied to its composition root. The current default WinUI composition deliberately supplies neither, so the worker is not started in the normal desktop configuration yet. This avoids marking tasks failed or invoking incomplete resume behavior. Once those adapters are implemented and registered, the window starts the worker during runtime initialization and awaits its shutdown before disposing the runtime.
 
 The host must stop and await the worker before disposing provider clients and logging infrastructure. The worker runs only while the desktop process is alive; it does not run after the app exits or Windows signs out/reboots.
 
