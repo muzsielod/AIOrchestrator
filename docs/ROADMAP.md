@@ -7,19 +7,22 @@
 - Evaluate OmniRoute and LiteLLM; select neither until verified.
 
 ## Phase 1 — Windows desktop foundation
-- .NET 10 and WinUI 3 solution.
-- Dark Fluent Design shell.
-- Dependency injection and navigation.
-- SQLite migrations.
-- Windows credential storage abstraction.
-- Logging with secret redaction.
+- [x] .NET 10 Core, Application and Infrastructure projects.
+- [ ] WinUI 3 shell and dark Fluent Design navigation.
+- [x] Explicit application composition root.
+- [ ] SQLite migrations.
+- [x] Windows Credential Manager adapter.
+- [x] Durable approval store and application approval inbox service.
+- [ ] Visual approval center and audit history UI.
+- [ ] Logging with secret redaction.
 
 ## Phase 2 — Provider connections
-- Provider registry and capability model.
-- First API adapters: Gemini, OpenAI, Anthropic and DeepSeek.
-- Provider connection screen.
-- Unified chat and streaming.
-- File attachment policy and context preview.
+- [x] Provider registry and capability model.
+- [x] Local Ollama adapter (loopback only; text streaming).
+- [ ] First cloud API adapters: Gemini, OpenAI, Anthropic and DeepSeek.
+- [ ] Provider connection screen.
+- [ ] Unified chat and streaming UI.
+- [ ] File attachment policy and context preview.
 
 ## Phase 3 — Free-first orchestration
 - Cost classification and FreeOnly enforcement.

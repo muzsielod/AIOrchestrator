@@ -17,5 +17,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/AIOrchestrator.Core/AIOrchestrator.Core.csproj" />
     <ProjectReference Include="../../src/AIOrchestrator.Infrastructure/AIOrchestrator.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/AIOrchestrator.Application/AIOrchestrator.Application.csproj" />
   </ItemGroup>
 </Project>

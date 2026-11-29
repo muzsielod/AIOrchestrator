@@ -8,6 +8,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AIOrchestrator.Core.Tests",
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AIOrchestrator.Infrastructure", "src\AIOrchestrator.Infrastructure\AIOrchestrator.Infrastructure.csproj", "{B2D8E5F3-3E54-4B90-9F1D-2B1E5C8A6F03}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AIOrchestrator.Application", "src\AIOrchestrator.Application\AIOrchestrator.Application.csproj", "{C3E9F604-4F65-4CA1-A02E-3C2F6D9B7A04}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -26,5 +28,9 @@ Global
 		{B2D8E5F3-3E54-4B90-9F1D-2B1E5C8A6F03}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B2D8E5F3-3E54-4B90-9F1D-2B1E5C8A6F03}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B2D8E5F3-3E54-4B90-9F1D-2B1E5C8A6F03}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C3E9F604-4F65-4CA1-A02E-3C2F6D9B7A04}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C3E9F604-4F65-4CA1-A02E-3C2F6D9B7A04}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C3E9F604-4F65-4CA1-A02E-3C2F6D9B7A04}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C3E9F604-4F65-4CA1-A02E-3C2F6D9B7A04}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

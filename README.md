@@ -17,8 +17,8 @@ A modular monolith with a native WinUI 3 desktop client and replaceable integrat
 
 - Desktop: C# / .NET 10 / WinUI 3
 - Core: provider-neutral contracts, routing policy, task state and approvals
-- Application: orchestration, context assembly, project and GitHub use cases
-- Infrastructure: provider adapters, optional OmniRoute/LiteLLM adapter, GitHub, SQLite, Windows credential storage, Git/worktree execution
+- Application: runtime composition, local task execution, approval inbox and future project/GitHub use cases
+- Infrastructure: local Ollama adapter, Windows Credential Manager, durable approvals and future GitHub/SQLite/Git adapters
 - Storage: SQLite for metadata; Windows Credential Manager or DPAPI for secrets
 
 OmniRoute and LiteLLM are optional routing backends, not trusted security authorities. The application remains responsible for authentication boundaries, cost policy, approvals and GitHub permissions.
@@ -49,5 +49,7 @@ OmniRoute and LiteLLM are optional routing backends, not trusted security author
 - src/AIOrchestrator.Infrastructure — provider, GitHub, storage and OS adapters
 - tests — unit and integration tests
 - docs — product, architecture, security and roadmap
+
+Current implementation includes the Core, Application and Infrastructure projects, Windows Credential Manager storage, durable approval persistence, an approval-inbox application service, and a loopback-only Ollama adapter. The WinUI 3 shell and visual approval center are not yet implemented.
 
 See docs/ for the detailed design decisions and security requirements.
