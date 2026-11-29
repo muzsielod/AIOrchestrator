@@ -22,7 +22,7 @@ public sealed class ProviderRegistryTests
         registry.Register(new StubProvider("zeta"));
         registry.Register(new StubProvider("alpha"));
 
-        Assert.Equal(["alpha", "zeta"], registry.GetAll().Select(item => item.ProviderId));
+        Assert.Equal(new[] { "alpha", "zeta" }, registry.GetAll().Select(item => item.ProviderId));
     }
 
     [Fact]
