@@ -26,7 +26,7 @@ public sealed class WaitResumeBackgroundWorkerTests
         Assert.True(worker.IsRunning);
 
         var stop = worker.StopAsync();
-        release.TrySetResult();
+        release.TrySetResult(true);
         await stop.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.False(worker.IsRunning);
