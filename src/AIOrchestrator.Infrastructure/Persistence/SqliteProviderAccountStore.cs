@@ -93,6 +93,13 @@ public sealed class SqliteProviderAccountStore : IProviderAccountStore
         foreach (var account in accounts)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            ArgumentNullException.ThrowIfNull(account);
+            ArgumentException.ThrowIfNullOrWhiteSpace(account.ProviderId);
+            ArgumentException.ThrowIfNullOrWhiteSpace(account.SecretReferenceId);
+            if (account.SecretReferenceId.Length > 40 &&
+                (account.SecretReferenceId.StartsWith("sk-", StringComparison.OrdinalIgnoreCase) ||
+                 account.SecretReferenceId.Contains("Bearer ", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("Legacy account metadata contains a credential instead of an opaque secret reference.");
             await using var connection = await _database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             int inserted;
