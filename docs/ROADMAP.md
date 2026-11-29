@@ -8,12 +8,13 @@
 
 ## Phase 1 — Windows desktop foundation
 - [x] .NET 10 Core, Application and Infrastructure projects.
-- [ ] WinUI 3 shell and dark Fluent Design navigation.
+- [x] WinUI 3 shell and dark Fluent Design navigation.
 - [x] Explicit application composition root.
 - [ ] SQLite migrations.
 - [x] Windows Credential Manager adapter.
 - [x] Durable approval store and application approval inbox service.
-- [ ] Visual approval center and audit history UI.
+- [x] Visual approval center for pending approve/reject decisions.
+- [ ] Historical audit browser and filtering.
 - [ ] Logging with secret redaction.
 
 ## Phase 2 — Provider connections
