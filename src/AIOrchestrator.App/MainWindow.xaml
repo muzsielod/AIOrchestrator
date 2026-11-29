@@ -1,0 +1,87 @@
+<Window
+    x:Class="AIOrchestrator.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="AI Orchestrator">
+    <Grid>
+        <NavigationView
+            x:Name="RootNavigation"
+            PaneDisplayMode="Left"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="False"
+            SelectionChanged="OnNavigationSelectionChanged"
+            RequestedTheme="Dark">
+            <NavigationView.MenuItems>
+                <NavigationViewItem Content="Overview" Tag="overview">
+                    <NavigationViewItem.Icon>
+                        <SymbolIcon Symbol="Home" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Approvals" Tag="approvals">
+                    <NavigationViewItem.Icon>
+                        <SymbolIcon Symbol="Accept" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Providers" Tag="providers">
+                    <NavigationViewItem.Icon>
+                        <SymbolIcon Symbol="Cloud" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+            <NavigationView.Content>
+                <Grid Padding="32">
+                    <ScrollViewer>
+                        <StackPanel Spacing="20">
+                            <StackPanel x:Name="OverviewPanel" Spacing="16">
+                                <TextBlock Text="AI Orchestrator" FontSize="30" FontWeight="SemiBold" />
+                                <TextBlock Text="A local-first control center for your AI providers and development workflows."
+                                           FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
+                                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
+                                         Title="Protected by default"
+                                         Message="Cloud providers and paid routes are not connected or enabled. No paid calls can be made from this runtime." />
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Local runtime" FontSize="18" FontWeight="SemiBold" />
+                                        <TextBlock Text="The application runtime and loopback-only Ollama adapter are available. Install and start Ollama separately to use local models."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                    </StackPanel>
+                                </Border>
+                                <Button Content="Open approval center" Click="OnOpenApprovalsClick"
+                                        HorizontalAlignment="Left" />
+                            </StackPanel>
+
+                            <StackPanel x:Name="ApprovalsPanel" Spacing="16" Visibility="Collapsed">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Approval center" FontSize="30" FontWeight="SemiBold" />
+                                    <TextBlock Text="Review consequential actions before they are allowed to proceed."
+                                               FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                         Title="Explicit approval required"
+                                         Message="Approving an item authorizes only the exact action fingerprint shown in the request. Review the target and summary before deciding." />
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <Button x:Name="RefreshButton" Content="Refresh" Click="OnRefreshClick" />
+                                    <TextBlock x:Name="ApprovalCountText" VerticalAlignment="Center" Opacity="0.7" />
+                                </StackPanel>
+                                <StackPanel x:Name="ApprovalItems" Spacing="12" />
+                            </StackPanel>
+
+                            <StackPanel x:Name="ProvidersPanel" Spacing="16" Visibility="Collapsed">
+                                <TextBlock Text="Providers" FontSize="30" FontWeight="SemiBold" />
+                                <TextBlock Text="Only the local Ollama adapter is currently registered. Cloud provider connections and account linking are intentionally not part of this milestone."
+                                           TextWrapping="Wrap" Opacity="0.8" />
+                                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
+                                         Title="No cloud connections"
+                                         Message="No provider credentials have been added, and no cloud API requests are made." />
+                            </StackPanel>
+
+                            <InfoBar x:Name="StatusBar" IsOpen="False" IsClosable="True"
+                                     Severity="Error" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </NavigationView.Content>
+        </NavigationView>
+    </Grid>
+</Window>
