@@ -28,6 +28,7 @@
 
 ## Phase 3 — Free-first orchestration
 - Cost classification and FreeOnly enforcement.
+- [ ] Durable wait queue and automatic resume after provider/tool availability returns.
 - Candidate selection and fallback.
 - Rate-limit and transient error handling.
 - Usage and quota confidence dashboard.

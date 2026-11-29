@@ -6,7 +6,7 @@ namespace AIOrchestrator.Infrastructure.Persistence;
 /// <summary>Owns the local SQLite database and applies ordered, transactional schema migrations.</summary>
 public sealed class SqliteOrchestratorDatabase
 {
-    private const int CurrentSchemaVersion = 1;
+    private const int CurrentSchemaVersion = 2;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _connectionString;
     private readonly string _databasePath;
@@ -134,6 +134,33 @@ public sealed class SqliteOrchestratorDatabase
                         INSERT OR IGNORE INTO schema_migrations(version, applied_at)
                             VALUES (1, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
                         PRAGMA user_version = 1;
+                        """, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (version < 2)
+                {
+                    await ExecuteAsync(connection, """
+                        CREATE TABLE IF NOT EXISTS waiting_tasks (
+                            wait_id TEXT PRIMARY KEY NOT NULL,
+                            task_id TEXT NOT NULL,
+                            reason INTEGER NOT NULL,
+                            dependency_id TEXT NOT NULL,
+                            expected_available_at TEXT NULL,
+                            next_check_at TEXT NOT NULL,
+                            attempt_count INTEGER NOT NULL DEFAULT 0,
+                            maximum_attempts INTEGER NOT NULL,
+                            state INTEGER NOT NULL,
+                            checkpoint_reference_id TEXT NULL,
+                            diagnostic_code TEXT NULL,
+                            created_at TEXT NOT NULL,
+                            updated_at TEXT NOT NULL,
+                            lease_expires_at TEXT NULL
+                        );
+                        CREATE INDEX IF NOT EXISTS ix_waiting_tasks_due
+                            ON waiting_tasks(state, next_check_at, lease_expires_at);
+                        INSERT OR IGNORE INTO schema_migrations(version, applied_at)
+                            VALUES (2, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                        PRAGMA user_version = 2;
                         """, cancellationToken).ConfigureAwait(false);
                 }
 
