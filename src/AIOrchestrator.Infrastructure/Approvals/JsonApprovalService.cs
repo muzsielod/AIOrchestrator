@@ -42,7 +42,13 @@ public sealed class JsonApprovalService : IApprovalService
         {
             if (records.ContainsKey(action.Id))
                 throw new InvalidOperationException("An approval request with this action ID already exists.");
-            var record = new ApprovalRecord(action.Id, action.ActionHash, ApprovalState.Pending, null, action.ExpiresAt);
+            var record = new ApprovalRecord(action.Id, action.ActionHash, ApprovalState.Pending, null, action.ExpiresAt)
+            {
+                ActionKind = action.Kind,
+                Target = action.Target,
+                Summary = action.Summary,
+                RequestedAt = now
+            };
             records.Add(action.Id, record);
             return (record, true);
         }, cancellationToken);
@@ -145,7 +151,7 @@ public sealed class JsonApprovalService : IApprovalService
             var records = new Dictionary<Guid, ApprovalRecord>();
             foreach (var record in document.Records)
             {
-                if (record.ActionId == Guid.Empty || !IsValidRecord(record) || !records.TryAdd(record.ActionId, record))
+                if (record is null || record.ActionId == Guid.Empty || !IsValidRecord(record) || !records.TryAdd(record.ActionId, record))
                     throw new InvalidDataException("Approval store contains an invalid or duplicate record.");
             }
             return records;
@@ -157,14 +163,25 @@ public sealed class JsonApprovalService : IApprovalService
     }
 
     private static bool IsValidRecord(ApprovalRecord record) =>
+        !string.IsNullOrEmpty(record.ActionHash) &&
         record.ActionHash.Length == 64 &&
         record.ActionHash.All(Uri.IsHexDigit) &&
         record.ExpiresAt != default &&
+        record.RequestedAt is not null &&
+        record.RequestedAt <= record.ExpiresAt &&
+        record.ActionKind is not null &&
+        Enum.IsDefined(record.ActionKind.Value) &&
+        !string.IsNullOrWhiteSpace(record.Target) &&
+        !string.IsNullOrWhiteSpace(record.Summary) &&
         (record.State switch
         {
             ApprovalState.Pending => record.DecidedAt is null,
-            ApprovalState.Approved or ApprovalState.Rejected => record.DecidedAt is not null,
-            ApprovalState.Expired => true,
+            ApprovalState.Approved or ApprovalState.Rejected =>
+                record.DecidedAt is not null &&
+                record.DecidedAt >= record.RequestedAt &&
+                record.DecidedAt < record.ExpiresAt,
+            ApprovalState.Expired => record.DecidedAt is null ||
+                (record.DecidedAt >= record.RequestedAt && record.DecidedAt < record.ExpiresAt),
             _ => false
         });
 
