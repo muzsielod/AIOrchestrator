@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Providers;
 
@@ -44,17 +45,17 @@ public sealed class ProviderAccountConnectionService
         if (!string.Equals(result.ProviderId, _authenticator.ProviderId, StringComparison.Ordinal) ||
             result.AuthenticationKind != authenticationKind ||
             string.IsNullOrWhiteSpace(result.DisplayName) ||
-            string.IsNullOrWhiteSpace(result.CredentialReference) ||
-            result.CredentialReference.Length > 40 ||
-            result.CredentialReference.Contains("Bearer ", StringComparison.OrdinalIgnoreCase) ||
-            result.CredentialReference.StartsWith("gho_", StringComparison.OrdinalIgnoreCase) ||
-            result.CredentialReference.StartsWith("ghu_", StringComparison.OrdinalIgnoreCase) ||
-            result.CredentialReference.StartsWith("github_pat_", StringComparison.OrdinalIgnoreCase))
+            result.DisplayName.Length > 128 ||
+            result.DisplayName.Any(char.IsControl) ||
+            !Regex.IsMatch(result.CredentialReference ?? string.Empty, @"^[A-Za-z0-9][A-Za-z0-9._:-]{0,39}$"))
         {
             throw new InvalidDataException("Provider authenticator returned invalid or secret-bearing connection metadata.");
         }
 
         var now = _timeProvider.GetUtcNow();
+        if (result.AuthenticatedAt > now.AddMinutes(1) ||
+            result.AuthenticatedAt < now.AddMinutes(-5))
+            throw new InvalidDataException("Provider authenticator returned a stale or future authentication timestamp.");
         var existing = (await _accounts.GetAllAsync(cancellationToken).ConfigureAwait(false))
             .FirstOrDefault(account =>
                 string.Equals(account.ProviderId, result.ProviderId, StringComparison.Ordinal) &&
