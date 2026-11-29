@@ -19,7 +19,7 @@ Future schema changes must be added as a new ordered migration. Never edit an al
 
 On startup, the runtime imports existing `provider-accounts.json` and `approvals.json` records using insert-if-absent semantics. Approval request and decision timestamps are preserved in the audit history. The JSON files are not deleted or rewritten; retain them until the user has a verified backup of the SQLite database.
 
-The importer validates the legacy approval document and stops on malformed records rather than silently dropping approval state. Re-running import is idempotent.
+The importer validates the legacy approval document and stops on malformed records rather than silently dropping approval state. A per-source completion marker is written only after that source imports successfully. Re-running an incomplete import is idempotent, while a completed import is not repeated—so later deletion of an imported account is not undone by the retained JSON backup.
 
 ## Audit event policy
 
