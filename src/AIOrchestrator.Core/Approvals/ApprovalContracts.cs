@@ -48,6 +48,8 @@ public interface IApprovalService
         ProposedAction action,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<ApprovalRecord>> GetPendingAsync(CancellationToken cancellationToken);
+
     Task<bool> IsApprovedForExactActionAsync(
         Guid actionId,
         string actionHash,
