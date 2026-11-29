@@ -81,8 +81,15 @@ public sealed class OrchestratorRuntime : IDisposable
         var localCatalog = new LocalProviderCatalogService(ollama, enableLocalOllama);
         var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
             new SqliteAuditEventStore(database), database, providers, ollama, localCatalog, operationalLogger);
-        operationalLogger.WriteAsync(new OperationalLogEvent(Guid.NewGuid(),
-            OperationalEventCode.RuntimeInitialized, OperationalOutcome.Succeeded)).GetAwaiter().GetResult();
+        try
+        {
+            operationalLogger.WriteAsync(new OperationalLogEvent(Guid.NewGuid(),
+                OperationalEventCode.RuntimeInitialized, OperationalOutcome.Succeeded)).GetAwaiter().GetResult();
+        }
+        catch (Exception)
+        {
+            // Diagnostics must not prevent the local runtime from starting.
+        }
         return runtime;
     }
 
