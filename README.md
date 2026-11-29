@@ -18,7 +18,7 @@ A modular monolith with a native WinUI 3 desktop client and replaceable integrat
 - Desktop: C# / .NET 10 / WinUI 3
 - Core: provider-neutral contracts, routing policy, task state and approvals
 - Application: runtime composition, local task execution, approval inbox and future project/GitHub use cases
-- Infrastructure: local Ollama adapter, SQLite persistence and audit history, Windows Credential Manager, and future GitHub/Git adapters
+- Infrastructure: local Ollama adapter, SQLite persistence and audit history, secret-redacted local diagnostics, Windows Credential Manager, and future GitHub/Git adapters
 - Storage: versioned SQLite database for metadata/history; Windows Credential Manager for secrets
 
 OmniRoute and LiteLLM are optional routing backends, not trusted security authorities. The application remains responsible for authentication boundaries, cost policy, approvals and GitHub permissions.
@@ -50,6 +50,6 @@ OmniRoute and LiteLLM are optional routing backends, not trusted security author
 - tests — unit and integration tests
 - docs — product, architecture, security and roadmap
 
-Current implementation includes the .NET 10 Core, Application and Infrastructure layers, a WinUI 3 desktop shell with approval center and audit history, versioned SQLite persistence with legacy JSON import, Windows Credential Manager storage, and a loopback-only Ollama adapter. Cloud provider adapters and account linking are not yet enabled.
+Current implementation includes the .NET 10 Core, Application and Infrastructure layers, a WinUI 3 desktop shell with approval center and audit history, versioned SQLite persistence with legacy JSON import, Windows Credential Manager storage, a loopback-only Ollama adapter, and secret-redacted local operational logging. Cloud provider adapters and account linking are not yet enabled.
 
 See docs/ for the detailed design decisions and security requirements.

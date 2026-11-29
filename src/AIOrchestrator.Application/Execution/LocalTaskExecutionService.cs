@@ -1,50 +1,76 @@
+using System.Diagnostics;
+using AIOrchestrator.Application.Providers;
+using AIOrchestrator.Core.Diagnostics;
 using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Core.Routing;
-using AIOrchestrator.Application.Providers;
 
 namespace AIOrchestrator.Application.Execution;
 
-/// <summary>
-/// Routes and executes text tasks against the local Ollama pool. Cloud providers
-/// are not registered by this service; FreeOnly is the default policy.
-/// </summary>
 public sealed class LocalTaskExecutionService
 {
     private readonly LocalProviderCatalogService _catalog;
     private readonly IProviderRouter _router;
     private readonly ProviderInvocationCoordinator _invocations;
+    private readonly IOperationalLogger? _logger;
 
-    public LocalTaskExecutionService(
-        LocalProviderCatalogService catalog,
-        IProviderRouter router,
-        ProviderInvocationCoordinator invocations)
+    public LocalTaskExecutionService(LocalProviderCatalogService catalog, IProviderRouter router,
+        ProviderInvocationCoordinator invocations, IOperationalLogger? logger = null)
     {
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _router = router ?? throw new ArgumentNullException(nameof(router));
         _invocations = invocations ?? throw new ArgumentNullException(nameof(invocations));
+        _logger = logger;
     }
 
     public async IAsyncEnumerable<string> StreamAsync(
-        TaskRequirements requirements,
-        ProviderRequest request,
+        TaskRequirements requirements, ProviderRequest request,
         UsagePolicyMode policy = UsagePolicyMode.FreeOnly,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var candidates = await _catalog.GetCandidatesAsync(requirements, cancellationToken).ConfigureAwait(false);
-        var route = _router.Select(requirements, candidates, policy);
-        if (route.SelectedProviderId is null || route.SelectedModelId is null)
-            throw new InvalidOperationException(route.Explanation);
-
-        var candidate = candidates.Single(item =>
-            string.Equals(item.Model.ProviderId, route.SelectedProviderId, StringComparison.Ordinal) &&
-            string.Equals(item.Model.ModelId, route.SelectedModelId, StringComparison.Ordinal));
-
-        await foreach (var chunk in _invocations.StreamAsync(
-            route, candidate, policy, request, paidCallApproval: null, cancellationToken)
-            .WithCancellation(cancellationToken).ConfigureAwait(false))
+        var operationId = Guid.NewGuid();
+        var stopwatch = Stopwatch.StartNew();
+        await TryLogAsync(new OperationalLogEvent(operationId,
+            OperationalEventCode.LocalTaskStarted, OperationalOutcome.Started)).ConfigureAwait(false);
+        var completed = false;
+        try
         {
-            yield return chunk;
+            var candidates = await _catalog.GetCandidatesAsync(requirements, cancellationToken).ConfigureAwait(false);
+            var route = _router.Select(requirements, candidates, policy);
+            if (route.SelectedProviderId is null || route.SelectedModelId is null)
+                throw new InvalidOperationException(route.Explanation);
+
+            var candidate = candidates.Single(item =>
+                string.Equals(item.Model.ProviderId, route.SelectedProviderId, StringComparison.Ordinal) &&
+                string.Equals(item.Model.ModelId, route.SelectedModelId, StringComparison.Ordinal));
+
+            await foreach (var chunk in _invocations.StreamAsync(
+                route, candidate, policy, request, paidCallApproval: null, cancellationToken)
+                .WithCancellation(cancellationToken).ConfigureAwait(false))
+                yield return chunk;
+
+            completed = true;
         }
+        finally
+        {
+            stopwatch.Stop();
+            var eventCode = completed ? OperationalEventCode.LocalTaskCompleted :
+                cancellationToken.IsCancellationRequested ? OperationalEventCode.LocalTaskCancelled :
+                OperationalEventCode.LocalTaskFailed;
+            var outcome = completed ? OperationalOutcome.Succeeded :
+                cancellationToken.IsCancellationRequested ? OperationalOutcome.Cancelled :
+                OperationalOutcome.Failed;
+            await TryLogAsync(new OperationalLogEvent(operationId, eventCode, outcome,
+                stopwatch.ElapsedMilliseconds,
+                outcome == OperationalOutcome.Failed ? OperationalFailureCode.UnexpectedFailure : null))
+                .ConfigureAwait(false);
+        }
+    }
+
+    private async Task TryLogAsync(OperationalLogEvent entry)
+    {
+        if (_logger is null) return;
+        try { await _logger.WriteAsync(entry, CancellationToken.None).ConfigureAwait(false); }
+        catch (Exception) { /* Diagnostics must never alter task execution or billing policy. */ }
     }
 }
