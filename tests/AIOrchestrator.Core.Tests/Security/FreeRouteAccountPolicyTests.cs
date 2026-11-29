@@ -51,7 +51,7 @@ public sealed class FreeRouteAccountPolicyTests
     public void DeniesStaleUnvalidatedDisconnectedAndMissingCredentialAccounts()
     {
         Assert.Equal(AccountEligibilityFailure.AccountNotValidated,
-            Evaluate(Account(validated: null), Model(CostClass.FreeVerified), true, null, QuotaConfidence.Unknown).Failure);
+            Evaluate(Account(unvalidated: true), Model(CostClass.FreeVerified), true, null, QuotaConfidence.Unknown).Failure);
         Assert.Equal(AccountEligibilityFailure.AccountValidationExpired,
             Evaluate(Account(validated: Now.AddHours(-25)), Model(CostClass.FreeVerified), true, null, QuotaConfidence.Unknown).Failure);
         Assert.Equal(AccountEligibilityFailure.NotConnected,
@@ -88,9 +88,9 @@ public sealed class FreeRouteAccountPolicyTests
         EntitlementState entitlement = EntitlementState.Free,
         BillingState billing = BillingState.NoBillingMethod,
         ProviderConnectionState state = ProviderConnectionState.Connected,
-        DateTimeOffset? validated = null) =>
+        DateTimeOffset? validated = null, bool unvalidated = false) =>
         new(Guid.NewGuid(), "sample-provider", "Test account", ProviderAuthKind.ApiKey, state,
-            entitlement, billing, "vault-ref-123", Now.AddDays(-2), Now.AddHours(-1), validated ?? Now.AddHours(-1));
+            entitlement, billing, "vault-ref-123", Now.AddDays(-2), Now.AddHours(-1), unvalidated ? null : validated ?? Now.AddHours(-1));
 
     private static ModelDescriptor Model(CostClass cost) =>
         new("sample-provider", "sample-model", "Sample model",
