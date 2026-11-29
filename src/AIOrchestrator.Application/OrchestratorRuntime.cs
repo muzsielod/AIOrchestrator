@@ -1,4 +1,6 @@
 using AIOrchestrator.Application.Approvals;
+using AIOrchestrator.Application.Execution;
+using AIOrchestrator.Application.Providers;
 using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Core.Providers;
@@ -20,7 +22,8 @@ public sealed class OrchestratorRuntime : IDisposable
         ISecretStore secrets,
         JsonApprovalService approvals,
         ProviderRegistry providers,
-        OllamaLocalProvider ollama)
+        OllamaLocalProvider ollama,
+        LocalProviderCatalogService localCatalog)
     {
         Accounts = accounts;
         Secrets = secrets;
@@ -30,6 +33,8 @@ public sealed class OrchestratorRuntime : IDisposable
         Router = new DefaultProviderRouter();
         InvocationCoordinator = new ProviderInvocationCoordinator(providers, approvals);
         Ollama = ollama;
+        LocalCatalog = localCatalog;
+        LocalTasks = new LocalTaskExecutionService(localCatalog, Router, InvocationCoordinator);
     }
 
     public IProviderAccountStore Accounts { get; }
@@ -40,11 +45,14 @@ public sealed class OrchestratorRuntime : IDisposable
     public IProviderRouter Router { get; }
     public ProviderInvocationCoordinator InvocationCoordinator { get; }
     public OllamaLocalProvider Ollama { get; }
+    public LocalProviderCatalogService LocalCatalog { get; }
+    public LocalTaskExecutionService LocalTasks { get; }
 
     public static OrchestratorRuntime CreateForCurrentUser(
         string? dataDirectory = null,
         Uri? ollamaEndpoint = null,
-        HttpClient? ollamaHttpClient = null)
+        HttpClient? ollamaHttpClient = null,
+        bool enableLocalOllama = true)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("The desktop runtime requires Windows Credential Manager.");
@@ -60,7 +68,8 @@ public sealed class OrchestratorRuntime : IDisposable
         var ollama = new OllamaLocalProvider(ollamaHttpClient, ollamaEndpoint);
         providers.Register(ollama);
 
-        return new OrchestratorRuntime(accounts, secrets, approvals, providers, ollama);
+        var localCatalog = new LocalProviderCatalogService(ollama, enableLocalOllama);
+        return new OrchestratorRuntime(accounts, secrets, approvals, providers, ollama, localCatalog);
     }
 
     public void Dispose() => Ollama.Dispose();
