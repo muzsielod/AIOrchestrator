@@ -45,4 +45,9 @@ public interface IApprovalService
         Guid actionId,
         string actionHash,
         CancellationToken cancellationToken);
+
+    Task<ApprovalRecord> DecideAsync(
+        Guid actionId,
+        ApprovalState decision,
+        CancellationToken cancellationToken);
 }
