@@ -44,8 +44,7 @@ public sealed class WindowsCredentialManagerSecretStore : ISecretStore
                 TargetName = target,
                 CredentialBlobSize = (uint)bytes.Length,
                 CredentialBlob = blob,
-                Persist = PersistLocalMachine,
-                UserName = Environment.UserName
+                Persist = PersistLocalMachine
             };
 
             if (!CredWrite(ref credential, 0))
