@@ -11,6 +11,7 @@ public sealed class SqliteOrchestratorDatabase
     private readonly string _connectionString;
     private readonly string _databasePath;
     private readonly SemaphoreSlim _gate;
+    private bool _initialized;
 
     public SqliteOrchestratorDatabase(string databasePath)
     {
@@ -45,6 +46,7 @@ public sealed class SqliteOrchestratorDatabase
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (_initialized) return;
             var directory = Path.GetDirectoryName(_databasePath)
                 ?? throw new InvalidOperationException("Database path has no parent directory.");
             Directory.CreateDirectory(directory);
@@ -121,6 +123,10 @@ public sealed class SqliteOrchestratorDatabase
                         );
                         CREATE INDEX IF NOT EXISTS ix_audit_events_occurred
                             ON audit_events(occurred_at DESC);
+                        CREATE TRIGGER IF NOT EXISTS trg_audit_events_no_update
+                            BEFORE UPDATE ON audit_events BEGIN SELECT RAISE(ABORT, 'audit events are append-only'); END;
+                        CREATE TRIGGER IF NOT EXISTS trg_audit_events_no_delete
+                            BEFORE DELETE ON audit_events BEGIN SELECT RAISE(ABORT, 'audit events are append-only'); END;
                         INSERT OR IGNORE INTO schema_migrations(version, applied_at)
                             VALUES (1, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
                         PRAGMA user_version = 1;
@@ -130,6 +136,7 @@ public sealed class SqliteOrchestratorDatabase
                 await using var commit = connection.CreateCommand();
                 commit.CommandText = "COMMIT;";
                 await commit.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                _initialized = true;
             }
             catch
             {
