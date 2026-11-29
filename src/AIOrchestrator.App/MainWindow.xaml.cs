@@ -176,8 +176,8 @@ public sealed partial class MainWindow : Window
             var selectedType = selected?.Tag?.ToString();
             var eventType = selectedType switch
             {
-                "ApprovalRequested" => "ApprovalRequested",
-                "ProviderAccountSaved" => "ProviderAccountSaved",
+                "Approval%" => "Approval%",
+                "ProviderAccount%" => "ProviderAccount%",
                 _ => null
             };
             var query = new AuditEventQuery(AuditSearchBox.Text, eventType, Limit: 200);
