@@ -19,6 +19,11 @@ public sealed class JsonApprovalServiceTests
 
             var restarted = new JsonApprovalService(path);
             Assert.True(await restarted.IsApprovedForExactActionAsync(action.Id, action.ActionHash, CancellationToken.None));
+            var persisted = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(path));
+            var savedRecord = persisted.RootElement.GetProperty("records")[0];
+            Assert.Equal("provider/model", savedRecord.GetProperty("target").GetString());
+            Assert.Equal("Run one model completion", savedRecord.GetProperty("summary").GetString());
+            Assert.Equal("paidProviderCall", savedRecord.GetProperty("actionKind").GetString());
             Assert.False(await restarted.IsApprovedForExactActionAsync(action.Id, new string('0', 64), CancellationToken.None));
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 restarted.DecideAsync(action.Id, ApprovalState.Rejected, CancellationToken.None));
