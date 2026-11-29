@@ -55,7 +55,9 @@ public sealed class WindowsCredentialManagerSecretStore : ISecretStore
         finally
         {
             CryptographicOperations.ZeroMemory(bytes);
-            Marshal.ZeroFreeHGlobal(blob);
+            for (var index = 0; index < bytes.Length; index++)
+                Marshal.WriteByte(blob, index, 0);
+            Marshal.FreeHGlobal(blob);
         }
     }
 
