@@ -1,3 +1,4 @@
+using AIOrchestrator.Application.Accounts;
 using AIOrchestrator.Application.Approvals;
 using AIOrchestrator.Application.Execution;
 using AIOrchestrator.Application.Providers;
@@ -23,7 +24,8 @@ public sealed class OrchestratorRuntime : IDisposable
         IProviderAccountStore accounts, ISecretStore secrets, IApprovalService approvals,
         IAuditEventStore auditEvents, SqliteOrchestratorDatabase database,
         ProviderRegistry providers, OllamaLocalProvider ollama,
-        LocalProviderCatalogService localCatalog, JsonlOperationalLogger operationalLogger)
+        LocalProviderCatalogService localCatalog, JsonlOperationalLogger operationalLogger,
+        ProviderAccountConnectionService? githubCopilotAccountConnection)
     {
         Accounts = accounts;
         Secrets = secrets;
@@ -36,6 +38,7 @@ public sealed class OrchestratorRuntime : IDisposable
         InvocationCoordinator = new ProviderInvocationCoordinator(providers, approvals);
         Ollama = ollama;
         LocalCatalog = localCatalog;
+        GitHubCopilotAccountConnection = githubCopilotAccountConnection;
         _operationalLogger = operationalLogger;
         OperationalLogger = operationalLogger;
         LocalTasks = new LocalTaskExecutionService(localCatalog, Router, InvocationCoordinator, operationalLogger);
@@ -52,12 +55,14 @@ public sealed class OrchestratorRuntime : IDisposable
     public ProviderInvocationCoordinator InvocationCoordinator { get; }
     public OllamaLocalProvider Ollama { get; }
     public LocalProviderCatalogService LocalCatalog { get; }
+    public ProviderAccountConnectionService? GitHubCopilotAccountConnection { get; }
     public LocalTaskExecutionService LocalTasks { get; }
     public IOperationalLogger OperationalLogger { get; }
 
     public static OrchestratorRuntime CreateForCurrentUser(
         string? dataDirectory = null, Uri? ollamaEndpoint = null,
-        HttpMessageHandler? ollamaHandler = null, bool enableLocalOllama = true)
+        HttpMessageHandler? ollamaHandler = null, bool enableLocalOllama = true,
+        string? copilotCliExecutablePath = null)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("The desktop runtime requires Windows Credential Manager.");
@@ -79,8 +84,13 @@ public sealed class OrchestratorRuntime : IDisposable
         var ollama = new OllamaLocalProvider(ollamaHandler, ollamaEndpoint);
         providers.Register(ollama);
         var localCatalog = new LocalProviderCatalogService(ollama, enableLocalOllama);
+        var copilotConnection = string.IsNullOrWhiteSpace(copilotCliExecutablePath)
+            ? null
+            : new ProviderAccountConnectionService(accounts,
+                new GitHubCopilotCliAuthenticator(copilotCliExecutablePath));
         var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
-            new SqliteAuditEventStore(database), database, providers, ollama, localCatalog, operationalLogger);
+            new SqliteAuditEventStore(database), database, providers, ollama, localCatalog, operationalLogger,
+            copilotConnection);
         try
         {
             operationalLogger.WriteAsync(new OperationalLogEvent(Guid.NewGuid(),
