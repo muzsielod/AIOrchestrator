@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using AIOrchestrator.Core.Providers;
 
 namespace AIOrchestrator.Infrastructure.Providers;
@@ -15,16 +14,17 @@ namespace AIOrchestrator.Infrastructure.Providers;
 public sealed class OllamaLocalProvider : IAiProvider, IDisposable
 {
     private readonly HttpClient _httpClient;
-    private readonly Uri _endpoint;
-    private readonly bool _ownsClient;
 
-    public OllamaLocalProvider(HttpClient? httpClient = null, Uri? endpoint = null)
+    public OllamaLocalProvider(HttpMessageHandler? handler = null, Uri? endpoint = null)
     {
-        _endpoint = endpoint ?? new Uri("http://127.0.0.1:11434/");
-        ValidateEndpoint(_endpoint);
-        _ownsClient = httpClient is null;
-        _httpClient = httpClient ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        _httpClient.BaseAddress = _endpoint;
+        var localEndpoint = endpoint ?? new Uri("http://127.0.0.1:11434/");
+        ValidateEndpoint(localEndpoint);
+        var transport = handler ?? new SocketsHttpHandler { AllowAutoRedirect = false };
+        _httpClient = new HttpClient(transport, disposeHandler: true)
+        {
+            BaseAddress = localEndpoint,
+            Timeout = Timeout.InfiniteTimeSpan
+        };
     }
 
     public string ProviderId => "ollama-local";
@@ -153,10 +153,12 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
         ArgumentNullException.ThrowIfNull(endpoint);
         if (!endpoint.IsAbsoluteUri ||
             !string.Equals(endpoint.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
-            !endpoint.IsLoopback ||
+            !IPAddress.TryParse(endpoint.Host, out var address) ||
+            !IPAddress.IsLoopback(address) ||
             !string.IsNullOrEmpty(endpoint.UserInfo) ||
             !string.IsNullOrEmpty(endpoint.Query) ||
-            !string.IsNullOrEmpty(endpoint.Fragment))
+            !string.IsNullOrEmpty(endpoint.Fragment) ||
+            endpoint.AbsolutePath != "/")
         {
             throw new ArgumentException(
                 "Ollama endpoint must be an absolute loopback HTTP URI without credentials, query, or fragment.",
@@ -164,11 +166,7 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
         }
     }
 
-    public void Dispose()
-    {
-        if (_ownsClient)
-            _httpClient.Dispose();
-    }
+    public void Dispose() => _httpClient.Dispose();
 
     private sealed record TagsResponse(List<ModelTag> Models);
     private sealed record ModelTag(string? Name);
