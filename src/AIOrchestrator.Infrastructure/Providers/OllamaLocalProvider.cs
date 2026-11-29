@@ -12,7 +12,7 @@ namespace AIOrchestrator.Infrastructure.Providers;
 /// forwards requests to a remote host. Local inference has no cloud API charge,
 /// although machine power, hardware, and model licensing still apply.
 /// </summary>
-public sealed class OllamaLocalProvider : IAiProvider
+public sealed class OllamaLocalProvider : IAiProvider, IDisposable
 {
     private readonly HttpClient _httpClient;
     private readonly Uri _endpoint;
