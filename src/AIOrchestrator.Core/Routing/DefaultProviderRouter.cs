@@ -98,8 +98,7 @@ public sealed class DefaultProviderRouter : IProviderRouter
             (requirements.NeedsFileInput && !capabilities.FileInput) ||
             (requirements.NeedsToolCalling && !capabilities.ToolCalling) ||
             (requirements.EstimatedContextTokens is int requested &&
-             capabilities.ContextWindowTokens is int available &&
-             requested > available))
+             (capabilities.ContextWindowTokens is not int available || requested > available)))
         {
             return "model does not satisfy the task requirements";
         }
