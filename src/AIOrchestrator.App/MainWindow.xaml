@@ -25,7 +25,7 @@
                 </NavigationViewItem>
                 <NavigationViewItem Content="Providers" Tag="providers">
                     <NavigationViewItem.Icon>
-                        <SymbolIcon Symbol="Cloud" />
+                        <SymbolIcon Symbol="Setting" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
