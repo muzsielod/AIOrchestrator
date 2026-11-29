@@ -6,6 +6,7 @@
     <Grid>
         <NavigationView
             x:Name="RootNavigation"
+            Loaded="OnLoaded"
             PaneDisplayMode="Left"
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="False"
