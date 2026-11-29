@@ -45,6 +45,17 @@ public sealed class InMemoryApprovalService : IApprovalService
         return Task.FromResult(record);
     }
 
+    public Task<IReadOnlyList<ApprovalRecord>> GetPendingAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var now = _timeProvider.GetUtcNow();
+        IReadOnlyList<ApprovalRecord> pending = _records.Values
+            .Where(record => record.State == ApprovalState.Pending && record.ExpiresAt > now)
+            .OrderBy(record => record.ExpiresAt)
+            .ToArray();
+        return Task.FromResult(pending);
+    }
+
     public Task<bool> IsApprovedForExactActionAsync(
         Guid actionId,
         string actionHash,
