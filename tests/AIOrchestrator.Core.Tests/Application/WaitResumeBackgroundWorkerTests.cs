@@ -30,7 +30,7 @@ public sealed class WaitResumeBackgroundWorkerTests
         await stop.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.False(worker.IsRunning);
-        Assert.Equal(0, logger.Events.Count);
+        Assert.Empty(logger.Events);
     }
 
     [Fact]
