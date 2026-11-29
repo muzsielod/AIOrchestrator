@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using AIOrchestrator.Core.Approvals;
 
 namespace AIOrchestrator.Infrastructure.Approvals;
@@ -12,7 +13,10 @@ namespace AIOrchestrator.Infrastructure.Approvals;
 public sealed class JsonApprovalService : IApprovalService
 {
     private const int CurrentSchemaVersion = 1;
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
+    };
     private readonly string _filePath;
     private readonly string _mutexName;
     private readonly TimeProvider _timeProvider;
