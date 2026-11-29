@@ -94,13 +94,23 @@ public sealed class SqliteProviderAccountStore : IProviderAccountStore
         {
             cancellationToken.ThrowIfCancellationRequested();
             await using var connection = await _database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-            await using var command = connection.CreateCommand();
-            command.CommandText = """
-                INSERT OR IGNORE INTO provider_accounts(account_id, provider_id, display_name, authentication_kind, connection_state, entitlement, billing, secret_reference_id, created_at, updated_at, last_validated_at)
-                VALUES ($id, $provider, $name, $auth, $state, $entitlement, $billing, $secret, $created, $updated, $validated);
-                """;
-            BindAccount(command, account);
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            int inserted;
+            await using (var command = connection.CreateCommand())
+            {
+                command.Transaction = (SqliteTransaction)transaction;
+                command.CommandText = """
+                    INSERT OR IGNORE INTO provider_accounts(account_id, provider_id, display_name, authentication_kind, connection_state, entitlement, billing, secret_reference_id, created_at, updated_at, last_validated_at)
+                    VALUES ($id, $provider, $name, $auth, $state, $entitlement, $billing, $secret, $created, $updated, $validated);
+                    """;
+                BindAccount(command, account);
+                inserted = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+            if (inserted > 0)
+                await SqliteAuditEventStore.InsertHistoricalAsync(connection, (SqliteTransaction)transaction,
+                    "ProviderAccountImported", "ProviderAccount", account.AccountId.ToString("D"),
+                    "Imported legacy provider-account metadata.", account.UpdatedAt, cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
