@@ -61,7 +61,7 @@ public sealed class SqlitePersistenceTests
 
             var bytes = await File.ReadAllBytesAsync(path);
             var databaseText = System.Text.Encoding.UTF8.GetString(bytes);
-            Assert.DoesNotContain("raw-api-key-secret", databaseText, StringComparison.Ordinal);
+            Assert.DoesNotContain("raw-api-key-secret", databaseText);
         }
         finally { DeleteDatabase(path); }
     }
