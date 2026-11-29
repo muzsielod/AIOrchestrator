@@ -60,9 +60,20 @@ public sealed class SqlitePersistenceTests
             Assert.True(await reopened.DeleteAsync(account.AccountId, CancellationToken.None));
             Assert.Empty(await reopened.GetAllAsync(CancellationToken.None));
 
-            var bytes = await File.ReadAllBytesAsync(path);
-            var databaseText = System.Text.Encoding.UTF8.GetString(bytes);
-            Assert.DoesNotContain("raw-api-key-secret", databaseText);
+        }
+        finally { DeleteDatabase(path); }
+    }
+
+    [Fact]
+    public async Task ProviderAccountStoreRejectsRawCredentialLookingReference()
+    {
+        var path = NewDatabasePath();
+        try
+        {
+            var account = CreateAccount() with { SecretReferenceId = "sk-" + new string('a', 48) };
+            var store = new SqliteProviderAccountStore(new SqliteOrchestratorDatabase(path));
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                store.SaveAsync(account, CancellationToken.None));
         }
         finally { DeleteDatabase(path); }
     }
