@@ -34,9 +34,10 @@ public sealed class WindowsCredentialManagerSecretStore : ISecretStore
 
         var reference = Guid.NewGuid().ToString("N");
         var target = TargetPrefix + reference;
-        var blob = Marshal.AllocHGlobal(bytes.Length);
+        var blob = IntPtr.Zero;
         try
         {
+            blob = Marshal.AllocHGlobal(bytes.Length);
             Marshal.Copy(bytes, 0, blob, bytes.Length);
             var credential = new NativeCredential
             {
@@ -55,9 +56,12 @@ public sealed class WindowsCredentialManagerSecretStore : ISecretStore
         finally
         {
             CryptographicOperations.ZeroMemory(bytes);
-            for (var index = 0; index < bytes.Length; index++)
-                Marshal.WriteByte(blob, index, 0);
-            Marshal.FreeHGlobal(blob);
+            if (blob != IntPtr.Zero)
+            {
+                for (var index = 0; index < bytes.Length; index++)
+                    Marshal.WriteByte(blob, index, 0);
+                Marshal.FreeHGlobal(blob);
+            }
         }
     }
 
