@@ -99,6 +99,22 @@ public sealed class ProviderAccountConnectionServiceTests
         Assert.Empty(store.Accounts);
     }
 
+
+    [Theory]
+    [InlineData(-6)]
+    [InlineData(2)]
+    public async Task StaleOrFutureAuthenticationTimestampIsRejected(int minutesFromNow)
+    {
+        var store = new InMemoryAccountStore();
+        var authenticator = new FakeAuthenticator { AuthenticatedAt = Now.AddMinutes(minutesFromNow) };
+        var service = new ProviderAccountConnectionService(store, authenticator, new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            service.ConnectAsync(ProviderAuthKind.OfficialCli, null, CancellationToken.None));
+
+        Assert.Empty(store.Accounts);
+    }
+
     private const string GitHubCopilotCredentialReference = "copilot-cli:default";
 
     private sealed class FakeAuthenticator : IProviderAuthenticator
@@ -106,6 +122,7 @@ public sealed class ProviderAccountConnectionServiceTests
         public string ProviderId => "github-copilot";
         public string ResultProviderId { get; set; } = "github-copilot";
         public string CredentialReference { get; set; } = GitHubCopilotCredentialReference;
+        public DateTimeOffset AuthenticatedAt { get; set; } = Now;
         public bool WasCalled { get; private set; }
 
         public IReadOnlyList<ProviderAuthOption> SupportedAuthentication { get; set; } =
@@ -122,7 +139,7 @@ public sealed class ProviderAccountConnectionServiceTests
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(new ProviderAuthenticationResult(
                 ResultProviderId, "GitHub Copilot CLI account", authenticationKind,
-                CredentialReference, Now));
+                CredentialReference, AuthenticatedAt));
         }
     }
 
