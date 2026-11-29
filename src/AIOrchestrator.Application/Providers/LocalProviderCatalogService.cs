@@ -41,7 +41,6 @@ public sealed class LocalProviderCatalogService
         (!requirements.NeedsImages || capabilities.ImageInput) &&
         (!requirements.NeedsFileInput || capabilities.FileInput) &&
         (!requirements.NeedsToolCalling || capabilities.ToolCalling) &&
-        (requirements.EstimatedContextTokens is null ||
-         capabilities.ContextWindowTokens is int context &&
-         requirements.EstimatedContextTokens <= context);
+        (requirements.EstimatedContextTokens is not int requested ||
+         capabilities.ContextWindowTokens is int context && requested <= context);
 }
