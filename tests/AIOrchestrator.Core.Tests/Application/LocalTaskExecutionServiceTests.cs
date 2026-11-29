@@ -36,8 +36,7 @@ public sealed class LocalTaskExecutionServiceTests
     [Fact]
     public async Task UnsupportedImageTaskFailsBeforeChatRequest()
     {
-        using var client = new HttpClient(new OllamaHandler());
-        using var provider = new OllamaLocalProvider(client);
+        using var provider = new OllamaLocalProvider(new OllamaHandler());
         var registry = new ProviderRegistry();
         registry.Register(provider);
         var service = new LocalTaskExecutionService(
