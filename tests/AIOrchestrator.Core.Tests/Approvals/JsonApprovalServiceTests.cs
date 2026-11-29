@@ -32,6 +32,25 @@ public sealed class JsonApprovalServiceTests
     }
 
     [Fact]
+    public async Task PendingApprovalCanBeRecoveredAfterRestart()
+    {
+        var path = NewPath();
+        try
+        {
+            var action = CreateAction();
+            await new JsonApprovalService(path).RequestApprovalAsync(action, CancellationToken.None);
+
+            var restarted = new JsonApprovalService(path);
+            var pending = await restarted.GetPendingAsync(CancellationToken.None);
+            var restored = Assert.Single(pending);
+            Assert.Equal(action.Id, restored.ActionId);
+            Assert.Equal(action.ActionHash, restored.ActionHash);
+            Assert.Equal(action.Target, restored.Target);
+        }
+        finally { DeleteStore(path); }
+    }
+
+    [Fact]
     public async Task CorruptStoreFailsClosed()
     {
         var path = NewPath();
