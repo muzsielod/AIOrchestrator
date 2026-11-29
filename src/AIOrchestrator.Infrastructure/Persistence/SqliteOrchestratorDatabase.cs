@@ -85,6 +85,10 @@ public sealed class SqliteOrchestratorDatabase
                             version INTEGER PRIMARY KEY,
                             applied_at TEXT NOT NULL
                         );
+                        CREATE TABLE IF NOT EXISTS legacy_imports (
+                            source TEXT PRIMARY KEY NOT NULL,
+                            imported_at TEXT NOT NULL
+                        );
                         CREATE TABLE IF NOT EXISTS provider_accounts (
                             account_id TEXT PRIMARY KEY NOT NULL,
                             provider_id TEXT NOT NULL,
@@ -150,6 +154,27 @@ public sealed class SqliteOrchestratorDatabase
         {
             _gate.Release();
         }
+    }
+
+    public async Task<bool> IsLegacyImportCompletedAsync(string source, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM legacy_imports WHERE source = $source;";
+        command.Parameters.AddWithValue("$source", source);
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
+    }
+
+    public async Task MarkLegacyImportCompletedAsync(string source, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "INSERT OR IGNORE INTO legacy_imports(source, imported_at) VALUES ($source, $at);";
+        command.Parameters.AddWithValue("$source", source);
+        command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task ExecuteAsync(SqliteConnection connection, string sql, CancellationToken cancellationToken)
