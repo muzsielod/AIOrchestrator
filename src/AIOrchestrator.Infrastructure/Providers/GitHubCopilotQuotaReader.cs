@@ -29,8 +29,7 @@ public sealed class GitHubCopilotQuotaReader
         var entitlement = Convert.ToInt64(premium.EntitlementRequests);
         var used = Convert.ToInt64(premium.UsedRequests);
         var remainingPercentage = Convert.ToDecimal(premium.RemainingPercentage);
-        var resetDate = DateTimeOffset.TryParse(
-            premium.ResetDate, out var parsedReset) ? parsedReset : null;
+        var resetDate = premium.ResetDate;
 
         long? remainingRequests = entitlement < 0
             ? null
