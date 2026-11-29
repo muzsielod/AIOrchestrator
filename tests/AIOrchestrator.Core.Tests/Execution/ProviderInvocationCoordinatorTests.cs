@@ -18,7 +18,7 @@ public sealed class ProviderInvocationCoordinatorTests
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
             await CollectAsync(coordinator.StreamAsync(
-                PaidRoute(), Request(), CreateAction(), CancellationToken.None)));
+                PaidRoute(), Candidate(CostClass.Paid), UsagePolicyMode.AskBeforePaid, Request(), CreateAction(), CancellationToken.None)));
         Assert.False(provider.WasInvoked);
     }
 
@@ -36,7 +36,7 @@ public sealed class ProviderInvocationCoordinatorTests
         await approvals.DecideAsync(action.Id, ApprovalState.Approved, CancellationToken.None);
 
         var chunks = await CollectAsync(coordinator.StreamAsync(
-            PaidRoute(), Request(), action, CancellationToken.None));
+            PaidRoute(), Candidate(CostClass.Paid), UsagePolicyMode.AskBeforePaid, Request(), action, CancellationToken.None));
 
         Assert.Equal(["hello"], chunks);
         Assert.True(provider.WasInvoked);
@@ -53,7 +53,22 @@ public sealed class ProviderInvocationCoordinatorTests
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
             await CollectAsync(coordinator.StreamAsync(
-                PaidRoute(), Request(), wrongTarget, CancellationToken.None)));
+                PaidRoute(), Candidate(CostClass.Paid), UsagePolicyMode.AskBeforePaid, Request(), wrongTarget, CancellationToken.None)));
+        Assert.False(provider.WasInvoked);
+    }
+
+    [Fact]
+    public async Task FreeOnlyPolicyBlocksPaidRouteEvenIfCallerClaimsNoApprovalNeeded()
+    {
+        var provider = new StubProvider();
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var coordinator = new ProviderInvocationCoordinator(registry, new InMemoryApprovalService());
+        var route = PaidRoute() with { RequiresPaidApproval = false };
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
+            await CollectAsync(coordinator.StreamAsync(route, Candidate(CostClass.Paid),
+                UsagePolicyMode.FreeOnly, Request(), null, CancellationToken.None)));
         Assert.False(provider.WasInvoked);
     }
 
@@ -68,7 +83,7 @@ public sealed class ProviderInvocationCoordinatorTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await CollectAsync(coordinator.StreamAsync(
-                route, Request("different"), null, CancellationToken.None)));
+                route, Candidate(CostClass.Paid), UsagePolicyMode.AskBeforePaid, Request("different"), null, CancellationToken.None)));
         Assert.False(provider.WasInvoked);
     }
 
@@ -77,6 +92,11 @@ public sealed class ProviderInvocationCoordinatorTests
 
     private static ProviderRequest Request(string model = "model") =>
         new(model, "system", "prompt", [], 100);
+
+    private static ProviderCandidate Candidate(CostClass costClass) =>
+        new(new ModelDescriptor("provider", "model", "Test model",
+            new ModelCapabilities(true, true, true, true, true, true, 10_000), costClass),
+            ProviderHealth.Available, true, true, true, null, QuotaConfidence.Unknown);
 
     private static ProposedAction CreateAction()
     {
