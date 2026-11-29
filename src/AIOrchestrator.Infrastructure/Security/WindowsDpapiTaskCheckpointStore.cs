@@ -34,12 +34,12 @@ public sealed class WindowsDpapiTaskCheckpointStore : ITaskCheckpointStore
         var plaintext = checkpoint.ToArray();
         byte[]? protectedBytes = null;
         var reference = Guid.NewGuid().ToString("N");
-        Directory.CreateDirectory(_directory);
         var destination = GetPath(reference);
         var temporary = Path.Combine(_directory, $".{reference}.{Guid.NewGuid():N}.tmp");
 
         try
         {
+            Directory.CreateDirectory(_directory);
             protectedBytes = Protect(plaintext);
             if (protectedBytes.Length > MaximumCiphertextBytes)
                 throw new InvalidDataException("Protected checkpoint exceeds the storage limit.");
@@ -85,24 +85,25 @@ public sealed class WindowsDpapiTaskCheckpointStore : ITaskCheckpointStore
         if (!File.Exists(path))
             return null;
 
-        byte[] protectedBytes;
-        await using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
-            64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
-        {
-            if (stream.Length <= 0 || stream.Length > MaximumCiphertextBytes)
-                throw new InvalidDataException("Protected checkpoint has an invalid size.");
-            protectedBytes = new byte[checked((int)stream.Length)];
-            await stream.ReadExactlyAsync(protectedBytes, cancellationToken).ConfigureAwait(false);
-        }
-
+        byte[]? protectedBytes = null;
         try
         {
+            await using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+                64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                if (stream.Length <= 0 || stream.Length > MaximumCiphertextBytes)
+                    throw new InvalidDataException("Protected checkpoint has an invalid size.");
+                protectedBytes = new byte[checked((int)stream.Length)];
+                await stream.ReadExactlyAsync(protectedBytes, cancellationToken).ConfigureAwait(false);
+            }
+
             cancellationToken.ThrowIfCancellationRequested();
             return Unprotect(protectedBytes);
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(protectedBytes);
+            if (protectedBytes is not null)
+                CryptographicOperations.ZeroMemory(protectedBytes);
         }
     }
 
