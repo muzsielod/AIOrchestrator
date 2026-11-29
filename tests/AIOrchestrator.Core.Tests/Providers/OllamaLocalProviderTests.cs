@@ -42,15 +42,15 @@ public sealed class OllamaLocalProviderTests
     [Fact]
     public async Task StreamsOnlyTextFromOllamaNdjson()
     {
-        using var client = new HttpClient(new StubHandler(_ =>
+        var handler = new StubHandler(_ =>
             new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(
                     "{\"message\":{\"role\":\"assistant\",\"content\":\"Hello \"},\"done\":false}\n" +
                     "{\"message\":{\"role\":\"assistant\",\"content\":\"world\"},\"done\":true}\n",
                     Encoding.UTF8, "application/x-ndjson")
-            }));
-        using var provider = new OllamaLocalProvider(client);
+            });
+        using var provider = new OllamaLocalProvider(handler);
         var request = new ProviderRequest("llama3.2", "Be concise", "Say hello", [], 64);
 
         var chunks = new List<string>();
