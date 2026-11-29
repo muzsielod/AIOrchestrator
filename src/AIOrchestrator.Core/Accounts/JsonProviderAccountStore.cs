@@ -53,8 +53,7 @@ public sealed class JsonProviderAccountStore : IProviderAccountStore
             throw new ArgumentException("Account ID must not be empty.", nameof(account));
         ArgumentException.ThrowIfNullOrWhiteSpace(account.ProviderId);
         ArgumentException.ThrowIfNullOrWhiteSpace(account.SecretReferenceId);
-        if (account.SecretReferenceId.Contains(account.SecretReferenceId, StringComparison.Ordinal) &&
-            LooksLikeRawSecret(account.SecretReferenceId))
+        if (LooksLikeRawSecret(account.SecretReferenceId))
             throw new ArgumentException("SecretReferenceId must be an opaque vault reference, not a credential.", nameof(account));
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
