@@ -124,14 +124,16 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
 
         if (token is null)
             throw new TimeoutException("The GitHub device code expired before authorization completed.");
-        if (string.IsNullOrWhiteSpace(token.RefreshToken) ||
+        var accessToken = token.AccessToken;
+        var refreshToken = token.RefreshToken;
+        if (string.IsNullOrWhiteSpace(accessToken) || string.IsNullOrWhiteSpace(refreshToken) ||
             token.ExpiresIn is < 60 or > 86400 ||
             token.RefreshTokenExpiresIn is < 3600 or > 31536000)
             throw new InvalidDataException("GitHub did not issue the expected expiring user and refresh tokens. Check the GitHub App offline access configuration.");
 
         var credential = new GitHubAppUserCredential(
-            token.AccessToken,
-            token.RefreshToken,
+            accessToken,
+            refreshToken,
             _timeProvider.GetUtcNow().AddSeconds(token.ExpiresIn),
             _timeProvider.GetUtcNow().AddSeconds(token.RefreshTokenExpiresIn));
 
