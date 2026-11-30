@@ -155,8 +155,10 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
             token.RefreshTokenExpiresIn is < 3600 or > 31536000)
             throw new InvalidDataException("GitHub did not issue the expected expiring user and refresh tokens. Check the GitHub App offline access configuration.");
 
+        var validatedAccessToken = accessToken!;
+        var validatedRefreshToken = refreshToken!;
         using var userRequest = new HttpRequestMessage(HttpMethod.Get, UserEndpoint);
-        userRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        userRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", validatedAccessToken);
         using var userResponse = await _http.SendAsync(userRequest,
             HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         var userBody = await ReadBoundedAsync(userResponse, cancellationToken).ConfigureAwait(false);
@@ -167,7 +169,7 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
 
         var now = _timeProvider.GetUtcNow();
         var credential = new GitHubAppUserCredential(
-            clientId, user.Id, user.Login!, accessToken, refreshToken,
+            clientId, user.Id, user.Login!, validatedAccessToken, validatedRefreshToken,
             now.AddSeconds(token.ExpiresIn), now.AddSeconds(token.RefreshTokenExpiresIn));
 
         return new GitHubAppAuthenticatedUser(user.Id, user.Login!, credential);
@@ -218,8 +220,8 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
         var now = _timeProvider.GetUtcNow();
         return current with
         {
-            AccessToken = token.AccessToken,
-            RefreshToken = token.RefreshToken,
+            AccessToken = token.AccessToken!,
+            RefreshToken = token.RefreshToken!,
             AccessTokenExpiresAt = now.AddSeconds(token.ExpiresIn),
             RefreshTokenExpiresAt = now.AddSeconds(token.RefreshTokenExpiresIn)
         };
