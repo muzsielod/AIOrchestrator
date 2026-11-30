@@ -204,13 +204,21 @@ public sealed class GitHubAppTokenLifecycleService : IDisposable
                 cancellationToken).ConfigureAwait(false);
             return (RefreshAttemptStatus.TemporarilyUnavailable, null, unavailable);
         }
+        catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException)
+        {
+            var unavailable = await MarkTemporarilyUnavailableAsync(account, current,
+                "github_refresh_response_unusable", GitHubAppCredentialStatus.TemporarilyUnavailable,
+                cancellationToken).ConfigureAwait(false);
+            return (RefreshAttemptStatus.TemporarilyUnavailable, null, unavailable);
+        }
 
         try
         {
-            // The refresh token is single-use. Replace the vault record in place before
-            // making any further request with the newly issued access token.
+            // GitHub invalidates the previous pair as soon as rotation succeeds. Do not
+            // cancel this vault write even if the UI was cancelled after the response:
+            // preserving the newly issued single-use refresh token is mandatory.
             await _secrets.ReplaceAsync(account.SecretReferenceId, JsonSerializer.Serialize(rotated),
-                cancellationToken).ConfigureAwait(false);
+                CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
