@@ -52,7 +52,7 @@ public static class ChatAttachmentPolicy
             if (totalBytes > MaximumTotalBytes)
                 throw new InvalidDataException("Combined attachment size cannot exceed 512 KiB.");
 
-            var bytes = new byte[info.Length];
+            var bytes = new byte[(int)info.Length];
             await using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
                 16 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
             {
