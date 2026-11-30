@@ -108,7 +108,7 @@ public sealed class ChatTaskService
         {
             if (attachment is null || string.IsNullOrWhiteSpace(attachment.FileName) ||
                 attachment.FileName.Length > 255 || attachment.FileName.Contains('/') ||
-                attachment.FileName.Contains('\\\\') || string.IsNullOrWhiteSpace(attachment.Content))
+                attachment.FileName.Contains('\\') || string.IsNullOrWhiteSpace(attachment.Content))
                 throw new ArgumentException("An attachment has invalid metadata or empty content.", nameof(attachments));
             attachmentCharacters = checked(attachmentCharacters + attachment.Content.Length);
             if (attachmentCharacters > MaximumAttachmentCharacters)
