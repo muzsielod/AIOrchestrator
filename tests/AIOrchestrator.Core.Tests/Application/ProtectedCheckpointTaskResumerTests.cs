@@ -23,7 +23,7 @@ public sealed class ProtectedCheckpointTaskResumerTests
         Assert.True(executions.Completed);
         Assert.Equal(1, checkpoints.LoadCount);
         Assert.Equal(1, checkpoints.DeleteCount);
-        Assert.All(payload, value => Assert.Equal(0, value));
+        Assert.All(checkpoints.LastLoaded!, value => Assert.Equal(0, value));
     }
 
     [Fact]
@@ -99,6 +99,7 @@ public sealed class ProtectedCheckpointTaskResumerTests
     {
         public int LoadCount { get; private set; }
         public int DeleteCount { get; private set; }
+        public byte[]? LastLoaded { get; private set; }
 
         public Task<string> SaveAsync(ReadOnlyMemory<byte> checkpoint, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
@@ -106,7 +107,8 @@ public sealed class ProtectedCheckpointTaskResumerTests
         public Task<byte[]?> LoadAsync(string referenceId, CancellationToken cancellationToken)
         {
             LoadCount++;
-            return Task.FromResult(payload?.ToArray());
+            LastLoaded = payload?.ToArray();
+            return Task.FromResult(LastLoaded);
         }
 
         public Task DeleteAsync(string referenceId, CancellationToken cancellationToken)
