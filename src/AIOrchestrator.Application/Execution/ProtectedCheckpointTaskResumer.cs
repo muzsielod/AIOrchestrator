@@ -56,7 +56,7 @@ public sealed class ProtectedCheckpointTaskResumer : IWaitingTaskResumer
                 throw new ResumeRequiresAttentionException("The protected task checkpoint is missing or empty.");
 
             await _executor.ExecuteAsync(waitingTask.TaskId, payload, cancellationToken).ConfigureAwait(false);
-            await _executions.MarkCompletedAsync(waitingTask.TaskId, cancellationToken).ConfigureAwait(false);
+            await _executions.MarkCompletedAsync(waitingTask.TaskId, waitingTask.CheckpointReferenceId, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
