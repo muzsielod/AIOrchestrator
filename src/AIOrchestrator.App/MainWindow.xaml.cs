@@ -83,7 +83,7 @@ public sealed partial class MainWindow : Window
             if (_runtime is null) return false;
         }
 
-        var retryAt = DateTimeOffset.UtcNow.Add(proposal.SuggestedDelay);
+        var retryAt = WaitProposalService.CalculateRetryAt(proposal);
         var content = new StackPanel { Spacing = 8 };
         content.Children.Add(new TextBlock { Text = proposal.Explanation, TextWrapping = TextWrapping.Wrap });
         content.Children.Add(new TextBlock
