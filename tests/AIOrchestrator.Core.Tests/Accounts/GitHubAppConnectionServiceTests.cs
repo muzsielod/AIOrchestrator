@@ -61,7 +61,7 @@ public sealed class GitHubAppConnectionServiceTests
         Assert.Equal(HttpMethod.Get, handler.Requests[2].Method);
         Assert.Equal("/user", handler.Requests[2].RequestUri!.AbsolutePath);
         Assert.Equal("Bearer", handler.Requests[2].Headers.Authorization!.Scheme);
-        Assert.Equal("access-token-secret", handler.Requests[2].Headers.Authorization.Parameter);
+        Assert.Equal("access-token-secret", handler.Requests[2].Headers.Authorization!.Parameter);
     }
 
     [Fact]
