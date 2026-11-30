@@ -48,6 +48,8 @@ The desktop app now includes a local Chat & tasks page backed by installed Ollam
 
 Chat currently supports only loopback Ollama text models classified as verified-free. It does not expose cloud inference, tools, attachments, images, GitHub actions, or multi-agent collaboration. Conversation history is session-only. See [docs/CHAT-TASK-INTEGRATION.md](docs/CHAT-TASK-INTEGRATION.md) for the protocol and data-handling details.
 
+The Providers page also supports a read-only Google Gemini Developer API connection: the API key is stored in Windows Credential Manager and validated with a models-list request. Gemini model costs, entitlement and billing remain Unknown, so Gemini inference is not enabled. See [docs/GEMINI-DEVELOPER-API.md](docs/GEMINI-DEVELOPER-API.md) for the account and billing boundary.
+
 Other implemented foundations include .NET 10 Core/Application/Infrastructure layers, WinUI 3 approval center, provider-account metadata, versioned SQLite persistence and audit history, Windows Credential Manager, DPAPI-protected task checkpoints, and secret-redacted local operational logging. GitHub Copilot CLI authentication delegates sign-in to the official CLI but does not enable Copilot inference or quota consumption.
 
 See docs/ for the detailed design decisions and security requirements.

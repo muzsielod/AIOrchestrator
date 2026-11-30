@@ -69,6 +69,7 @@ public sealed partial class MainWindow : Window
         if (tag == "approvals") _ = RefreshApprovalsAsync();
         if (tag == "waits") _ = RefreshWaitsAsync();
         if (tag == "audit") _ = RefreshAuditAsync();
+        if (tag == "providers") _ = RefreshGeminiProviderAsync();
     }
 
     private void OnOpenApprovalsClick(object sender, RoutedEventArgs e) =>
@@ -92,6 +93,137 @@ public sealed partial class MainWindow : Window
 
     private async void OnRefreshChatModelsClick(object sender, RoutedEventArgs e) =>
         await RefreshChatModelsAsync();
+
+    private async void OnGeminiConnectClick(object sender, RoutedEventArgs e) =>
+        await ConnectGeminiAsync();
+
+    private async void OnGeminiDisconnectClick(object sender, RoutedEventArgs e) =>
+        await DisconnectGeminiAsync();
+
+    private async Task ConnectGeminiAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        var apiKey = GeminiApiKeyBox.Password;
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            ShowError("Gemini API key required", "Paste an API key created in Google AI Studio.");
+            return;
+        }
+
+        ConnectGeminiButton.IsEnabled = false;
+        GeminiConnectionStatus.Text = "Validating the key with a read-only model-list request…";
+        try
+        {
+            var result = await _runtime.GeminiDeveloperApiConnection.ConnectAsync(
+                apiKey, CancellationToken.None);
+            GeminiConnectionStatus.Text =
+                "Connected for model discovery. Entitlement: Unknown · Billing: Unknown · inference remains disabled.";
+            DisconnectGeminiButton.IsEnabled = true;
+            DisplayGeminiModels(result.Models);
+        }
+        catch (Exception exception)
+        {
+            GeminiConnectionStatus.Text = "The key was not connected. No Gemini inference was sent.";
+            ShowError("Gemini connection failed", exception.Message);
+        }
+        finally
+        {
+            GeminiApiKeyBox.Password = string.Empty;
+            ConnectGeminiButton.IsEnabled = true;
+        }
+    }
+
+    private async Task RefreshGeminiProviderAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        try
+        {
+            var account = await _runtime.GeminiDeveloperApiConnection.GetConnectedAccountAsync(
+                CancellationToken.None);
+            if (account is null)
+            {
+                GeminiConnectionStatus.Text = "Not connected";
+                DisconnectGeminiButton.IsEnabled = false;
+                GeminiModelItems.Children.Clear();
+                return;
+            }
+
+            DisconnectGeminiButton.IsEnabled = true;
+            var models = await _runtime.GeminiDeveloperApiConnection.GetModelsAsync(CancellationToken.None);
+            GeminiConnectionStatus.Text =
+                "Credential stored and validated. Entitlement: Unknown · Billing: Unknown · inference remains disabled.";
+            DisplayGeminiModels(models);
+        }
+        catch (Exception exception)
+        {
+            GeminiConnectionStatus.Text =
+                "Could not refresh model metadata. Inference remains disabled; reconnect or check the project in Google AI Studio.";
+            ShowError("Could not refresh Gemini catalog", exception.Message);
+        }
+    }
+
+    private void DisplayGeminiModels(IReadOnlyList<ModelDescriptor> models)
+    {
+        GeminiModelItems.Children.Clear();
+        if (models.Count == 0)
+        {
+            GeminiModelItems.Children.Add(new TextBlock
+            {
+                Text = "No text-generation models were returned for this project.",
+                Opacity = 0.7,
+                TextWrapping = TextWrapping.Wrap
+            });
+            return;
+        }
+
+        foreach (var model in models)
+        {
+            GeminiModelItems.Children.Add(new TextBlock
+            {
+                Text = $"{model.DisplayName} · {model.ModelId} · Cost: Unknown (blocked)",
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.8
+            });
+        }
+    }
+
+    private async Task DisconnectGeminiAsync()
+    {
+        if (_runtime is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Disconnect Google Gemini?",
+            Content = "The saved API key will be deleted from Windows Credential Manager and its local account metadata will be removed. This does not revoke the key in Google AI Studio.",
+            PrimaryButtonText = "Disconnect",
+            CloseButtonText = "Keep connected",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        DisconnectGeminiButton.IsEnabled = false;
+        try
+        {
+            await _runtime.GeminiDeveloperApiConnection.DisconnectAsync(CancellationToken.None);
+            GeminiConnectionStatus.Text = "Not connected";
+            GeminiModelItems.Children.Clear();
+        }
+        catch (Exception exception)
+        {
+            DisconnectGeminiButton.IsEnabled = true;
+            ShowError("Could not disconnect Gemini", exception.Message);
+        }
+    }
 
     private async Task RefreshChatModelsAsync()
     {

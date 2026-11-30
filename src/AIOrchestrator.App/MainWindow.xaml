@@ -42,7 +42,7 @@
                                            FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
                                          Title="Protected by default"
-                                         Message="Chat currently uses installed local Ollama models only. Cloud providers and paid routes are not invoked by this runtime." />
+                                         Message="Chat inference uses installed local Ollama models only. Gemini account linking performs read-only metadata discovery; cloud model inference and paid routes remain disabled." />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="8">
@@ -136,11 +136,41 @@
 
                             <StackPanel x:Name="ProvidersPanel" Spacing="16" Visibility="Collapsed">
                                 <TextBlock Text="Providers" FontSize="30" FontWeight="SemiBold" />
-                                <TextBlock Text="Only the local Ollama adapter is currently registered. Cloud provider connections and account linking are intentionally not part of this milestone."
+                                <TextBlock Text="Manage local and cloud provider connections. Chat inference remains local Ollama only in this milestone."
                                            TextWrapping="Wrap" Opacity="0.8" />
-                                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
-                                         Title="No cloud connections"
-                                         Message="No provider credentials have been added, and no cloud API requests are made." />
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="Google Gemini Developer API" FontSize="19"
+                                                   FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect an API key from Google AI Studio. The key is stored in Windows Credential Manager and validated using a read-only model-list request."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="Inference stays disabled"
+                                                 Message="A valid key does not prove free-tier entitlement, billing state, or remaining quota. Model costs remain Unknown and inference is blocked. Google may use Free-tier content to improve its products; do not send private source code unless that data-use policy is acceptable." />
+                                        <HyperlinkButton Content="Create or manage a Gemini API key"
+                                                        NavigateUri="https://aistudio.google.com/apikey"
+                                                        HorizontalAlignment="Left" />
+                                        <PasswordBox x:Name="GeminiApiKeyBox"
+                                                     PlaceholderText="Paste your Gemini API key"
+                                                     MaxLength="2048" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectGeminiButton"
+                                                    Content="Connect and validate key"
+                                                    Click="OnGeminiConnectClick" />
+                                            <Button x:Name="DisconnectGeminiButton"
+                                                    Content="Disconnect"
+                                                    Click="OnGeminiDisconnectClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="GeminiConnectionStatus"
+                                                   Text="Not connected"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Discovered text-generation models (catalog only)"
+                                                   FontWeight="SemiBold" />
+                                        <StackPanel x:Name="GeminiModelItems" Spacing="6" />
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
 
                             <StackPanel x:Name="AuditPanel" Spacing="16" Visibility="Collapsed">
