@@ -50,6 +50,27 @@ public sealed class SqliteWaitingTaskStore : IWaitingTaskStore
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<WaitingTask>> GetRecentAsync(int maximumCount, CancellationToken cancellationToken)
+    {
+        if (maximumCount is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(maximumCount));
+        await using var connection = await _database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT wait_id, task_id, reason, dependency_id, expected_available_at, next_check_at,
+                   attempt_count, maximum_attempts, state, checkpoint_reference_id, diagnostic_code,
+                   created_at, updated_at, lease_expires_at
+            FROM waiting_tasks
+            ORDER BY created_at DESC
+            LIMIT $limit;
+            """;
+        command.Parameters.AddWithValue("$limit", maximumCount);
+        var results = new List<WaitingTask>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            results.Add(Read(reader));
+        return results;
+    }
+
     public async Task<IReadOnlyList<WaitingTask>> GetDueAsync(DateTimeOffset now, int maximumCount, CancellationToken cancellationToken)
     {
         if (maximumCount is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(maximumCount));
