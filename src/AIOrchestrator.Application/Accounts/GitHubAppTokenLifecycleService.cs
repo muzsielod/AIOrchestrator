@@ -293,13 +293,17 @@ public sealed class GitHubAppTokenLifecycleService : IDisposable
     private static bool IsCredentialComplete(GitHubAppUserCredential? credential) =>
         credential is not null &&
         !string.IsNullOrWhiteSpace(credential.ClientId) && credential.ClientId.Length <= 256 &&
+        credential.ClientId.All(ch => !char.IsControl(ch) && !char.IsWhiteSpace(ch)) &&
         credential.GitHubUserId > 0 &&
         !string.IsNullOrWhiteSpace(credential.Login) && credential.Login.Length <= 39 &&
         credential.Login.All(ch => char.IsAsciiLetterOrDigit(ch) || ch == '-') &&
-        !string.IsNullOrWhiteSpace(credential.AccessToken) && credential.AccessToken.Length <= 4096 &&
-        !string.IsNullOrWhiteSpace(credential.RefreshToken) && credential.RefreshToken.Length <= 4096 &&
+        IsSafeToken(credential.AccessToken) &&
+        IsSafeToken(credential.RefreshToken) &&
         credential.AccessTokenExpiresAt > DateTimeOffset.MinValue &&
         credential.RefreshTokenExpiresAt > DateTimeOffset.MinValue;
+
+    private static bool IsSafeToken(string value) =>
+        value.Length <= 4096 && value.All(ch => ch is >= '!' and <= '~');
 
     private static GitHubAppCredentialCheckResult Result(
         GitHubAppCredentialStatus status,
