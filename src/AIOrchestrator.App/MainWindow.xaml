@@ -25,6 +25,9 @@
                 <NavigationViewItem Content="Wait queue" Tag="waits">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Clock" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Usage &amp; quotas" Tag="quotas">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="View" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Providers" Tag="providers">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Setting" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
@@ -132,6 +135,38 @@
                                     <TextBlock x:Name="WaitCountText" VerticalAlignment="Center" Opacity="0.7" />
                                 </StackPanel>
                                 <StackPanel x:Name="WaitItems" Spacing="12" />
+                            </StackPanel>
+
+                            <StackPanel x:Name="QuotaPanel" Spacing="16" Visibility="Collapsed">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Usage &amp; quota confidence" FontSize="30" FontWeight="SemiBold" />
+                                    <TextBlock Text="Read-only provider observations. A quota snapshot is not billing authorization." FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                         Title="No automatic paid fallback"
+                                         Message="Quota visibility never authorizes inference. Unknown entitlement, billing state, overage settings, stale observations, or model pricing remain blocked. Refreshing Copilot quota uses its official read-only account RPC and sends no prompt." />
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="GitHub Copilot" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="CopilotQuotaStatusText" Text="Not checked" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="CopilotQuotaDetailsText" Opacity="0.8" TextWrapping="Wrap" />
+                                        <Button x:Name="RefreshCopilotQuotaButton" Content="Read Copilot quota" Click="OnRefreshCopilotQuotaClick" HorizontalAlignment="Left" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Google Gemini Developer API" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Quota confidence: Unknown. The Gemini Developer API's actual project/model limits and remaining allowance are not exposed through a verified quota reader in this app. Google AI Studio remains the source for active limits." TextWrapping="Wrap" />
+                                        <TextBlock Text="Billing diagnostics do not establish the Gemini key's project binding, free-tier entitlement, model pricing, or remaining quota. Gemini inference remains blocked." Opacity="0.8" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Local Ollama" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Cloud quota: Not applicable. Local execution has no provider API charge; hardware, electricity, storage, and model licensing still apply." TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock x:Name="QuotaObservationTimestampText" Opacity="0.65" TextWrapping="Wrap" />
                             </StackPanel>
 
                             <StackPanel x:Name="ProvidersPanel" Spacing="16" Visibility="Collapsed">
