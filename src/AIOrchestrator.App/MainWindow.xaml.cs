@@ -3,6 +3,8 @@ using AIOrchestrator.Application.Execution;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Audit;
 using AIOrchestrator.Core.Execution;
+using AIOrchestrator.Core.Providers;
+using AIOrchestrator.Core.Routing;
 using Windows.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -95,7 +97,9 @@ public sealed partial class MainWindow : Window
         content.Children.Add(new TextBlock { Text = $"Proposed retry check: {retryAt.LocalDateTime:g}" });
         content.Children.Add(new TextBlock
         {
-            Text = "If you choose to wait, the app stores a due time for a fresh availability check. A configured background worker must perform that check; the standard desktop runtime does not yet include automatic task replay. The model's suggested time is not proof that the provider or quota will be available.",
+            Text = _runtime.WaitResumeWorker is null
+                ? "The wait will be stored, but automatic replay is disabled because no safe dependency probe and executor are configured."
+                : "At the due time, the app rechecks the local Ollama daemon and model. If available, it replays the protected task through FreeOnly routing. If the check or replay is unsafe, the task moves to Needs Attention. The model's suggested time is not proof of availability.",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.75
         });
@@ -127,6 +131,44 @@ public sealed partial class MainWindow : Window
         catch (Exception exception)
         {
             ShowError("Could not schedule retry", exception.Message);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Orchestration entry point for structured LLM wait advice. The model supplies only
+    /// the delay and explanation; task identity, request, policy, and dependency are host-bound.
+    /// </summary>
+    public async Task<bool> PresentLlmWaitSuggestionAsync(
+        Guid taskId, TaskRequirements requirements, ProviderRequest request,
+        UsagePolicyMode policy, WaitReason reason, LlmWaitSuggestion suggestion,
+        CancellationToken cancellationToken = default)
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return false;
+        }
+
+        string? checkpointReference = null;
+        try
+        {
+            var proposal = await _runtime.LocalTaskCheckpoints.CreateWaitProposalAsync(
+                taskId, requirements, request, policy, reason, suggestion, cancellationToken);
+            checkpointReference = proposal.CheckpointReferenceId;
+            var accepted = await PresentWaitProposalAsync(proposal);
+            if (!accepted)
+                await _runtime.Checkpoints.DeleteAsync(checkpointReference, CancellationToken.None);
+            return accepted;
+        }
+        catch (Exception exception)
+        {
+            if (checkpointReference is not null)
+            {
+                try { await _runtime.Checkpoints.DeleteAsync(checkpointReference, CancellationToken.None); }
+                catch (Exception) { /* Checkpoint is DPAPI-protected; preserve the primary error. */ }
+            }
+            ShowError("Could not prepare wait proposal", exception.Message);
             return false;
         }
     }

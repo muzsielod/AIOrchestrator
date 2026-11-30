@@ -55,7 +55,7 @@ public sealed class ProtectedCheckpointTaskResumer : IWaitingTaskResumer
             if (payload is null || payload.Length == 0)
                 throw new ResumeRequiresAttentionException("The protected task checkpoint is missing or empty.");
 
-            await _executor.ExecuteAsync(waitingTask.TaskId, payload, cancellationToken).ConfigureAwait(false);
+            await _executor.ExecuteAsync(waitingTask.TaskId, waitingTask.CheckpointReferenceId, payload, cancellationToken).ConfigureAwait(false);
             await _executions.MarkCompletedAsync(waitingTask.TaskId, waitingTask.CheckpointReferenceId, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -91,7 +91,7 @@ public interface ICheckpointTaskExecutor
     /// Execute the restored task through the normal application routing and last-mile
     /// provider invocation gates. Implementations must not call provider adapters directly.
     /// </summary>
-    Task ExecuteAsync(Guid taskId, ReadOnlyMemory<byte> checkpoint, CancellationToken cancellationToken);
+    Task ExecuteAsync(Guid taskId, string checkpointReferenceId, ReadOnlyMemory<byte> checkpoint, CancellationToken cancellationToken);
 }
 
 public sealed class ResumeRequiresAttentionException : Exception

@@ -33,7 +33,8 @@
 - [x] Read-only Ollama daemon/model dependency probes.
 - [x] At-most-once protected checkpoint resumer and durable resume execution claims.
 - [x] User-confirmed LLM wait proposals and durable wait queue controls.
-- [ ] Concrete checkpoint executor adapter and LLM task/chat integration for automatic retry.
+- [x] Concrete FreeOnly local Ollama checkpoint executor, DPAPI-protected result persistence, and structured LLM wait-suggestion entry point.
+- [ ] Unified chat/task surface that obtains LLM wait suggestions and presents them automatically.
 - Candidate selection and fallback.
 - Rate-limit and transient error handling.
 - Usage and quota confidence dashboard.

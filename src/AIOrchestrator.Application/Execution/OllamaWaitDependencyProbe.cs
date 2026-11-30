@@ -26,7 +26,7 @@ public sealed class OllamaWaitDependencyProbe : IWaitDependencyProbe
             if (string.IsNullOrWhiteSpace(modelId) || modelId.Length > 256 || modelId != modelId.Trim())
                 return new(DependencyAvailability.PermanentlyUnavailable, null, "invalid_ollama_model_dependency");
         }
-        else return new(DependencyAvailability.PermanentlyUnavailable, null, "unsupported_dependency");
+        else return new(DependencyAvailability.RequiresUserAction, null, "unsupported_dependency");
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(ProbeTimeout);

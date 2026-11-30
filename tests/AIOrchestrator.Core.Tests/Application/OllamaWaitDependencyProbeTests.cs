@@ -47,12 +47,12 @@ public sealed class OllamaWaitDependencyProbeTests
     }
 
     [Fact]
-    public async Task UnknownDependencyIsRejectedBeforeNetworkRequest()
+    public async Task UnknownDependencyRequiresUserAttentionBeforeNetworkRequest()
     {
         var called = false;
         using var provider = Provider(_ => { called = true; return Ok("{}"); });
         var result = await new OllamaWaitDependencyProbe(provider).CheckAsync(CreateWaitingTask("remote-host:thing"), CancellationToken.None);
-        Assert.Equal(DependencyAvailability.PermanentlyUnavailable, result.Availability);
+        Assert.Equal(DependencyAvailability.RequiresUserAction, result.Availability);
         Assert.False(called);
     }
 

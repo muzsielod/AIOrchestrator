@@ -24,8 +24,10 @@ public sealed class OrchestratorRuntime : IDisposable
         IProviderAccountStore accounts, ISecretStore secrets, IApprovalService approvals,
         IAuditEventStore auditEvents, SqliteOrchestratorDatabase database,
         SqliteWaitingTaskStore waitingTasks, ITaskCheckpointStore checkpoints,
-        SqliteTaskResumeExecutionStore resumeExecutions, WaitResumeBackgroundWorker? waitResumeWorker, ProviderRegistry providers, OllamaLocalProvider ollama,
-        LocalProviderCatalogService localCatalog, JsonlOperationalLogger operationalLogger,
+        SqliteTaskResumeExecutionStore resumeExecutions, ITaskResumeResultStore resumeResults,
+        WaitResumeBackgroundWorker? waitResumeWorker, ProviderRegistry providers, OllamaLocalProvider ollama,
+        LocalProviderCatalogService localCatalog, LocalTaskExecutionService localTasks,
+        JsonlOperationalLogger operationalLogger,
         ProviderAccountConnectionService? githubCopilotAccountConnection)
     {
         Accounts = accounts;
@@ -38,6 +40,8 @@ public sealed class OrchestratorRuntime : IDisposable
         WaitProposals = new WaitProposalService(waitingTasks);
         Checkpoints = checkpoints;
         ResumeExecutions = resumeExecutions;
+        ResumeResults = resumeResults;
+        LocalTaskCheckpoints = new LocalTaskCheckpointService(checkpoints);
         WaitResumeWorker = waitResumeWorker;
         Providers = providers;
         Router = new DefaultProviderRouter();
@@ -47,7 +51,7 @@ public sealed class OrchestratorRuntime : IDisposable
         GitHubCopilotAccountConnection = githubCopilotAccountConnection;
         _operationalLogger = operationalLogger;
         OperationalLogger = operationalLogger;
-        LocalTasks = new LocalTaskExecutionService(localCatalog, Router, InvocationCoordinator, operationalLogger);
+        LocalTasks = localTasks;
     }
 
     public IProviderAccountStore Accounts { get; }
@@ -60,6 +64,8 @@ public sealed class OrchestratorRuntime : IDisposable
     public WaitProposalService WaitProposals { get; }
     public ITaskCheckpointStore Checkpoints { get; }
     public SqliteTaskResumeExecutionStore ResumeExecutions { get; }
+    public ITaskResumeResultStore ResumeResults { get; }
+    public LocalTaskCheckpointService LocalTaskCheckpoints { get; }
     public WaitResumeBackgroundWorker? WaitResumeWorker { get; }
     public ProviderRegistry Providers { get; }
     public IProviderRouter Router { get; }
@@ -89,8 +95,7 @@ public sealed class OrchestratorRuntime : IDisposable
 
         if (waitingTaskResumer is not null && checkpointTaskExecutor is not null)
             throw new ArgumentException("Configure either a task resumer or a checkpoint task executor, not both.");
-        if (waitDependencyProbe is null && (waitingTaskResumer is not null || checkpointTaskExecutor is not null) ||
-            waitDependencyProbe is not null && waitingTaskResumer is null && checkpointTaskExecutor is null)
+        if ((waitDependencyProbe is null) != (waitingTaskResumer is null && checkpointTaskExecutor is null))
             throw new ArgumentException("A dependency probe and task resumer or checkpoint executor must be configured together.");
 
         var operationalLogger = new JsonlOperationalLogger(Path.Combine(root, "Logs"));
@@ -105,31 +110,50 @@ public sealed class OrchestratorRuntime : IDisposable
         var resumeExecutions = new SqliteTaskResumeExecutionStore(database);
         ITaskCheckpointStore checkpoints =
             new WindowsDpapiTaskCheckpointStore(Path.Combine(root, "Checkpoints"));
-        var configuredResumer = waitingTaskResumer ??
-            (checkpointTaskExecutor is null ? null :
-                new ProtectedCheckpointTaskResumer(checkpoints, resumeExecutions, checkpointTaskExecutor));
-        WaitResumeBackgroundWorker? waitResumeWorker = null;
-        if (waitDependencyProbe is not null && configuredResumer is not null)
-        {
-            var coordinator = new WaitResumeCoordinator(waitingTasks, waitDependencyProbe, configuredResumer);
-            waitResumeWorker = new WaitResumeBackgroundWorker(
-                (now, maximumCount, cancellationToken) =>
-                    coordinator.ProcessDueAsync(now, maximumCount, cancellationToken),
-                operationalLogger, waitWorkerInterval, waitWorkerBatchSize);
-        }
+        ITaskResumeResultStore resumeResults =
+            new SqliteProtectedTaskResumeResultStore(database, checkpoints);
 
         var secrets = new WindowsCredentialManagerSecretStore();
         var providers = new ProviderRegistry();
         var ollama = new OllamaLocalProvider(ollamaHandler, ollamaEndpoint);
         providers.Register(ollama);
         var localCatalog = new LocalProviderCatalogService(ollama, enableLocalOllama);
+        var router = new DefaultProviderRouter();
+        var invocations = new ProviderInvocationCoordinator(providers, approvals);
+        var localTasks = new LocalTaskExecutionService(localCatalog, router, invocations, operationalLogger);
+
+        // The default worker is enabled only for the local Ollama route, whose probe is
+        // read-only and whose executor always re-enters LocalTaskExecutionService in FreeOnly.
+        var effectiveProbe = waitDependencyProbe;
+        var effectiveResumer = waitingTaskResumer;
+        var effectiveExecutor = checkpointTaskExecutor;
+        if (effectiveProbe is null && enableLocalOllama)
+        {
+            effectiveProbe = new OllamaWaitDependencyProbe(ollama);
+            effectiveExecutor = new LocalCheckpointTaskExecutor(localTasks, resumeResults);
+        }
+
+        var configuredResumer = effectiveResumer ??
+            (effectiveExecutor is null ? null :
+                new ProtectedCheckpointTaskResumer(checkpoints, resumeExecutions, effectiveExecutor));
+        WaitResumeBackgroundWorker? waitResumeWorker = null;
+        if (effectiveProbe is not null && configuredResumer is not null)
+        {
+            var coordinator = new WaitResumeCoordinator(waitingTasks, effectiveProbe, configuredResumer);
+            waitResumeWorker = new WaitResumeBackgroundWorker(
+                (now, maximumCount, cancellationToken) =>
+                    coordinator.ProcessDueAsync(now, maximumCount, cancellationToken),
+                operationalLogger, waitWorkerInterval, waitWorkerBatchSize);
+        }
+
         var copilotConnection = string.IsNullOrWhiteSpace(copilotCliExecutablePath)
             ? null
             : new ProviderAccountConnectionService(accounts,
                 new GitHubCopilotCliAuthenticator(copilotCliExecutablePath));
         var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
-            new SqliteAuditEventStore(database), database, waitingTasks, checkpoints, resumeExecutions, waitResumeWorker,
-            providers, ollama, localCatalog, operationalLogger, copilotConnection);
+            new SqliteAuditEventStore(database), database, waitingTasks, checkpoints, resumeExecutions,
+            resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks,
+            operationalLogger, copilotConnection);
         try
         {
             operationalLogger.WriteAsync(new OperationalLogEvent(Guid.NewGuid(),
