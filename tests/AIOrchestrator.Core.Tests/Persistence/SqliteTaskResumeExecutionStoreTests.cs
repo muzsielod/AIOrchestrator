@@ -23,7 +23,7 @@ public sealed class SqliteTaskResumeExecutionStoreTests
             Assert.Equal(ResumeStartDisposition.Indeterminate,
                 await store.TryStartAsync(taskId, waitId, checkpoint, CancellationToken.None));
 
-            await store.MarkCompletedAsync(taskId, CancellationToken.None);
+            await store.MarkCompletedAsync(taskId, checkpoint, CancellationToken.None);
             var restarted = new SqliteTaskResumeExecutionStore(new SqliteOrchestratorDatabase(path));
             Assert.Equal(ResumeStartDisposition.AlreadyCompleted,
                 await restarted.TryStartAsync(taskId, waitId, checkpoint, CancellationToken.None));
