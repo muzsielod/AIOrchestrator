@@ -38,3 +38,32 @@ Google's current pricing documentation states that content submitted on the Free
 - [Gemini API keys](https://ai.google.dev/gemini-api/docs/api-key)
 - [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
 - [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing)
+
+## Optional Google Cloud billing diagnostic
+
+The Providers page can also connect a separate Google Cloud identity for a read-only project billing check. This is not the Gemini API-key connection and does not change its eligibility state.
+
+- Create a Google OAuth client of type **Desktop app** and enter its public client ID in the app.
+- Authorization opens the system browser and uses Google's installed-app authorization-code flow with PKCE S256, a random state value, and a loopback callback bound to 127.0.0.1.
+- The only requested OAuth scope is `https://www.googleapis.com/auth/cloud-billing.readonly`.
+- The refresh token is stored in Windows Credential Manager. Access tokens are short-lived and held only in memory while the request runs.
+- The project check calls only `GET https://cloudbilling.googleapis.com/v1/projects/{projectId}/billingInfo` with a Bearer token. It reads `billingEnabled` and ignores the billing account identifier and other response fields.
+- The app does not enable APIs, attach or detach billing accounts, change budgets, change quotas, create credits, or call any Gemini generation endpoint.
+- Disconnect deletes the local refresh token and metadata. It does not revoke the OAuth grant in your Google Account.
+
+**Important limitations**
+
+The project ID is typed by the user. Google Cloud's billing response does not prove that the selected project is the project associated with the Gemini API key stored in AI Orchestrator. The app does not send the Gemini API key to the Cloud Billing API or place it in a URL.
+
+A result of `billingEnabled: false` is only a billing-status observation for the entered project. It does not prove that the connected Gemini key belongs to that project, that the account is eligible for the Gemini Free tier, that a selected model is free, or that positive free quota remains. A result of `billingEnabled: true` indicates that Cloud Billing is enabled for the entered project and billable usage may be possible.
+
+The diagnostic never updates the Gemini provider account's `EntitlementState`, `BillingState`, model `CostClass`, or quota confidence. These remain Unknown and Gemini inference stays blocked, even after a successful billing check. The Google Cloud OAuth account is not a Gemini inference credential.
+
+The Google account must have permission to view billing information for the entered project (Google documents `resourcemanager.projects.get`, which can be granted by Project Viewer). The Cloud Billing API must be available to the OAuth client project; AI Orchestrator does not enable it automatically. OAuth consent or API setup can be subject to Google Cloud organization policies.
+
+## Additional official documentation
+
+- [Google OAuth 2.0 for Desktop Apps (PKCE and loopback callback)](https://developers.google.com/identity/protocols/oauth2/native-app)
+- [Cloud Billing projects.getBillingInfo](https://cloud.google.com/billing/docs/reference/rest/v1/projects/getBillingInfo)
+- [Verify billing is enabled for a project](https://cloud.google.com/billing/docs/how-to/verify-billing-enabled)
+
