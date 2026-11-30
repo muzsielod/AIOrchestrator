@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
     private readonly List<ChatFileAttachment> _chatAttachments = [];
     private OrchestratorRuntime? _runtime;
     private bool _chatBusy;
+    private CancellationTokenSource? _githubConnectionCancellation;
 
     public MainWindow()
     {
@@ -53,6 +54,7 @@ public sealed partial class MainWindow : Window
 
     private async void OnClosed(object sender, WindowEventArgs args)
     {
+        _githubConnectionCancellation?.Cancel();
         if (_runtime is not null)
             await _runtime.DisposeAsync();
     }
@@ -156,6 +158,9 @@ public sealed partial class MainWindow : Window
 
     private async void OnGitHubAppDisconnectClick(object sender, RoutedEventArgs e) =>
         await DisconnectGitHubAppAsync();
+
+    private void OnGitHubAppConnectCancelClick(object sender, RoutedEventArgs e) =>
+        _githubConnectionCancellation?.Cancel();
 
     private async void OnGoogleCloudBillingConnectClick(object sender, RoutedEventArgs e) =>
         await ConnectGoogleCloudBillingAsync();
@@ -308,6 +313,9 @@ public sealed partial class MainWindow : Window
         }
 
         ConnectGitHubAppButton.IsEnabled = false;
+        CancelGitHubAppConnectButton.IsEnabled = true;
+        _githubConnectionCancellation?.Dispose();
+        _githubConnectionCancellation = new CancellationTokenSource();
         GitHubDeviceVerificationLink.Visibility = Visibility.Collapsed;
         GitHubDeviceCodeText.Text = string.Empty;
         GitHubAppConnectionStatus.Text = "Requesting a GitHub device authorization code…";
@@ -324,7 +332,7 @@ public sealed partial class MainWindow : Window
                     "Waiting for you to approve the GitHub App in your browser. The app polls only at GitHub's specified interval.";
             });
             var result = await _runtime.GitHubAppConnection.ConnectAsync(
-                clientId, progress, CancellationToken.None);
+                clientId, progress, _githubConnectionCancellation.Token);
             GitHubAppConnectionStatus.Text =
                 $"Connected as {result.Account.DisplayName}. Token bundle stored in Windows Credential Manager. No repositories have been selected or accessed.";
             DisconnectGitHubAppButton.IsEnabled = true;
@@ -339,6 +347,9 @@ public sealed partial class MainWindow : Window
         finally
         {
             ConnectGitHubAppButton.IsEnabled = true;
+            CancelGitHubAppConnectButton.IsEnabled = false;
+            _githubConnectionCancellation?.Dispose();
+            _githubConnectionCancellation = null;
         }
     }
 
