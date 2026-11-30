@@ -26,7 +26,8 @@ public sealed class LocalTaskExecutionService
     public async IAsyncEnumerable<string> StreamAsync(
         TaskRequirements requirements, ProviderRequest request,
         UsagePolicyMode policy = UsagePolicyMode.FreeOnly,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default,
+        string? requiredModelId = null)
     {
         var operationId = Guid.NewGuid();
         var stopwatch = Stopwatch.StartNew();
@@ -35,7 +36,15 @@ public sealed class LocalTaskExecutionService
         var completed = false;
         try
         {
-            var candidates = await _catalog.GetCandidatesAsync(requirements, cancellationToken).ConfigureAwait(false);
+            var discoveredCandidates = await _catalog.GetCandidatesAsync(requirements, cancellationToken).ConfigureAwait(false);
+            IReadOnlyList<ProviderCandidate> candidates = string.IsNullOrWhiteSpace(requiredModelId)
+                ? discoveredCandidates
+                : discoveredCandidates.Where(candidate =>
+                    string.Equals(candidate.Model.ModelId, requiredModelId, StringComparison.Ordinal)).ToArray();
+
+            if (candidates.Count == 0)
+                throw new InvalidOperationException("The requested model is not currently eligible for this task.");
+
             var route = _router.Select(requirements, candidates, policy);
             if (route.SelectedProviderId is null || route.SelectedModelId is null)
                 throw new InvalidOperationException(route.Explanation);
@@ -43,9 +52,10 @@ public sealed class LocalTaskExecutionService
             var candidate = candidates.Single(item =>
                 string.Equals(item.Model.ProviderId, route.SelectedProviderId, StringComparison.Ordinal) &&
                 string.Equals(item.Model.ModelId, route.SelectedModelId, StringComparison.Ordinal));
+            var routedRequest = request with { ModelId = route.SelectedModelId };
 
             await foreach (var chunk in _invocations.StreamAsync(
-                route, candidate, policy, request, paidCallApproval: null, cancellationToken)
+                route, candidate, policy, routedRequest, paidCallApproval: null, cancellationToken)
                 .WithCancellation(cancellationToken).ConfigureAwait(false))
                 yield return chunk;
 

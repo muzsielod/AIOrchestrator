@@ -27,7 +27,7 @@ public sealed class OrchestratorRuntime : IDisposable
         SqliteTaskResumeExecutionStore resumeExecutions, ITaskResumeResultStore resumeResults,
         WaitResumeBackgroundWorker? waitResumeWorker, ProviderRegistry providers, OllamaLocalProvider ollama,
         LocalProviderCatalogService localCatalog, LocalTaskExecutionService localTasks,
-        JsonlOperationalLogger operationalLogger,
+        ChatTaskService chatTasks, JsonlOperationalLogger operationalLogger,
         ProviderAccountConnectionService? githubCopilotAccountConnection)
     {
         Accounts = accounts;
@@ -52,6 +52,7 @@ public sealed class OrchestratorRuntime : IDisposable
         _operationalLogger = operationalLogger;
         OperationalLogger = operationalLogger;
         LocalTasks = localTasks;
+        ChatTasks = chatTasks;
     }
 
     public IProviderAccountStore Accounts { get; }
@@ -74,6 +75,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public LocalProviderCatalogService LocalCatalog { get; }
     public ProviderAccountConnectionService? GitHubCopilotAccountConnection { get; }
     public LocalTaskExecutionService LocalTasks { get; }
+    public ChatTaskService ChatTasks { get; }
     public IOperationalLogger OperationalLogger { get; }
 
     public static OrchestratorRuntime CreateForCurrentUser(
@@ -121,6 +123,7 @@ public sealed class OrchestratorRuntime : IDisposable
         var router = new DefaultProviderRouter();
         var invocations = new ProviderInvocationCoordinator(providers, approvals);
         var localTasks = new LocalTaskExecutionService(localCatalog, router, invocations, operationalLogger);
+        var chatTasks = new ChatTaskService(localCatalog, localTasks);
 
         // The default worker is enabled only for the local Ollama route, whose probe is
         // read-only and whose executor always re-enters LocalTaskExecutionService in FreeOnly.
@@ -152,7 +155,7 @@ public sealed class OrchestratorRuntime : IDisposable
                 new GitHubCopilotCliAuthenticator(copilotCliExecutablePath));
         var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
             new SqliteAuditEventStore(database), database, waitingTasks, checkpoints, resumeExecutions,
-            resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks,
+            resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
             operationalLogger, copilotConnection);
         try
         {

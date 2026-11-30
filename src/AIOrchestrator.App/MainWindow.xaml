@@ -16,6 +16,9 @@
                 <NavigationViewItem Content="Overview" Tag="overview">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Home" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Chat &amp; tasks" Tag="chat">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Message" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Approvals" Tag="approvals">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Accept" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
@@ -39,17 +42,64 @@
                                            FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
                                          Title="Protected by default"
-                                         Message="Cloud providers and paid routes are not connected or enabled. No paid calls can be made from this runtime." />
+                                         Message="Chat currently uses installed local Ollama models only. Cloud providers and paid routes are not invoked by this runtime." />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="Local runtime" FontSize="18" FontWeight="SemiBold" />
                                         <TextBlock Text="Application state is stored in a versioned local SQLite database. Install and start Ollama separately to use local models."
                                                    TextWrapping="Wrap" Opacity="0.8" />
+                                        <Button Content="Open chat &amp; tasks" Click="OnOpenChatClick"
+                                                HorizontalAlignment="Left" />
                                     </StackPanel>
                                 </Border>
                                 <Button Content="Open approval center" Click="OnOpenApprovalsClick"
                                         HorizontalAlignment="Left" />
+                            </StackPanel>
+
+                            <StackPanel x:Name="ChatPanel" Spacing="16" Visibility="Collapsed">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Chat &amp; tasks" FontSize="30" FontWeight="SemiBold" />
+                                    <TextBlock Text="A single local chat surface for questions and text-only development tasks. Conversation history stays in memory for this app session."
+                                               FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
+                                         Title="Local-only execution"
+                                         Message="Only installed Ollama text models marked verified-free are listed. No cloud API, paid model, tool execution, file attachment, or GitHub action is available from this chat surface. Model output is untrusted; wait proposals always require your confirmation." />
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="ChatModelSelector" Grid.Column="0"
+                                              PlaceholderText="Select an installed local model" />
+                                    <Button x:Name="RefreshChatModelsButton" Grid.Column="1"
+                                            Content="Refresh models" Click="OnRefreshChatModelsClick" />
+                                </Grid>
+                                <TextBlock x:Name="ChatAvailabilityText" Opacity="0.7" TextWrapping="Wrap" />
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="14">
+                                    <ScrollViewer x:Name="ChatHistoryScroll" Height="360"
+                                                  VerticalScrollBarVisibility="Auto">
+                                        <StackPanel x:Name="ChatMessages" Spacing="10">
+                                            <TextBlock Text="Select a local model and send a message to begin."
+                                                       Opacity="0.7" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </Border>
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="ChatInput" Grid.Column="0"
+                                             AcceptsReturn="True" TextWrapping="Wrap"
+                                             MinHeight="84" MaxHeight="180"
+                                             PlaceholderText="Ask a question or describe a text-only coding task..." />
+                                    <Button x:Name="ChatSendButton" Grid.Column="1"
+                                            Content="Send" Click="OnChatSendClick"
+                                            VerticalAlignment="Bottom" />
+                                </Grid>
                             </StackPanel>
 
                             <StackPanel x:Name="ApprovalsPanel" Spacing="16" Visibility="Collapsed">
@@ -71,12 +121,12 @@
                             <StackPanel x:Name="WaitsPanel" Spacing="16" Visibility="Collapsed">
                                 <StackPanel Spacing="4">
                                     <TextBlock Text="Wait queue" FontSize="30" FontWeight="SemiBold" />
-                                    <TextBlock Text="Review scheduled retries and cancel waits you no longer need."
+                                    <TextBlock Text="Review scheduled retries, inspect completed replay results, and cancel waits you no longer need."
                                                FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
                                          Title="Retry safety"
-                                         Message="At the scheduled time, the orchestrator must recheck the dependency and pass the normal execution, billing, quota, and approval gates. The standard desktop runtime does not yet include a task executor, so it cannot automatically replay a task until that adapter is added." />
+                                         Message="Every proposed wait requires your confirmation. At the due time, the app rechecks the local Ollama daemon and selected model, then replays through FreeOnly routing and the normal invocation gate. An interrupted or unsafe replay moves to Needs Attention." />
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <Button x:Name="RefreshWaitsButton" Content="Refresh" Click="OnRefreshWaitsClick" />
                                     <TextBlock x:Name="WaitCountText" VerticalAlignment="Center" Opacity="0.7" />

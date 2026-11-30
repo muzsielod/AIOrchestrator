@@ -95,6 +95,7 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
         {
             model = request.ModelId,
             stream = true,
+            format = request.JsonMode ? "json" : null,
             messages = BuildMessages(request),
             options = request.MaxOutputTokens is int maxTokens
                 ? new Dictionary<string, object> { ["num_predict"] = maxTokens }
