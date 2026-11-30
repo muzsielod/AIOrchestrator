@@ -13,6 +13,9 @@ public sealed record GitHubDeviceAuthorizationPrompt(
     DateTimeOffset ExpiresAt);
 
 public sealed record GitHubAppUserCredential(
+    string ClientId,
+    long GitHubUserId,
+    string Login,
     string AccessToken,
     string RefreshToken,
     DateTimeOffset AccessTokenExpiresAt,
@@ -20,9 +23,25 @@ public sealed record GitHubAppUserCredential(
 
 public sealed record GitHubAppAuthenticatedUser(long Id, string Login, GitHubAppUserCredential Credential);
 
+public enum GitHubIdentityValidationStatus
+{
+    Valid,
+    Unauthorized,
+    Forbidden,
+    TemporarilyUnavailable
+}
+
+public sealed record GitHubIdentityValidationResult(
+    GitHubIdentityValidationStatus Status,
+    long? UserId = null,
+    string? Login = null);
+
+public sealed class GitHubRefreshTokenInvalidException()
+    : Exception("The GitHub refresh token is invalid or expired. Reconnect the GitHub App account.");
+
 /// <summary>
-/// Official GitHub App OAuth device flow for a native desktop client. The app must have
-/// device flow enabled. Tokens are returned to the caller for OS-vault storage only.
+/// Official GitHub App OAuth device flow and user-token lifecycle operations.
+/// Tokens are returned to the caller for OS-vault storage only.
 /// </summary>
 public sealed class GitHubAppDeviceFlowClient : IDisposable
 {
@@ -126,30 +145,113 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
             throw new TimeoutException("The GitHub device code expired before authorization completed.");
         var accessToken = token.AccessToken;
         var refreshToken = token.RefreshToken;
-        if (string.IsNullOrWhiteSpace(accessToken) || string.IsNullOrWhiteSpace(refreshToken) ||
+        if (string.IsNullOrWhiteSpace(accessToken) || accessToken.Length > 4096 ||
+            string.IsNullOrWhiteSpace(refreshToken) || refreshToken.Length > 4096 ||
             token.ExpiresIn is < 60 or > 86400 ||
             token.RefreshTokenExpiresIn is < 3600 or > 31536000)
             throw new InvalidDataException("GitHub did not issue the expected expiring user and refresh tokens. Check the GitHub App offline access configuration.");
 
-        var credential = new GitHubAppUserCredential(
-            accessToken,
-            refreshToken,
-            _timeProvider.GetUtcNow().AddSeconds(token.ExpiresIn),
-            _timeProvider.GetUtcNow().AddSeconds(token.RefreshTokenExpiresIn));
-
         using var userRequest = new HttpRequestMessage(HttpMethod.Get, UserEndpoint);
-        userRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.AccessToken);
+        userRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         using var userResponse = await _http.SendAsync(userRequest,
             HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         var userBody = await ReadBoundedAsync(userResponse, cancellationToken).ConfigureAwait(false);
         if (!userResponse.IsSuccessStatusCode)
             throw new InvalidOperationException($"GitHub identity verification failed (HTTP {(int)userResponse.StatusCode}).");
         var user = Deserialize<UserResponse>(userBody, "GitHub returned an invalid user profile.");
+        ValidateUser(user);
+
+        var now = _timeProvider.GetUtcNow();
+        var credential = new GitHubAppUserCredential(
+            clientId, user.Id, user.Login!, accessToken, refreshToken,
+            now.AddSeconds(token.ExpiresIn), now.AddSeconds(token.RefreshTokenExpiresIn));
+
+        return new GitHubAppAuthenticatedUser(user.Id, user.Login!, credential);
+    }
+
+    /// <summary>
+    /// Exchanges a device-flow refresh token. GitHub invalidates the previous access
+    /// and refresh tokens on success, so callers must persist the complete replacement pair.
+    /// </summary>
+    public async Task<GitHubAppUserCredential> RefreshUserCredentialAsync(
+        GitHubAppUserCredential current,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        if (string.IsNullOrWhiteSpace(current.ClientId) ||
+            string.IsNullOrWhiteSpace(current.RefreshToken))
+            throw new InvalidDataException("The stored GitHub refresh credentials are incomplete.");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, TokenEndpoint)
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["client_id"] = current.ClientId,
+                ["grant_type"] = "refresh_token",
+                ["refresh_token"] = current.RefreshToken
+            })
+        };
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        using var response = await _http.SendAsync(request,
+            HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        var body = await ReadBoundedAsync(response, cancellationToken).ConfigureAwait(false);
+        var token = Deserialize<TokenResponse>(body, "GitHub returned an invalid token refresh response.");
+
+        if (string.Equals(token.Error, "bad_refresh_token", StringComparison.Ordinal))
+            throw new GitHubRefreshTokenInvalidException();
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"GitHub token refresh failed (HTTP {(int)response.StatusCode}).");
+        if (!string.IsNullOrWhiteSpace(token.Error))
+            throw new InvalidOperationException("GitHub rejected the token refresh. Check the GitHub App client ID and configuration.");
+
+        if (string.IsNullOrWhiteSpace(token.AccessToken) || token.AccessToken.Length > 4096 ||
+            string.IsNullOrWhiteSpace(token.RefreshToken) || token.RefreshToken.Length > 4096 ||
+            token.ExpiresIn is < 60 or > 86400 ||
+            token.RefreshTokenExpiresIn is < 3600 or > 31536000)
+            throw new InvalidDataException("GitHub did not return a complete rotated token pair.");
+
+        var now = _timeProvider.GetUtcNow();
+        return current with
+        {
+            AccessToken = token.AccessToken,
+            RefreshToken = token.RefreshToken,
+            AccessTokenExpiresAt = now.AddSeconds(token.ExpiresIn),
+            RefreshTokenExpiresAt = now.AddSeconds(token.RefreshTokenExpiresIn)
+        };
+    }
+
+    /// <summary>Performs only GET /user and classifies authentication vs service/permission failures.</summary>
+    public async Task<GitHubIdentityValidationResult> ValidateIdentityAsync(
+        string accessToken,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(accessToken);
+        using var request = new HttpRequestMessage(HttpMethod.Get, UserEndpoint);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var response = await _http.SendAsync(request,
+            HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+            return new GitHubIdentityValidationResult(GitHubIdentityValidationStatus.Unauthorized);
+        if (response.StatusCode == HttpStatusCode.Forbidden)
+            return new GitHubIdentityValidationResult(GitHubIdentityValidationStatus.Forbidden);
+        if ((int)response.StatusCode == 429 || (int)response.StatusCode >= 500)
+            return new GitHubIdentityValidationResult(GitHubIdentityValidationStatus.TemporarilyUnavailable);
+        if (!response.IsSuccessStatusCode)
+            return new GitHubIdentityValidationResult(GitHubIdentityValidationStatus.TemporarilyUnavailable);
+
+        var body = await ReadBoundedAsync(response, cancellationToken).ConfigureAwait(false);
+        var user = Deserialize<UserResponse>(body, "GitHub returned an invalid user profile.");
+        ValidateUser(user);
+        return new GitHubIdentityValidationResult(
+            GitHubIdentityValidationStatus.Valid, user.Id, user.Login);
+    }
+
+    private static void ValidateUser(UserResponse user)
+    {
         if (user.Id <= 0 || string.IsNullOrWhiteSpace(user.Login) || user.Login.Length > 39 ||
             user.Login.Any(ch => !(char.IsAsciiLetterOrDigit(ch) || ch == '-')))
             throw new InvalidDataException("GitHub returned an invalid user identity.");
-
-        return new GitHubAppAuthenticatedUser(user.Id, user.Login, credential);
     }
 
     private static async Task<string> ReadBoundedAsync(HttpResponseMessage response, CancellationToken cancellationToken)
@@ -157,15 +259,22 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var output = new MemoryStream();
         var buffer = new byte[4096];
-        while (true)
+        try
         {
-            var count = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (count == 0) break;
-            if (output.Length + count > MaximumResponseBytes)
-                throw new InvalidDataException("GitHub returned an oversized authorization response.");
-            await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+            while (true)
+            {
+                var count = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                if (count == 0) break;
+                if (output.Length + count > MaximumResponseBytes)
+                    throw new InvalidDataException("GitHub returned an oversized authorization response.");
+                await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+            }
+            return Encoding.UTF8.GetString(output.ToArray());
         }
-        return Encoding.UTF8.GetString(output.ToArray());
+        finally
+        {
+            CryptographicOperations.ZeroMemory(buffer);
+        }
     }
 
     private static T Deserialize<T>(string json, string error)
