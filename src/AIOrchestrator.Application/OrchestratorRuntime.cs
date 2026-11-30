@@ -74,9 +74,9 @@ public sealed class OrchestratorRuntime : IDisposable
         string? copilotCliExecutablePath = null,
         IWaitDependencyProbe? waitDependencyProbe = null,
         IWaitingTaskResumer? waitingTaskResumer = null,
-        ICheckpointTaskExecutor? checkpointTaskExecutor = null,
         TimeSpan? waitWorkerInterval = null,
-        int waitWorkerBatchSize = 20)
+        int waitWorkerBatchSize = 20,
+        ICheckpointTaskExecutor? checkpointTaskExecutor = null)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("The desktop runtime requires Windows Credential Manager.");
