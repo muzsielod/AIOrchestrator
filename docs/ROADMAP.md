@@ -22,6 +22,7 @@
 - [x] Provider registry and capability model.
 - [x] Local Ollama adapter (loopback only; text streaming and JSON response mode).
 - [x] Google Gemini Developer API key connection and read-only model discovery; keys stored in Windows Credential Manager.
+- [x] Optional Google Cloud Desktop OAuth PKCE connection and read-only project billing diagnostic; project/key binding and free quota remain unverified.
 - [ ] Gemini inference after project entitlement, billing state, and positive free quota can be verified reliably.
 - [ ] Additional cloud API adapters: OpenAI, Anthropic and DeepSeek.
 - [x] Initial provider connection UI for the read-only Gemini account flow.
