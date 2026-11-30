@@ -242,7 +242,7 @@ public sealed class GitHubAppTokenLifecycleService : IDisposable
         }
         catch (InvalidDataException)
         {
-            return new GitHubIdentityValidationResult(GitHubIdentityValidationStatus.Unauthorized);
+            return new GitHubIdentityValidationResult(GitHubIdentityValidationStatus.TemporarilyUnavailable);
         }
     }
 
