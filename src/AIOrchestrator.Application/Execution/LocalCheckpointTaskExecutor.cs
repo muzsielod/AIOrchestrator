@@ -21,7 +21,7 @@ public sealed class LocalCheckpointTaskExecutor : ICheckpointTaskExecutor
         _results = results ?? throw new ArgumentNullException(nameof(results));
     }
 
-    public async Task ExecuteAsync(Guid taskId, ReadOnlyMemory<byte> checkpoint, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(Guid taskId, string checkpointReferenceId, ReadOnlyMemory<byte> checkpoint, CancellationToken cancellationToken)
     {
         var task = LocalTaskCheckpointService.Deserialize(checkpoint, taskId);
         var output = new StringBuilder();
@@ -39,8 +39,7 @@ public sealed class LocalCheckpointTaskExecutor : ICheckpointTaskExecutor
         var bytes = Encoding.UTF8.GetBytes(output.ToString());
         try
         {
-            await _results.SaveAsync(taskId, FindCheckpointReferenceUnavailable,
-                bytes, cancellationToken).ConfigureAwait(false);
+            await _results.SaveAsync(taskId, checkpointReferenceId, bytes, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -48,8 +47,4 @@ public sealed class LocalCheckpointTaskExecutor : ICheckpointTaskExecutor
             output.Clear();
         }
     }
-
-    // Replaced by the checkpoint-aware overload below; the input checkpoint reference is
-    // supplied by the resumer to bind the durable result to this exact execution generation.
-    private const string FindCheckpointReferenceUnavailable = "";
 }
