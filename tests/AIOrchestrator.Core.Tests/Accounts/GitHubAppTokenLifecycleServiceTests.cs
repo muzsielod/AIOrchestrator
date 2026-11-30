@@ -59,7 +59,7 @@ public sealed class GitHubAppTokenLifecycleServiceTests
     public async Task BadRefreshTokenMarksAccountInvalidAndRequiresDeviceFlowReconnect()
     {
         var setup = Create(Credential(Now.AddMinutes(1)),
-            Json(HttpStatusCode.OK, """{"error":"bad_refresh_token"}"""));
+            Json(HttpStatusCode.BadRequest, """{"error":"bad_refresh_token"}"""));
         using var client = setup.Client;
         using var service = new GitHubAppTokenLifecycleService(
             setup.Accounts, setup.Secrets, client, setup.Clock);
@@ -129,6 +129,46 @@ public sealed class GitHubAppTokenLifecycleServiceTests
         Assert.Equal(ProviderConnectionState.TemporarilyUnavailable,
             Assert.Single(setup.Accounts.Items).ConnectionState);
         Assert.Contains("old-access", setup.Secrets.Items.Values.Single());
+        Assert.Contains("old-refresh", setup.Secrets.Items.Values.Single());
+    }
+
+
+    [Fact]
+    public async Task ForbiddenIdentityCheckIsAccessRestrictedNotRevoked()
+    {
+        var setup = Create(Credential(Now.AddHours(2)), Json(HttpStatusCode.Forbidden, ""));
+        using var client = setup.Client;
+        using var service = new GitHubAppTokenLifecycleService(
+            setup.Accounts, setup.Secrets, client, setup.Clock);
+
+        var result = await service.ValidateAndRefreshAsync(CancellationToken.None);
+
+        Assert.Equal(GitHubAppCredentialStatus.AccessRestricted, result.Status);
+        Assert.Equal("github_identity_access_restricted", result.DiagnosticCode);
+        Assert.Equal(ProviderConnectionState.TemporarilyUnavailable,
+            Assert.Single(setup.Accounts.Items).ConnectionState);
+        Assert.Single(setup.Handler.Requests);
+        Assert.Contains("old-access", setup.Secrets.Items.Values.Single());
+    }
+
+    [Fact]
+    public async Task FailedVaultReplacementAfterSuccessfulRotationMarksAccountInvalid()
+    {
+        var setup = Create(Credential(Now.AddMinutes(1)),
+            Json(HttpStatusCode.OK, """
+                {"access_token":"new-access","refresh_token":"new-refresh","expires_in":28800,"refresh_token_expires_in":15897600}
+                """));
+        setup.Secrets.FailReplace = true;
+        using var client = setup.Client;
+        using var service = new GitHubAppTokenLifecycleService(
+            setup.Accounts, setup.Secrets, client, setup.Clock);
+
+        var result = await service.ValidateAndRefreshAsync(CancellationToken.None);
+
+        Assert.Equal(GitHubAppCredentialStatus.ReauthorizationRequired, result.Status);
+        Assert.Equal("github_rotated_credentials_could_not_be_saved", result.DiagnosticCode);
+        Assert.Equal(ProviderConnectionState.Invalid, Assert.Single(setup.Accounts.Items).ConnectionState);
+        Assert.Single(setup.Handler.Requests);
         Assert.Contains("old-refresh", setup.Secrets.Items.Values.Single());
     }
 
@@ -247,6 +287,7 @@ public sealed class GitHubAppTokenLifecycleServiceTests
     private sealed class FakeSecretStore : ISecretStore
     {
         public Dictionary<string, string> Items { get; } = new(StringComparer.Ordinal);
+        public bool FailReplace { get; set; }
 
         public Task<string> StoreAsync(string secret, CancellationToken cancellationToken)
         {
@@ -260,6 +301,8 @@ public sealed class GitHubAppTokenLifecycleServiceTests
 
         public Task ReplaceAsync(string referenceId, string secret, CancellationToken cancellationToken)
         {
+            if (FailReplace)
+                throw new IOException("Simulated vault write failure.");
             if (!Items.ContainsKey(referenceId))
                 throw new KeyNotFoundException("Credential reference not found.");
             Items[referenceId] = secret;
