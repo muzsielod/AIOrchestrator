@@ -176,7 +176,8 @@ public sealed partial class MainWindow : Window
         ChatInput.Text = string.Empty;
         AddChatMessage("You", userMessage);
         AddTranscriptEntry("user", userMessage);
-        ChatAvailabilityText.Text = $"Running locally on {selectedModel.Content}…";
+        var selectedModelName = selectedModel?.Content?.ToString() ?? modelId;
+        ChatAvailabilityText.Text = $"Running locally on {selectedModelName}…";
 
         try
         {
@@ -208,7 +209,7 @@ public sealed partial class MainWindow : Window
                 AddTranscriptEntry("assistant", answer);
             }
 
-            ChatAvailabilityText.Text = $"Ready · {selectedModel.Content}";
+            ChatAvailabilityText.Text = $"Ready · {selectedModelName}";
         }
         catch (OperationCanceledException)
         {
