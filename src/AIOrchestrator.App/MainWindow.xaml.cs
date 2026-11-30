@@ -159,6 +159,9 @@ public sealed partial class MainWindow : Window
     private async void OnGitHubAppDisconnectClick(object sender, RoutedEventArgs e) =>
         await DisconnectGitHubAppAsync();
 
+    private async void OnGitHubAppValidateClick(object sender, RoutedEventArgs e) =>
+        await ValidateGitHubAppAsync();
+
     private void OnGitHubAppConnectCancelClick(object sender, RoutedEventArgs e) =>
         _githubConnectionCancellation?.Cancel();
 
@@ -336,6 +339,7 @@ public sealed partial class MainWindow : Window
             GitHubAppConnectionStatus.Text =
                 $"Connected as {result.Account.DisplayName}. Token bundle stored in Windows Credential Manager. No repositories have been selected or accessed.";
             DisconnectGitHubAppButton.IsEnabled = true;
+            ValidateGitHubAppButton.IsEnabled = true;
             GitHubDeviceVerificationLink.Visibility = Visibility.Collapsed;
             GitHubDeviceCodeText.Text = string.Empty;
         }
@@ -365,15 +369,60 @@ public sealed partial class MainWindow : Window
         {
             var account = await _runtime.GitHubAppConnection.GetConnectedAccountAsync(CancellationToken.None);
             var connected = account is not null;
-            GitHubAppConnectionStatus.Text = connected
-                ? $"Connected as {account!.DisplayName}. Repository access is not yet enabled; install selection is a separate step."
-                : "Not connected";
             DisconnectGitHubAppButton.IsEnabled = connected;
+            ValidateGitHubAppButton.IsEnabled = connected &&
+                account!.ConnectionState is ProviderConnectionState.Connected or ProviderConnectionState.TemporarilyUnavailable;
+            GitHubAppConnectionStatus.Text = account?.ConnectionState switch
+            {
+                ProviderConnectionState.Connected =>
+                    $"Connected as {account.DisplayName}. Validate the identity before enabling future repository operations.",
+                ProviderConnectionState.TemporarilyUnavailable =>
+                    $"GitHub connection for {account.DisplayName} was temporarily unavailable. Retry validation.",
+                ProviderConnectionState.Invalid or ProviderConnectionState.Expired =>
+                    $"GitHub authorization for {account.DisplayName} must be reconnected. No repository operation is permitted.",
+                _ => "Not connected"
+            };
         }
         catch (Exception exception)
         {
             GitHubAppConnectionStatus.Text = "Could not read the local GitHub connection state.";
             ShowError("GitHub connection status unavailable", exception.Message);
+        }
+    }
+
+    private async Task ValidateGitHubAppAsync()
+    {
+        if (_runtime is null) return;
+        ValidateGitHubAppButton.IsEnabled = false;
+        GitHubAppConnectionStatus.Text = "Checking GitHub identity and refreshing the token pair when required…";
+        try
+        {
+            var result = await _runtime.GitHubAppTokens.ValidateAndRefreshAsync(CancellationToken.None);
+            GitHubAppConnectionStatus.Text = result.Status switch
+            {
+                GitHubAppCredentialStatus.Valid =>
+                    $"GitHub identity validated for {result.Login}. Access token expires {result.AccessTokenExpiresAt?.LocalDateTime:g}; refresh token expires {result.RefreshTokenExpiresAt?.LocalDateTime:g}. No repository operation was performed.",
+                GitHubAppCredentialStatus.ReauthorizationRequired =>
+                    "The GitHub authorization or refresh token is expired, revoked, or inconsistent. Reconnect this GitHub App account before repository access.",
+                GitHubAppCredentialStatus.AccessRestricted =>
+                    "GitHub refused the identity check. This is not treated as proof of revocation, but repository operations remain blocked.",
+                GitHubAppCredentialStatus.TemporarilyUnavailable =>
+                    "GitHub could not be reached or is temporarily unavailable. Credentials were not treated as revoked; retry validation.",
+                _ => "No GitHub account is connected."
+            };
+            DisconnectGitHubAppButton.IsEnabled = result.Status != GitHubAppCredentialStatus.NotConnected;
+            ValidateGitHubAppButton.IsEnabled =
+                result.Status is GitHubAppCredentialStatus.Valid or
+                    GitHubAppCredentialStatus.AccessRestricted or
+                    GitHubAppCredentialStatus.TemporarilyUnavailable;
+            if (result.Status == GitHubAppCredentialStatus.ReauthorizationRequired)
+                ConnectGitHubAppButton.IsEnabled = true;
+        }
+        catch (Exception exception)
+        {
+            ValidateGitHubAppButton.IsEnabled = true;
+            GitHubAppConnectionStatus.Text = "GitHub identity validation did not complete.";
+            ShowError("Could not validate GitHub account", exception.Message);
         }
     }
 
@@ -397,6 +446,8 @@ public sealed partial class MainWindow : Window
             await _runtime.GitHubAppConnection.DisconnectAsync(CancellationToken.None);
             GitHubAppConnectionStatus.Text = "Not connected";
             GitHubDeviceCodeText.Text = string.Empty;
+            DisconnectGitHubAppButton.IsEnabled = false;
+            ValidateGitHubAppButton.IsEnabled = false;
         }
         catch (Exception exception)
         {
