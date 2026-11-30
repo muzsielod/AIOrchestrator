@@ -10,6 +10,9 @@ namespace AIOrchestrator.Application.Execution;
 /// <summary>A bounded, in-memory transcript entry. Only user and assistant turns are accepted.</summary>
 public sealed record ChatTranscriptEntry(string Role, string Content);
 
+/// <summary>Validated local text-file content. File contents are untrusted prompt data.</summary>
+public sealed record ChatFileAttachment(string FileName, string Content);
+
 /// <summary>
 /// Result from the strict chat response protocol. A wait suggestion is data only; the host
 /// must bind it to a task and obtain explicit user approval before scheduling anything.
@@ -27,6 +30,8 @@ public sealed class ChatTaskService
     private const int MaximumHistoryEntries = 20;
     private const int MaximumHistoryCharacters = 32_000;
     private const int MaximumResponseCharacters = 256 * 1024;
+    private const int MaximumAttachmentCount = 5;
+    private const int MaximumAttachmentCharacters = 512 * 1024;
 
     private static readonly TaskRequirements ChatRequirements =
         new(false, false, false, null, "chat");
@@ -72,7 +77,8 @@ public sealed class ChatTaskService
     public ProviderRequest CreateRequest(
         string modelId,
         IReadOnlyList<ChatTranscriptEntry> history,
-        string userMessage)
+        string userMessage,
+        IReadOnlyList<ChatFileAttachment>? attachments = null)
     {
         if (string.IsNullOrWhiteSpace(modelId) || modelId.Length > 256)
             throw new ArgumentException("Select a valid installed local model.", nameof(modelId));
@@ -92,6 +98,21 @@ public sealed class ChatTaskService
             historyCharacters = checked(historyCharacters + entry.Content.Length);
             if (historyCharacters > MaximumHistoryCharacters)
                 throw new ArgumentException("Conversation history exceeds the configured context limit.", nameof(history));
+        }
+
+        var boundedAttachments = attachments ?? [];
+        if (boundedAttachments.Count > MaximumAttachmentCount)
+            throw new ArgumentException("At most five text files may be attached.", nameof(attachments));
+        var attachmentCharacters = 0;
+        foreach (var attachment in boundedAttachments)
+        {
+            if (attachment is null || string.IsNullOrWhiteSpace(attachment.FileName) ||
+                attachment.FileName.Length > 255 || attachment.FileName.Contains('/') ||
+                attachment.FileName.Contains('\\\\') || string.IsNullOrWhiteSpace(attachment.Content))
+                throw new ArgumentException("An attachment has invalid metadata or empty content.", nameof(attachments));
+            attachmentCharacters = checked(attachmentCharacters + attachment.Content.Length);
+            if (attachmentCharacters > MaximumAttachmentCharacters)
+                throw new ArgumentException("Attached text exceeds the 512 KiB context limit.", nameof(attachments));
         }
 
         // JSON framing keeps turns distinct. The transcript remains in memory and is not logged
