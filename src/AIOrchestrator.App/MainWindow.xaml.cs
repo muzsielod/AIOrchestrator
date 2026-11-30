@@ -63,6 +63,7 @@ public sealed partial class MainWindow : Window
         ApprovalsPanel.Visibility = tag == "approvals" ? Visibility.Visible : Visibility.Collapsed;
         WaitsPanel.Visibility = tag == "waits" ? Visibility.Visible : Visibility.Collapsed;
         ProvidersPanel.Visibility = tag == "providers" ? Visibility.Visible : Visibility.Collapsed;
+        QuotaPanel.Visibility = tag == "quotas" ? Visibility.Visible : Visibility.Collapsed;
         AuditPanel.Visibility = tag == "audit" ? Visibility.Visible : Visibility.Collapsed;
 
         if (tag == "chat") _ = RefreshChatModelsAsync();
@@ -71,6 +72,7 @@ public sealed partial class MainWindow : Window
         if (tag == "audit") _ = RefreshAuditAsync();
         if (tag == "providers") _ = RefreshGeminiProviderAsync();
         if (tag == "providers") _ = RefreshGoogleCloudBillingAccountAsync();
+        if (tag == "quotas") _ = RefreshCopilotQuotaAsync();
     }
 
     private void OnOpenApprovalsClick(object sender, RoutedEventArgs e) =>
@@ -84,6 +86,49 @@ public sealed partial class MainWindow : Window
         var item = RootNavigation.MenuItems.OfType<NavigationViewItem>()
             .FirstOrDefault(candidate => string.Equals(candidate.Tag?.ToString(), tag, StringComparison.Ordinal));
         if (item is not null) RootNavigation.SelectedItem = item;
+    }
+
+    private async void OnRefreshCopilotQuotaClick(object sender, RoutedEventArgs e) =>
+        await RefreshCopilotQuotaAsync();
+
+    private async Task RefreshCopilotQuotaAsync()
+    {
+        if (_runtime is null)
+        {
+            CopilotQuotaStatusText.Text = "Runtime is not initialized.";
+            return;
+        }
+
+        RefreshCopilotQuotaButton.IsEnabled = false;
+        CopilotQuotaStatusText.Text = "Reading account quota through the official Copilot SDK…";
+        CopilotQuotaDetailsText.Text = string.Empty;
+        try
+        {
+            var observation = await _runtime.CopilotQuota.ReadAsync();
+            if (!observation.IsKnown)
+            {
+                CopilotQuotaStatusText.Text = "Quota confidence: Unknown";
+                CopilotQuotaDetailsText.Text = observation.Diagnostic ?? "The provider returned no usable quota snapshot.";
+            }
+            else
+            {
+                CopilotQuotaStatusText.Text = "Quota observation received. Inference authorization: NO.";
+                CopilotQuotaDetailsText.Text =
+                    $"Premium interactions — entitlement: {observation.EntitlementRequests?.ToString() ?? "unknown"}; used: {observation.UsedRequests?.ToString() ?? "unknown"}; remaining: {observation.RemainingRequests?.ToString() ?? "unknown"}; remaining percentage: {observation.RemainingPercentage?.ToString("0.##") ?? "unknown"}%. " +
+                    $"Reset: {observation.ResetDate?.ToLocalTime().ToString("g") ?? "unknown"}. Additional paid usage/overage setting is not verified, so Copilot inference remains blocked.";
+            }
+            QuotaObservationTimestampText.Text = $"Last checked locally: {DateTimeOffset.Now:g}. This is an informational snapshot and may become stale immediately.";
+        }
+        catch (Exception exception)
+        {
+            CopilotQuotaStatusText.Text = "Quota confidence: Unknown";
+            CopilotQuotaDetailsText.Text = "Could not read the official account quota. No prompt or inference request was sent. " + exception.Message;
+            QuotaObservationTimestampText.Text = $"Last attempt: {DateTimeOffset.Now:g}.";
+        }
+        finally
+        {
+            RefreshCopilotQuotaButton.IsEnabled = true;
+        }
     }
 
     private async void OnRefreshClick(object sender, RoutedEventArgs e) =>
