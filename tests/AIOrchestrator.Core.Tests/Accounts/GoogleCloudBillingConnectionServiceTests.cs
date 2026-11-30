@@ -96,8 +96,9 @@ public sealed class GoogleCloudBillingConnectionServiceTests
         Assert.Equal(first.AccountId, second.AccountId);
         Assert.NotEqual(first.SecretReferenceId, second.SecretReferenceId);
         Assert.Null(await secrets.RetrieveAsync(first.SecretReferenceId, CancellationToken.None));
-        Assert.Contains("replacement-refresh-token",
-            await secrets.RetrieveAsync(second.SecretReferenceId, CancellationToken.None));
+        var replacementSecret = await secrets.RetrieveAsync(second.SecretReferenceId, CancellationToken.None);
+        Assert.NotNull(replacementSecret);
+        Assert.Contains("replacement-refresh-token", replacementSecret);
 
         await service.DisconnectAsync(CancellationToken.None);
         Assert.Empty(accounts.Items);
@@ -134,7 +135,7 @@ public sealed class GoogleCloudBillingConnectionServiceTests
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             reader.GetBillingStatusAsync("my-gemini-project", "access-token", CancellationToken.None));
 
-        Assert.Contains("lacks permission", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("lacks permission", exception.Message);
         Assert.DoesNotContain("private-project-secret", exception.Message);
         Assert.DoesNotContain("access-token", exception.Message);
     }
