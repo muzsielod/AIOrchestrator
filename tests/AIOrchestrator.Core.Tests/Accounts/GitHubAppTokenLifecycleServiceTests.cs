@@ -70,8 +70,8 @@ public sealed class GitHubAppTokenLifecycleServiceTests
         Assert.Equal("github_refresh_token_rejected", result.DiagnosticCode);
         Assert.Equal(ProviderConnectionState.Invalid, Assert.Single(setup.Accounts.Items).ConnectionState);
         Assert.Single(setup.Handler.Requests);
-        Assert.DoesNotContain("old-refresh", setup.Secrets.Items.Values.Single() == string.Empty
-            ? string.Empty : JsonSerializer.Serialize(setup.Secrets.Items.Values.Single()));
+        Assert.Contains("old-access", setup.Secrets.Items.Values.Single());
+        Assert.Contains("old-refresh", setup.Secrets.Items.Values.Single());
     }
 
     [Fact]
