@@ -4,6 +4,7 @@ using Windows.Storage.Pickers;
 using WinRT.Interop;
 using AIOrchestrator.Application;
 using AIOrchestrator.Application.Execution;
+using AIOrchestrator.Infrastructure.GitHub;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Audit;
 using AIOrchestrator.Core.Execution;
@@ -22,6 +23,7 @@ public sealed partial class MainWindow : Window
     private readonly List<ChatFileAttachment> _chatAttachments = [];
     private OrchestratorRuntime? _runtime;
     private bool _chatBusy;
+    private CancellationTokenSource? _githubConnectionCancellation;
 
     public MainWindow()
     {
@@ -52,6 +54,7 @@ public sealed partial class MainWindow : Window
 
     private async void OnClosed(object sender, WindowEventArgs args)
     {
+        _githubConnectionCancellation?.Cancel();
         if (_runtime is not null)
             await _runtime.DisposeAsync();
     }
@@ -74,6 +77,7 @@ public sealed partial class MainWindow : Window
         if (tag == "waits") _ = RefreshWaitsAsync();
         if (tag == "audit") _ = RefreshAuditAsync();
         if (tag == "providers") _ = RefreshGeminiProviderAsync();
+        if (tag == "providers") _ = RefreshGitHubAppAccountAsync();
         if (tag == "providers") _ = RefreshGoogleCloudBillingAccountAsync();
         if (tag == "quotas") _ = RefreshCopilotQuotaAsync();
     }
@@ -148,6 +152,15 @@ public sealed partial class MainWindow : Window
 
     private async void OnGeminiDisconnectClick(object sender, RoutedEventArgs e) =>
         await DisconnectGeminiAsync();
+
+    private async void OnGitHubAppConnectClick(object sender, RoutedEventArgs e) =>
+        await ConnectGitHubAppAsync();
+
+    private async void OnGitHubAppDisconnectClick(object sender, RoutedEventArgs e) =>
+        await DisconnectGitHubAppAsync();
+
+    private void OnGitHubAppConnectCancelClick(object sender, RoutedEventArgs e) =>
+        _githubConnectionCancellation?.Cancel();
 
     private async void OnGoogleCloudBillingConnectClick(object sender, RoutedEventArgs e) =>
         await ConnectGoogleCloudBillingAsync();
@@ -280,6 +293,115 @@ public sealed partial class MainWindow : Window
         {
             DisconnectGeminiButton.IsEnabled = true;
             ShowError("Could not disconnect Gemini", exception.Message);
+        }
+    }
+
+    private async Task ConnectGitHubAppAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        var clientId = GitHubAppClientIdBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(clientId))
+        {
+            ShowError("GitHub App client ID required",
+                "Create a GitHub App, enable Device Flow, and paste its client ID.");
+            return;
+        }
+
+        ConnectGitHubAppButton.IsEnabled = false;
+        CancelGitHubAppConnectButton.IsEnabled = true;
+        _githubConnectionCancellation?.Dispose();
+        _githubConnectionCancellation = new CancellationTokenSource();
+        GitHubDeviceVerificationLink.Visibility = Visibility.Collapsed;
+        GitHubDeviceCodeText.Text = string.Empty;
+        GitHubAppConnectionStatus.Text = "Requesting a GitHub device authorization code…";
+        try
+        {
+            var progress = new Progress<GitHubDeviceAuthorizationPrompt>(prompt =>
+            {
+                GitHubDeviceVerificationLink.NavigateUri = prompt.VerificationUri;
+                GitHubDeviceVerificationLink.Visibility = Visibility.Visible;
+                GitHubDeviceCodeText.Text =
+                    $"Enter this one-time code on GitHub: {prompt.UserCode}\n" +
+                    $"Code expires: {prompt.ExpiresAt.LocalDateTime:g}";
+                GitHubAppConnectionStatus.Text =
+                    "Waiting for you to approve the GitHub App in your browser. The app polls only at GitHub's specified interval.";
+            });
+            var result = await _runtime.GitHubAppConnection.ConnectAsync(
+                clientId, progress, _githubConnectionCancellation.Token);
+            GitHubAppConnectionStatus.Text =
+                $"Connected as {result.Account.DisplayName}. Token bundle stored in Windows Credential Manager. No repositories have been selected or accessed.";
+            DisconnectGitHubAppButton.IsEnabled = true;
+            GitHubDeviceVerificationLink.Visibility = Visibility.Collapsed;
+            GitHubDeviceCodeText.Text = string.Empty;
+        }
+        catch (Exception exception)
+        {
+            GitHubAppConnectionStatus.Text = "The GitHub account was not connected.";
+            ShowError("GitHub authorization failed", exception.Message);
+        }
+        finally
+        {
+            ConnectGitHubAppButton.IsEnabled = true;
+            CancelGitHubAppConnectButton.IsEnabled = false;
+            _githubConnectionCancellation?.Dispose();
+            _githubConnectionCancellation = null;
+        }
+    }
+
+    private async Task RefreshGitHubAppAccountAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        try
+        {
+            var account = await _runtime.GitHubAppConnection.GetConnectedAccountAsync(CancellationToken.None);
+            var connected = account is not null;
+            GitHubAppConnectionStatus.Text = connected
+                ? $"Connected as {account!.DisplayName}. Repository access is not yet enabled; install selection is a separate step."
+                : "Not connected";
+            DisconnectGitHubAppButton.IsEnabled = connected;
+        }
+        catch (Exception exception)
+        {
+            GitHubAppConnectionStatus.Text = "Could not read the local GitHub connection state.";
+            ShowError("GitHub connection status unavailable", exception.Message);
+        }
+    }
+
+    private async Task DisconnectGitHubAppAsync()
+    {
+        if (_runtime is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Disconnect GitHub account?",
+            Content = "The locally stored access/refresh token bundle and account metadata will be deleted from this app. This does not revoke the GitHub App authorization or uninstall the app. Revoke authorization separately in GitHub Settings → Applications.",
+            PrimaryButtonText = "Disconnect",
+            CloseButtonText = "Keep connected",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        DisconnectGitHubAppButton.IsEnabled = false;
+        try
+        {
+            await _runtime.GitHubAppConnection.DisconnectAsync(CancellationToken.None);
+            GitHubAppConnectionStatus.Text = "Not connected";
+            GitHubDeviceCodeText.Text = string.Empty;
+        }
+        catch (Exception exception)
+        {
+            DisconnectGitHubAppButton.IsEnabled = true;
+            ShowError("Could not disconnect GitHub", exception.Message);
         }
     }
 

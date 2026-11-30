@@ -45,12 +45,14 @@
 - [ ] Explicit paid-call approval UI.
 
 ## Phase 4 — GitHub integration
-- GitHub App/OAuth connection.
-- Selected private repository access.
-- Read-only repository browser.
-- Local clone and disposable worktrees.
-- Diff preview and test runner.
-- Approval-controlled push, PR and workflow dispatch.
+- [x] GitHub App device-flow user authorization and identity validation; token bundle stored in Windows Credential Manager.
+- [ ] Refresh expiring GitHub user tokens and detect revocation before repository API use.
+- [ ] Discover GitHub App installations and let the user explicitly select repositories.
+- [ ] Selected private repository access.
+- [ ] Read-only repository browser.
+- [ ] Local clone and disposable worktrees.
+- [ ] Diff preview and test runner.
+- [ ] Approval-controlled push, PR and workflow dispatch.
 
 ## Phase 5 — Collaborative agents
 - Planner, implementer, reviewer and tester roles.

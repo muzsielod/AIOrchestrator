@@ -52,6 +52,8 @@ The Providers page also supports a read-only Google Gemini Developer API connect
 
 The chat application now has a strict local text-attachment workflow: a Windows file picker, visible attachment list, text preview and removal, UTF-8 allowlist, five-file limit, per-file and aggregate size caps, and explicit untrusted-content framing. Attachment contents are included in an approved wait checkpoint only after a warning and user confirmation. See [docs/CHAT-ATTACHMENT-POLICY.md](docs/CHAT-ATTACHMENT-POLICY.md).
 
+The Providers page can now connect a GitHub App account through GitHub's official device flow. The access/refresh token bundle is stored in Windows Credential Manager and identity is verified with a read-only GET /user request. This does not yet discover installations or access repositories; token refresh and explicit repository selection are required before repository operations are enabled. See [docs/GITHUB-APP-CONNECTION.md](docs/GITHUB-APP-CONNECTION.md).
+
 The Usage & quotas page presents the official read-only Copilot quota snapshot when requested, keeps Gemini quota confidence Unknown until a reliable reader exists, and states explicitly that quota visibility never authorizes inference. See [docs/USAGE-AND-QUOTA-DASHBOARD.md](docs/USAGE-AND-QUOTA-DASHBOARD.md).
 
 Other implemented foundations include .NET 10 Core/Application/Infrastructure layers, WinUI 3 approval center, provider-account metadata, versioned SQLite persistence and audit history, Windows Credential Manager, DPAPI-protected task checkpoints, and secret-redacted local operational logging. GitHub Copilot CLI authentication delegates sign-in to the official CLI but does not enable Copilot inference or quota consumption.
