@@ -17,6 +17,17 @@ public sealed class WaitProposalService
     public WaitProposalService(IWaitingTaskStore store) =>
         _store = store ?? throw new ArgumentNullException(nameof(store));
 
+    public static WaitProposal BindSuggestion(
+        LlmWaitSuggestion suggestion, Guid taskId, WaitReason reason,
+        string dependencyId, string checkpointReferenceId)
+    {
+        ArgumentNullException.ThrowIfNull(suggestion);
+        var proposal = new WaitProposal(taskId, reason, dependencyId,
+            suggestion.SuggestedDelay, checkpointReferenceId, suggestion.Explanation);
+        Validate(proposal);
+        return proposal;
+    }
+
     public static DateTimeOffset CalculateRetryAt(WaitProposal proposal, DateTimeOffset? now = null)
     {
         Validate(proposal);
