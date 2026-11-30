@@ -11,7 +11,7 @@ namespace AIOrchestrator.Application.Execution;
 /// </summary>
 public sealed class LocalCheckpointTaskExecutor : ICheckpointTaskExecutor
 {
-    private const int MaximumResultCharacters = 4 * 1024 * 1024;
+    private const int MaximumResultCharacters = 2 * 1024 * 1024;
     private readonly LocalTaskExecutionService _tasks;
     private readonly ITaskResumeResultStore _results;
 
