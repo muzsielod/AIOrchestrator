@@ -2,7 +2,7 @@
 
 ## Execution contract
 
-`ProtectedCheckpointTaskResumer` restores the checkpoint referenced by a due waiting task and delegates the restored bytes to an injected `ICheckpointTaskExecutor`. The executor adapter is required to re-enter the normal application routing and last-mile provider invocation pipeline. It must not call provider adapters directly, trust a previous route, or treat a checkpoint as permission to spend.
+`ProtectedCheckpointTaskResumer` restores the checkpoint referenced by a due waiting task and delegates the restored bytes to an injected `ICheckpointTaskExecutor`. The executor adapter is required to validate that the checkpoint envelope contains the exact TaskId supplied by the wait record before using any restored state, then re-enter the normal application routing and last-mile provider invocation pipeline. It must not call provider adapters directly, trust a previous route, or treat a checkpoint as permission to spend. It must durably persist the task result before returning successfully; only then may the resumer write its completion marker and delete the checkpoint.
 
 The checkpoint payload remains opaque to the resumer. Its schema and any application-specific result persistence belong to the executor adapter. The returned byte array is cleared after dispatch on a best-effort basis.
 
