@@ -44,6 +44,7 @@ public sealed class WaitResumeAttentionTests
         public int MarkReadyCount { get; private set; }
 
         public Task ScheduleAsync(WaitScheduleRequest request, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<IReadOnlyList<WaitingTask>> GetRecentAsync(int maximumCount, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<WaitingTask>>([item]);
         public Task<IReadOnlyList<WaitingTask>> GetDueAsync(DateTimeOffset now, int maximumCount, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<WaitingTask>>([item]);
         public Task<bool> TryAcquireResumeLeaseAsync(Guid waitId, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken) =>
