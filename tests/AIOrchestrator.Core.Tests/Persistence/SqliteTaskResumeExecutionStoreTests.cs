@@ -39,6 +39,24 @@ public sealed class SqliteTaskResumeExecutionStoreTests
     }
 
     [Fact]
+    public async Task InvalidCheckpointReferenceIsRejectedBeforeWriting()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "AIOrchestratorTests", Guid.NewGuid().ToString("N"), "orchestrator.db");
+        try
+        {
+            var store = new SqliteTaskResumeExecutionStore(new SqliteOrchestratorDatabase(path));
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                store.TryStartAsync(Guid.NewGuid(), Guid.NewGuid(), "../outside", CancellationToken.None));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            var directory = Path.GetDirectoryName(path)!;
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ASecondWaitForTheSameTaskCannotClaimAnotherExecution()
     {
         var path = Path.Combine(Path.GetTempPath(), "AIOrchestratorTests", Guid.NewGuid().ToString("N"), "orchestrator.db");
