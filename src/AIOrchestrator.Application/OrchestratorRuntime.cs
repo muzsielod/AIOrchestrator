@@ -11,6 +11,7 @@ using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Core.Routing;
 using AIOrchestrator.Infrastructure.Diagnostics;
 using AIOrchestrator.Infrastructure.GoogleCloud;
+using AIOrchestrator.Infrastructure.GitHub;
 using AIOrchestrator.Infrastructure.Persistence;
 using AIOrchestrator.Infrastructure.Providers;
 using AIOrchestrator.Infrastructure.Security;
@@ -22,6 +23,7 @@ public sealed class OrchestratorRuntime : IDisposable
     private readonly JsonlOperationalLogger _operationalLogger;
     private readonly GoogleCloudOAuthDesktopClient _googleCloudOAuth;
     private readonly GoogleCloudProjectBillingReader _googleCloudBillingReader;
+    private readonly GitHubAppDeviceFlowClient _githubAppDeviceFlow;
 
     private OrchestratorRuntime(
         IProviderAccountStore accounts, ISecretStore secrets, IApprovalService approvals,
@@ -34,7 +36,9 @@ public sealed class OrchestratorRuntime : IDisposable
         GoogleCloudBillingConnectionService googleCloudBillingConnection,
         GoogleCloudOAuthDesktopClient googleCloudOAuth, GoogleCloudProjectBillingReader googleCloudBillingReader,
         JsonlOperationalLogger operationalLogger,
-        ProviderAccountConnectionService? githubCopilotAccountConnection)
+        ProviderAccountConnectionService? githubCopilotAccountConnection,
+        GitHubAppConnectionService githubAppConnection,
+        GitHubAppDeviceFlowClient githubAppDeviceFlow)
     {
         Accounts = accounts;
         Secrets = secrets;
@@ -63,6 +67,8 @@ public sealed class OrchestratorRuntime : IDisposable
         GoogleCloudBillingConnection = googleCloudBillingConnection;
         _googleCloudOAuth = googleCloudOAuth;
         _googleCloudBillingReader = googleCloudBillingReader;
+        GitHubAppConnection = githubAppConnection;
+        _githubAppDeviceFlow = githubAppDeviceFlow;
     }
 
     public IProviderAccountStore Accounts { get; }
@@ -84,6 +90,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public OllamaLocalProvider Ollama { get; }
     public LocalProviderCatalogService LocalCatalog { get; }
     public ProviderAccountConnectionService? GitHubCopilotAccountConnection { get; }
+    public GitHubAppConnectionService GitHubAppConnection { get; }
     public LocalTaskExecutionService LocalTasks { get; }
     public ChatTaskService ChatTasks { get; }
     public GeminiDeveloperApiConnectionService GeminiDeveloperApiConnection { get; }
@@ -142,6 +149,8 @@ public sealed class OrchestratorRuntime : IDisposable
         var googleCloudBillingReader = new GoogleCloudProjectBillingReader();
         var googleCloudBillingConnection = new GoogleCloudBillingConnectionService(
             accounts, secrets, googleCloudOAuth, googleCloudBillingReader);
+        var githubAppDeviceFlow = new GitHubAppDeviceFlowClient();
+        var githubAppConnection = new GitHubAppConnectionService(accounts, secrets, githubAppDeviceFlow);
 
         // The default worker is enabled only for the local Ollama route, whose probe is
         // read-only and whose executor always re-enters LocalTaskExecutionService in FreeOnly.
@@ -175,7 +184,8 @@ public sealed class OrchestratorRuntime : IDisposable
             new SqliteAuditEventStore(database), database, waitingTasks, checkpoints, resumeExecutions,
             resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
             geminiDeveloperApiConnection, googleCloudBillingConnection, googleCloudOAuth,
-            googleCloudBillingReader, operationalLogger, copilotConnection);
+            googleCloudBillingReader, operationalLogger, copilotConnection,
+            githubAppConnection, githubAppDeviceFlow);
         try
         {
             operationalLogger.WriteAsync(new OperationalLogEvent(Guid.NewGuid(),
@@ -197,6 +207,7 @@ public sealed class OrchestratorRuntime : IDisposable
         Ollama.Dispose();
         _googleCloudOAuth.Dispose();
         _googleCloudBillingReader.Dispose();
+        _githubAppDeviceFlow.Dispose();
         await _operationalLogger.DisposeAsync().ConfigureAwait(false);
     }
 }
