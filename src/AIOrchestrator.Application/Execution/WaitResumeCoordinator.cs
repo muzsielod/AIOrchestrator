@@ -99,6 +99,11 @@ public sealed class WaitResumeCoordinator
                         break;
                 }
             }
+            catch (ResumeRequiresAttentionException)
+            {
+                await _store.FailAsync(item.WaitId, "resume_outcome_indeterminate",
+                    needsAttention: true, CancellationToken.None).ConfigureAwait(false);
+            }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 // Leave the lease to expire. Another process can safely reclaim it.
