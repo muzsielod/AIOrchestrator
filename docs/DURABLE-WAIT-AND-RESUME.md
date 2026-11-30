@@ -11,7 +11,7 @@ AIOrchestrator can suspend work when a required provider, model, quota, tool, ca
 - If a provider supplies a trustworthy reset/availability time, schedule the next check no earlier than that time.
 - Recheck actual availability before resuming; a reset timestamp is a hint, not proof.
 - Use a five-minute SQLite lease so two app instances cannot resume the same wait concurrently. An expired lease can be reclaimed after a crash.
-- Resume from a protected checkpoint and require the resumer to be idempotent for the task ID.
+- Resume from a protected checkpoint and require at-most-once dispatch for each TaskId/checkpoint generation. A later checkpoint for the same task may represent a subsequent suspension.
 - Stop and surface a NeedsAttention state for user action, exhausted retries, changed permissions, or approval requirements.
 - Cancellation and explicit user pause must be respected.
 
@@ -28,7 +28,7 @@ If no verified-free route is available, the task remains waiting. If every possi
 - `SqliteWaitingTaskStore` persists queue state and acquires transactional resume leases.
 - `WaitResumeCoordinator.ProcessDueAsync` performs bounded polling, fresh dependency probes, retry scheduling, and idempotent resume delegation.
 
-A supervised periodic worker and WinUI start/stop lifecycle are now available. The runtime creates the worker only when both a concrete dependency probe and an idempotent task resumer are supplied. The default desktop composition does not yet supply those adapters, so automatic resume is not active in the standard app configuration. Protected checkpoint storage, concrete probes, the resumer, and user-facing wait-queue controls remain to be implemented.
+A supervised periodic worker and WinUI start/stop lifecycle are available. Protected checkpoint storage, a read-only Ollama dependency probe, a protected checkpoint resumer, and a durable at-most-once execution ledger are implemented. The runtime creates the worker only when both a concrete dependency probe and a task resumer/executor adapter are explicitly supplied. The standard desktop composition supplies neither, so automatic resume remains disabled. The executor adapter must be separately reviewed to verify it re-enters normal routing and the last-mile invocation gate. User-facing wait-queue controls and a concrete task executor/result persistence adapter remain outstanding.
 
 ## Operational limits
 
