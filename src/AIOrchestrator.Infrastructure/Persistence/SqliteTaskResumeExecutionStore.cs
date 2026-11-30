@@ -46,8 +46,9 @@ public sealed class SqliteTaskResumeExecutionStore : ITaskResumeExecutionStore
 
         await using var read = connection.CreateCommand();
         read.Transaction = (SqliteTransaction)transaction;
-        read.CommandText = "SELECT state FROM task_resume_executions WHERE task_id = $task;";
+        read.CommandText = "SELECT state FROM task_resume_executions WHERE task_id = $task AND checkpoint_reference_id = $checkpoint;";
         read.Parameters.AddWithValue("$task", taskId.ToString("D"));
+        read.Parameters.AddWithValue("$checkpoint", checkpointReferenceId);
         var state = await read.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -56,17 +57,19 @@ public sealed class SqliteTaskResumeExecutionStore : ITaskResumeExecutionStore
             : ResumeStartDisposition.Indeterminate;
     }
 
-    public async Task MarkCompletedAsync(Guid taskId, CancellationToken cancellationToken)
+    public async Task MarkCompletedAsync(Guid taskId, string checkpointReferenceId, CancellationToken cancellationToken)
     {
         if (taskId == Guid.Empty) throw new ArgumentException("Task ID is required.", nameof(taskId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(checkpointReferenceId);
         await using var connection = await _database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText = """
             UPDATE task_resume_executions
             SET state = 1, completed_at = $now
-            WHERE task_id = $task AND state = 0;
+            WHERE task_id = $task AND checkpoint_reference_id = $checkpoint AND state = 0;
             """;
         command.Parameters.AddWithValue("$task", taskId.ToString("D"));
+        command.Parameters.AddWithValue("$checkpoint", checkpointReferenceId);
         command.Parameters.AddWithValue("$now", Db(DateTimeOffset.UtcNow));
         if (await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) != 1)
             throw new InvalidOperationException("Resume execution claim was not found or was already completed.");
