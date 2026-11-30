@@ -17,7 +17,29 @@ public sealed class WaitProposalService
     public WaitProposalService(IWaitingTaskStore store) =>
         _store = store ?? throw new ArgumentNullException(nameof(store));
 
+    public static DateTimeOffset CalculateRetryAt(WaitProposal proposal, DateTimeOffset? now = null)
+    {
+        Validate(proposal);
+        var acceptedAt = (now ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        return acceptedAt.Add(proposal.SuggestedDelay);
+    }
+
     public async Task<DateTimeOffset> AcceptAsync(WaitProposal proposal, CancellationToken cancellationToken)
+    {
+        var retryAt = CalculateRetryAt(proposal);
+        await _store.ScheduleAsync(new WaitScheduleRequest(
+            proposal.TaskId,
+            proposal.Reason,
+            proposal.DependencyId,
+            retryAt,
+            retryAt,
+            MaximumAttempts,
+            proposal.CheckpointReferenceId,
+            "user_accepted_llm_wait"), cancellationToken).ConfigureAwait(false);
+        return retryAt;
+    }
+
+    private static void Validate(WaitProposal proposal)
     {
         ArgumentNullException.ThrowIfNull(proposal);
         if (proposal.TaskId == Guid.Empty)
@@ -31,18 +53,5 @@ public sealed class WaitProposalService
             throw new ArgumentException("A valid protected checkpoint reference is required.", nameof(proposal));
         if (string.IsNullOrWhiteSpace(proposal.Explanation) || proposal.Explanation.Length > 500)
             throw new ArgumentException("A short explanation (1–500 characters) is required.", nameof(proposal));
-
-        var acceptedAt = DateTimeOffset.UtcNow;
-        var retryAt = acceptedAt.Add(proposal.SuggestedDelay);
-        await _store.ScheduleAsync(new WaitScheduleRequest(
-            proposal.TaskId,
-            proposal.Reason,
-            proposal.DependencyId,
-            retryAt,
-            retryAt,
-            MaximumAttempts,
-            proposal.CheckpointReferenceId,
-            "user_accepted_llm_wait"), cancellationToken).ConfigureAwait(false);
-        return retryAt;
     }
 }
