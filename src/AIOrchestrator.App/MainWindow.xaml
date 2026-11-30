@@ -220,6 +220,44 @@
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
+                                        <TextBlock Text="GitHub App account" FontSize="19"
+                                                   FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect using GitHub's official device authorization flow. This identifies your GitHub account only; private repository access requires a separate GitHub App installation and explicit repository selection in a later milestone."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="No repository access is enabled yet"
+                                                 Message="The app requests offline_access for expiring user tokens, stores the token bundle in Windows Credential Manager, and verifies identity with GET /user. No repository contents are read or modified. Entitlement and billing are not applicable to GitHub authorization." />
+                                        <HyperlinkButton Content="Create a GitHub App"
+                                                        NavigateUri="https://github.com/settings/apps/new"
+                                                        HorizontalAlignment="Left" />
+                                        <TextBlock Text="Enable Device Flow in the GitHub App settings. Configure only the permissions you intend to use; repository permissions will be checked against the installed app in the next phase."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
+                                        <TextBox x:Name="GitHubAppClientIdBox"
+                                                 PlaceholderText="GitHub App client ID" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectGitHubAppButton"
+                                                    Content="Connect GitHub account"
+                                                    Click="OnGitHubAppConnectClick" />
+                                            <Button x:Name="DisconnectGitHubAppButton"
+                                                    Content="Disconnect"
+                                                    Click="OnGitHubAppDisconnectClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <HyperlinkButton x:Name="GitHubDeviceVerificationLink"
+                                                        Content="Open GitHub device verification"
+                                                        Visibility="Collapsed" />
+                                        <TextBlock x:Name="GitHubDeviceCodeText"
+                                                   TextWrapping="Wrap"
+                                                   IsTextSelectionEnabled="True"
+                                                   FontFamily="Consolas" />
+                                        <TextBlock x:Name="GitHubAppConnectionStatus"
+                                                   Text="Not connected"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
                                         <TextBlock Text="Google Cloud billing diagnostic" FontSize="19"
                                                    FontWeight="SemiBold" />
                                         <TextBlock Text="Optionally authorize a Google Cloud Desktop OAuth client with the Cloud Billing read-only scope. The refresh token is stored in Windows Credential Manager; access tokens are used transiently."
