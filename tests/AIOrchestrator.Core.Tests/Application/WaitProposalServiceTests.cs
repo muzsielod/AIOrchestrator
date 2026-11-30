@@ -7,6 +7,22 @@ namespace AIOrchestrator.Core.Tests.Application;
 public sealed class WaitProposalServiceTests
 {
     [Fact]
+    public void BindingSuggestionUsesHostTaskAndCheckpointIdentity()
+    {
+        var taskId = Guid.NewGuid();
+        var checkpoint = Guid.NewGuid().ToString("N");
+        var suggestion = new LlmWaitSuggestion(TimeSpan.FromMinutes(2), "Wait for the rate limit to reset.");
+
+        var proposal = WaitProposalService.BindSuggestion(
+            suggestion, taskId, WaitReason.ProviderRateLimit, "ollama-local:daemon", checkpoint);
+
+        Assert.Equal(taskId, proposal.TaskId);
+        Assert.Equal(checkpoint, proposal.CheckpointReferenceId);
+        Assert.Equal("ollama-local:daemon", proposal.DependencyId);
+        Assert.Equal(TimeSpan.FromMinutes(2), proposal.SuggestedDelay);
+    }
+
+    [Fact]
     public async Task ScheduleIsCreatedOnlyWhenAcceptIsCalledAndUsesModelSuggestedDelay()
     {
         var store = new RecordingWaitingTaskStore();
