@@ -302,8 +302,9 @@ public sealed class GitHubAppTokenLifecycleService : IDisposable
         credential.AccessTokenExpiresAt > DateTimeOffset.MinValue &&
         credential.RefreshTokenExpiresAt > DateTimeOffset.MinValue;
 
-    private static bool IsSafeToken(string value) =>
-        value.Length <= 4096 && value.All(ch => ch is >= '!' and <= '~');
+    private static bool IsSafeToken(string? value) =>
+        !string.IsNullOrEmpty(value) && value.Length <= 4096 &&
+        value.All(ch => ch is >= '!' and <= '~');
 
     private static GitHubAppCredentialCheckResult Result(
         GitHubAppCredentialStatus status,
