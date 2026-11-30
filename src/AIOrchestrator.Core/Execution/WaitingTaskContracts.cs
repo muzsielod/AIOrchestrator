@@ -57,6 +57,7 @@ public sealed record WaitScheduleRequest(
 public interface IWaitingTaskStore
 {
     Task ScheduleAsync(WaitScheduleRequest request, CancellationToken cancellationToken);
+    Task<IReadOnlyList<WaitingTask>> GetRecentAsync(int maximumCount, CancellationToken cancellationToken);
     Task<IReadOnlyList<WaitingTask>> GetDueAsync(DateTimeOffset now, int maximumCount, CancellationToken cancellationToken);
     Task<bool> TryAcquireResumeLeaseAsync(Guid waitId, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken);
     Task MarkReadyAsync(Guid waitId, DateTimeOffset nextCheckAt, string? diagnosticCode, CancellationToken cancellationToken);

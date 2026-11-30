@@ -2,6 +2,7 @@ using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Audit;
 using AIOrchestrator.Core.Providers;
+using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Infrastructure.Approvals;
 using AIOrchestrator.Infrastructure.Persistence;
 using Microsoft.Data.Sqlite;
@@ -39,6 +40,35 @@ public sealed class SqlitePersistenceTests
                     new SqliteOrchestratorDatabase(futurePath).InitializeAsync(CancellationToken.None));
             }
             finally { DeleteDatabase(futurePath); }
+        }
+        finally { DeleteDatabase(path); }
+    }
+
+    [Fact]
+    public async Task WaitQueueListsRecentItemsAndPersistsUserCancellation()
+    {
+        var path = NewDatabasePath();
+        try
+        {
+            var database = new SqliteOrchestratorDatabase(path);
+            var store = new SqliteWaitingTaskStore(database);
+            var request = new WaitScheduleRequest(
+                Guid.NewGuid(), WaitReason.ProviderRateLimit, "ollama-local:daemon",
+                DateTimeOffset.UtcNow.AddMinutes(2), DateTimeOffset.UtcNow.AddMinutes(2),
+                20, Guid.NewGuid().ToString("N"), "user_accepted_llm_wait");
+
+            await store.ScheduleAsync(request, CancellationToken.None);
+            var recent = await store.GetRecentAsync(10, CancellationToken.None);
+
+            var item = Assert.Single(recent);
+            Assert.Equal(request.TaskId, item.TaskId);
+            Assert.Equal(WaitState.Waiting, item.State);
+            Assert.Equal(request.ExpectedAvailableAt, item.ExpectedAvailableAt);
+            await store.CancelAsync(item.WaitId, CancellationToken.None);
+
+            var restarted = new SqliteWaitingTaskStore(new SqliteOrchestratorDatabase(path));
+            var persisted = Assert.Single(await restarted.GetRecentAsync(10, CancellationToken.None));
+            Assert.Equal(WaitState.Cancelled, persisted.State);
         }
         finally { DeleteDatabase(path); }
     }

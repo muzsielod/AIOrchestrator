@@ -35,6 +35,7 @@ public sealed class OrchestratorRuntime : IDisposable
         AuditEvents = auditEvents;
         Database = database;
         WaitingTasks = waitingTasks;
+        WaitProposals = new WaitProposalService(waitingTasks);
         Checkpoints = checkpoints;
         ResumeExecutions = resumeExecutions;
         WaitResumeWorker = waitResumeWorker;
@@ -56,6 +57,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public IAuditEventStore AuditEvents { get; }
     public SqliteOrchestratorDatabase Database { get; }
     public SqliteWaitingTaskStore WaitingTasks { get; }
+    public WaitProposalService WaitProposals { get; }
     public ITaskCheckpointStore Checkpoints { get; }
     public SqliteTaskResumeExecutionStore ResumeExecutions { get; }
     public WaitResumeBackgroundWorker? WaitResumeWorker { get; }

@@ -1,6 +1,8 @@
 using AIOrchestrator.Application;
+using AIOrchestrator.Application.Execution;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Audit;
+using AIOrchestrator.Core.Execution;
 using Windows.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -51,10 +53,12 @@ public sealed partial class MainWindow : Window
         var tag = (args.SelectedItem as NavigationViewItem)?.Tag?.ToString();
         OverviewPanel.Visibility = tag == "overview" ? Visibility.Visible : Visibility.Collapsed;
         ApprovalsPanel.Visibility = tag == "approvals" ? Visibility.Visible : Visibility.Collapsed;
+        WaitsPanel.Visibility = tag == "waits" ? Visibility.Visible : Visibility.Collapsed;
         ProvidersPanel.Visibility = tag == "providers" ? Visibility.Visible : Visibility.Collapsed;
         AuditPanel.Visibility = tag == "audit" ? Visibility.Visible : Visibility.Collapsed;
 
         if (tag == "approvals") _ = RefreshApprovalsAsync();
+        if (tag == "waits") _ = RefreshWaitsAsync();
         if (tag == "audit") _ = RefreshAuditAsync();
     }
 
@@ -63,6 +67,145 @@ public sealed partial class MainWindow : Window
 
     private async void OnRefreshClick(object sender, RoutedEventArgs e) =>
         await RefreshApprovalsAsync();
+
+    private async void OnRefreshWaitsClick(object sender, RoutedEventArgs e) =>
+        await RefreshWaitsAsync();
+
+    /// <summary>
+    /// Entry point for the orchestration layer when an LLM proposes waiting before retrying.
+    /// The proposal has no effect unless the user confirms the dialog.
+    /// </summary>
+    public async Task<bool> PresentWaitProposalAsync(WaitProposal proposal)
+    {
+        ArgumentNullException.ThrowIfNull(proposal);
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return false;
+        }
+
+        var retryAt = WaitProposalService.CalculateRetryAt(proposal);
+        var content = new StackPanel { Spacing = 8 };
+        content.Children.Add(new TextBlock { Text = proposal.Explanation, TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(new TextBlock
+        {
+            Text = $"Suggested wait: {proposal.SuggestedDelay:g}",
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+        });
+        content.Children.Add(new TextBlock { Text = $"Proposed retry check: {retryAt.LocalDateTime:g}" });
+        content.Children.Add(new TextBlock
+        {
+            Text = "If you choose to wait, the app stores a due time for a fresh availability check. A configured background worker must perform that check; the standard desktop runtime does not yet include automatic task replay. The model's suggested time is not proof that the provider or quota will be available.",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75
+        });
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Wait and retry this task?",
+            Content = content,
+            PrimaryButtonText = "Wait and retry",
+            SecondaryButtonText = "Not now",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Secondary
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return false;
+
+        try
+        {
+            var scheduledAt = await _runtime.WaitProposals.AcceptAsync(proposal, CancellationToken.None);
+            StatusBar.Severity = InfoBarSeverity.Success;
+            StatusBar.Title = "Retry scheduled";
+            StatusBar.Message = $"A fresh availability check is scheduled for {scheduledAt.LocalDateTime:g}.";
+            StatusBar.IsOpen = true;
+            RootNavigation.SelectedItem = RootNavigation.MenuItems
+                .OfType<NavigationViewItem>().First(item => string.Equals(item.Tag?.ToString(), "waits", StringComparison.Ordinal));
+            await RefreshWaitsAsync();
+            return true;
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not schedule retry", exception.Message);
+            return false;
+        }
+    }
+
+    private async Task RefreshWaitsAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+        try
+        {
+            RefreshWaitsButton.IsEnabled = false;
+            var waits = await _runtime.WaitingTasks.GetRecentAsync(100, CancellationToken.None);
+            WaitItems.Children.Clear();
+            WaitCountText.Text = $"{waits.Count} recent waits";
+            if (waits.Count == 0)
+            {
+                WaitItems.Children.Add(new TextBlock { Text = "No scheduled waits yet.", Opacity = 0.7 });
+                return;
+            }
+            foreach (var item in waits)
+                WaitItems.Children.Add(CreateWaitCard(item));
+        }
+        catch (Exception exception) { ShowError("Could not load wait queue", exception.Message); }
+        finally { RefreshWaitsButton.IsEnabled = true; }
+    }
+
+    private UIElement CreateWaitCard(WaitingTask item)
+    {
+        var details = new StackPanel { Spacing = 7 };
+        details.Children.Add(new TextBlock
+        {
+            Text = $"{item.Reason} · {item.State}",
+            FontSize = 17,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+        });
+        details.Children.Add(new TextBlock { Text = $"Dependency: {item.DependencyId}", TextWrapping = TextWrapping.Wrap });
+        details.Children.Add(new TextBlock { Text = $"Next check: {item.NextCheckAt.LocalDateTime:g}", Opacity = 0.75 });
+        details.Children.Add(new TextBlock { Text = $"Attempts: {item.AttemptCount} / {item.MaximumAttempts}", Opacity = 0.75 });
+        if (!string.IsNullOrWhiteSpace(item.DiagnosticCode))
+            details.Children.Add(new TextBlock { Text = $"Status: {item.DiagnosticCode}", Opacity = 0.7 });
+
+        if (item.State is WaitState.Waiting or WaitState.ReadyToResume)
+        {
+            var cancel = new Button { Content = "Cancel wait", HorizontalAlignment = HorizontalAlignment.Right };
+            cancel.Click += async (_, _) => await CancelWaitAsync(item.WaitId);
+            details.Children.Add(cancel);
+        }
+        return new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(255, 38, 41, 48)),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(20),
+            Child = details
+        };
+    }
+
+    private async Task CancelWaitAsync(Guid waitId)
+    {
+        if (_runtime is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Cancel this scheduled wait?",
+            Content = "The orchestrator will not automatically retry this wait. The original task and checkpoint are not deleted.",
+            PrimaryButtonText = "Cancel wait",
+            CloseButtonText = "Keep waiting",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        try
+        {
+            await _runtime.WaitingTasks.CancelAsync(waitId, CancellationToken.None);
+            await RefreshWaitsAsync();
+        }
+        catch (Exception exception) { ShowError("Could not cancel wait", exception.Message); }
+    }
 
     private async Task RefreshApprovalsAsync()
     {
