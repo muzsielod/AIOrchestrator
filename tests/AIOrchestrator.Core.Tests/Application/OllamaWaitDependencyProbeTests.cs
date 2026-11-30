@@ -21,7 +21,7 @@ public sealed class OllamaWaitDependencyProbeTests
     {
         var paths = new List<string>();
         using var provider = Provider(req => { paths.Add(req.RequestUri!.AbsolutePath); return Ok(req.RequestUri.AbsolutePath.EndsWith("version", StringComparison.Ordinal) ? "{\"version\":\"0.5.0\"}" : "{\"models\":[{\"name\":\"qwen2.5-coder:7b\"}]}"); });
-        var result = await new OllamaWaitDependencyProbe(provider).CheckAsync(Task(OllamaWaitDependencyProbe.ForModel("qwen2.5-coder:7b")), CancellationToken.None);
+        var result = await new OllamaWaitDependencyProbe(provider).CheckAsync(CreateWaitingTask(OllamaWaitDependencyProbe.ForModel("qwen2.5-coder:7b")), CancellationToken.None);
         Assert.Equal(DependencyAvailability.Available, result.Availability);
         Assert.Equal(new[] { "/api/version", "/api/tags" }, paths);
     }
@@ -31,7 +31,7 @@ public sealed class OllamaWaitDependencyProbeTests
     {
         var methods = new List<string>();
         using var provider = Provider(req => { methods.Add(req.Method + ":" + req.RequestUri!.AbsolutePath); return Ok(req.RequestUri.AbsolutePath.EndsWith("version", StringComparison.Ordinal) ? "{\"version\":\"0.5.0\"}" : "{\"models\":[]}"); });
-        var result = await new OllamaWaitDependencyProbe(provider).CheckAsync(Task(OllamaWaitDependencyProbe.ForModel("llama3.2")), CancellationToken.None);
+        var result = await new OllamaWaitDependencyProbe(provider).CheckAsync(CreateWaitingTask(OllamaWaitDependencyProbe.ForModel("llama3.2")), CancellationToken.None);
         Assert.Equal(DependencyAvailability.RequiresUserAction, result.Availability);
         Assert.Equal("ollama_model_not_installed", result.DiagnosticCode);
         Assert.All(methods, value => Assert.StartsWith("GET:", value));
@@ -42,7 +42,7 @@ public sealed class OllamaWaitDependencyProbeTests
     public async Task UnreachableDaemonIsTemporarilyUnavailable()
     {
         using var provider = Provider(_ => throw new HttpRequestException());
-        var result = await new OllamaWaitDependencyProbe(provider).CheckAsync(Task(OllamaWaitDependencyProbe.DaemonDependencyId), CancellationToken.None);
+        var result = await new OllamaWaitDependencyProbe(provider).CheckAsync(CreateWaitingTask(OllamaWaitDependencyProbe.DaemonDependencyId), CancellationToken.None);
         Assert.Equal(DependencyAvailability.TemporarilyUnavailable, result.Availability);
     }
 
