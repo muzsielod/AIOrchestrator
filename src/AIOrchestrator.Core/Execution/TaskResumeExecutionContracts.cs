@@ -17,5 +17,5 @@ public interface ITaskResumeExecutionStore
     Task<ResumeStartDisposition> TryStartAsync(
         Guid taskId, Guid waitId, string checkpointReferenceId, CancellationToken cancellationToken);
 
-    Task MarkCompletedAsync(Guid taskId, CancellationToken cancellationToken);
+    Task MarkCompletedAsync(Guid taskId, string checkpointReferenceId, CancellationToken cancellationToken);
 }
