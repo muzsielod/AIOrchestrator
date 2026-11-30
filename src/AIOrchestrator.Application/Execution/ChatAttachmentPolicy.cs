@@ -75,7 +75,7 @@ public static class ChatAttachmentPolicy
                 Array.Clear(bytes);
             }
 
-            if (text.Contains('\\0'))
+            if (text.Contains('\0'))
                 throw new InvalidDataException("Binary content is not allowed in text attachments.");
             results.Add(new ChatFileAttachment(Path.GetFileName(path), text));
         }
