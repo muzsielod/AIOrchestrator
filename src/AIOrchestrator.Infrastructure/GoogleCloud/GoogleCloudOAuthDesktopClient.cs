@@ -42,7 +42,7 @@ public sealed class GoogleCloudOAuthDesktopClient : IGoogleCloudOAuthClient, IDi
             throw new ArgumentException("A Google OAuth Desktop app client ID is required.", nameof(clientId));
 
         var port = GetAvailableLoopbackPort();
-        var redirectUri = $"http://127.0.0.1:{port}/oauth2/";
+        var redirectUri = $"http://127.0.0.1:{port}";
         var codeVerifier = CreateBase64Url(RandomNumberGenerator.GetBytes(32));
         var codeChallenge = CreateBase64Url(SHA256.HashData(Encoding.ASCII.GetBytes(codeVerifier)));
         var state = CreateBase64Url(RandomNumberGenerator.GetBytes(32));
@@ -58,7 +58,7 @@ public sealed class GoogleCloudOAuthDesktopClient : IGoogleCloudOAuthClient, IDi
             "&code_challenge_method=S256");
 
         using var listener = new HttpListener();
-        listener.Prefixes.Add(redirectUri);
+        listener.Prefixes.Add(redirectUri + "/");
         listener.Start();
 
         try
@@ -80,7 +80,7 @@ public sealed class GoogleCloudOAuthDesktopClient : IGoogleCloudOAuthClient, IDi
             timeout.CancelAfter(AuthorizationTimeout);
             var context = await listener.GetContextAsync().WaitAsync(timeout.Token).ConfigureAwait(false);
             if (context.Request.HttpMethod != "GET" ||
-                context.Request.Url?.AbsolutePath != "/oauth2/" ||
+                context.Request.Url?.AbsolutePath != "/" ||
                 context.Request.RemoteEndPoint is null ||
                 !IPAddress.IsLoopback(context.Request.RemoteEndPoint.Address))
             {
