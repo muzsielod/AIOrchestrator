@@ -36,8 +36,13 @@ public sealed record GitHubIdentityValidationResult(
     long? UserId = null,
     string? Login = null);
 
-public sealed class GitHubRefreshTokenInvalidException()
-    : Exception("The GitHub refresh token is invalid or expired. Reconnect the GitHub App account.");
+public sealed class GitHubRefreshTokenInvalidException : Exception
+{
+    public GitHubRefreshTokenInvalidException()
+        : base("The GitHub refresh token is invalid or expired. Reconnect the GitHub App account.")
+    {
+    }
+}
 
 /// <summary>
 /// Official GitHub App OAuth device flow and user-token lifecycle operations.
