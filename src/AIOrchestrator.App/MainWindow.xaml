@@ -171,6 +171,47 @@
                                         <StackPanel x:Name="GeminiModelItems" Spacing="6" />
                                     </StackPanel>
                                 </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="Google Cloud billing diagnostic" FontSize="19"
+                                                   FontWeight="SemiBold" />
+                                        <TextBlock Text="Optionally authorize a Google Cloud Desktop OAuth client with the Cloud Billing read-only scope. The refresh token is stored in Windows Credential Manager; access tokens are used transiently."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <HyperlinkButton Content="Create a Google OAuth Desktop app client"
+                                                        NavigateUri="https://console.cloud.google.com/auth/clients"
+                                                        HorizontalAlignment="Left" />
+                                        <TextBox x:Name="GoogleCloudOAuthClientIdBox"
+                                                 PlaceholderText="Desktop app OAuth client ID" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectGoogleCloudBillingButton"
+                                                    Content="Connect read-only account"
+                                                    Click="OnGoogleCloudBillingConnectClick" />
+                                            <Button x:Name="DisconnectGoogleCloudBillingButton"
+                                                    Content="Disconnect"
+                                                    Click="OnGoogleCloudBillingDisconnectClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="GoogleCloudBillingConnectionStatus"
+                                                   Text="Not connected"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Inspect one project"
+                                                   FontWeight="SemiBold" />
+                                        <TextBox x:Name="GoogleCloudProjectIdBox"
+                                                 PlaceholderText="Google Cloud project ID" />
+                                        <Button x:Name="InspectGoogleCloudBillingButton"
+                                                Content="Read billing status"
+                                                Click="OnInspectGoogleCloudBillingClick"
+                                                HorizontalAlignment="Left"
+                                                IsEnabled="False" />
+                                        <TextBlock x:Name="GoogleCloudBillingStatusText"
+                                                   Text="No project inspected"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="Diagnostic only — no inference authorization"
+                                                 Message="The project ID is entered by you; the app cannot prove it belongs to the connected Gemini API key. Billing status is not quota usage or model pricing. Gemini entitlement, billing state, and remaining free quota stay Unknown, so inference remains blocked." />
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
 
                             <StackPanel x:Name="AuditPanel" Spacing="16" Visibility="Collapsed">
