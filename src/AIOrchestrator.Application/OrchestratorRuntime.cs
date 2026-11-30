@@ -24,6 +24,7 @@ public sealed class OrchestratorRuntime : IDisposable
     private readonly GoogleCloudOAuthDesktopClient _googleCloudOAuth;
     private readonly GoogleCloudProjectBillingReader _googleCloudBillingReader;
     private readonly GitHubAppDeviceFlowClient _githubAppDeviceFlow;
+    private readonly GitHubAppTokenLifecycleService _githubAppTokens;
 
     private OrchestratorRuntime(
         IProviderAccountStore accounts, ISecretStore secrets, IApprovalService approvals,
@@ -69,6 +70,7 @@ public sealed class OrchestratorRuntime : IDisposable
         _googleCloudBillingReader = googleCloudBillingReader;
         GitHubAppConnection = githubAppConnection;
         _githubAppDeviceFlow = githubAppDeviceFlow;
+        _githubAppTokens = new GitHubAppTokenLifecycleService(accounts, secrets, githubAppDeviceFlow);
     }
 
     public IProviderAccountStore Accounts { get; }
@@ -91,6 +93,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public LocalProviderCatalogService LocalCatalog { get; }
     public ProviderAccountConnectionService? GitHubCopilotAccountConnection { get; }
     public GitHubAppConnectionService GitHubAppConnection { get; }
+    public GitHubAppTokenLifecycleService GitHubAppTokens => _githubAppTokens;
     public LocalTaskExecutionService LocalTasks { get; }
     public ChatTaskService ChatTasks { get; }
     public GeminiDeveloperApiConnectionService GeminiDeveloperApiConnection { get; }
@@ -207,6 +210,7 @@ public sealed class OrchestratorRuntime : IDisposable
         Ollama.Dispose();
         _googleCloudOAuth.Dispose();
         _googleCloudBillingReader.Dispose();
+        _githubAppTokens.Dispose();
         _githubAppDeviceFlow.Dispose();
         await _operationalLogger.DisposeAsync().ConfigureAwait(false);
     }
