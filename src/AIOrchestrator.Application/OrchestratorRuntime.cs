@@ -10,6 +10,7 @@ using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Core.Routing;
 using AIOrchestrator.Infrastructure.Diagnostics;
+using AIOrchestrator.Infrastructure.GoogleCloud;
 using AIOrchestrator.Infrastructure.Persistence;
 using AIOrchestrator.Infrastructure.Providers;
 using AIOrchestrator.Infrastructure.Security;
@@ -19,6 +20,8 @@ namespace AIOrchestrator.Application;
 public sealed class OrchestratorRuntime : IDisposable
 {
     private readonly JsonlOperationalLogger _operationalLogger;
+    private readonly GoogleCloudOAuthDesktopClient _googleCloudOAuth;
+    private readonly GoogleCloudProjectBillingReader _googleCloudBillingReader;
 
     private OrchestratorRuntime(
         IProviderAccountStore accounts, ISecretStore secrets, IApprovalService approvals,
@@ -28,6 +31,8 @@ public sealed class OrchestratorRuntime : IDisposable
         WaitResumeBackgroundWorker? waitResumeWorker, ProviderRegistry providers, OllamaLocalProvider ollama,
         LocalProviderCatalogService localCatalog, LocalTaskExecutionService localTasks,
         ChatTaskService chatTasks, GeminiDeveloperApiConnectionService geminiDeveloperApiConnection,
+        GoogleCloudBillingConnectionService googleCloudBillingConnection,
+        GoogleCloudOAuthDesktopClient googleCloudOAuth, GoogleCloudProjectBillingReader googleCloudBillingReader,
         JsonlOperationalLogger operationalLogger,
         ProviderAccountConnectionService? githubCopilotAccountConnection)
     {
@@ -55,6 +60,9 @@ public sealed class OrchestratorRuntime : IDisposable
         LocalTasks = localTasks;
         ChatTasks = chatTasks;
         GeminiDeveloperApiConnection = geminiDeveloperApiConnection;
+        GoogleCloudBillingConnection = googleCloudBillingConnection;
+        _googleCloudOAuth = googleCloudOAuth;
+        _googleCloudBillingReader = googleCloudBillingReader;
     }
 
     public IProviderAccountStore Accounts { get; }
@@ -79,6 +87,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public LocalTaskExecutionService LocalTasks { get; }
     public ChatTaskService ChatTasks { get; }
     public GeminiDeveloperApiConnectionService GeminiDeveloperApiConnection { get; }
+    public GoogleCloudBillingConnectionService GoogleCloudBillingConnection { get; }
     public IOperationalLogger OperationalLogger { get; }
 
     public static OrchestratorRuntime CreateForCurrentUser(
@@ -128,6 +137,10 @@ public sealed class OrchestratorRuntime : IDisposable
         var localTasks = new LocalTaskExecutionService(localCatalog, router, invocations, operationalLogger);
         var chatTasks = new ChatTaskService(localCatalog, localTasks);
         var geminiDeveloperApiConnection = new GeminiDeveloperApiConnectionService(accounts, secrets);
+        var googleCloudOAuth = new GoogleCloudOAuthDesktopClient();
+        var googleCloudBillingReader = new GoogleCloudProjectBillingReader();
+        var googleCloudBillingConnection = new GoogleCloudBillingConnectionService(
+            accounts, secrets, googleCloudOAuth, googleCloudBillingReader);
 
         // The default worker is enabled only for the local Ollama route, whose probe is
         // read-only and whose executor always re-enters LocalTaskExecutionService in FreeOnly.
@@ -160,7 +173,8 @@ public sealed class OrchestratorRuntime : IDisposable
         var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
             new SqliteAuditEventStore(database), database, waitingTasks, checkpoints, resumeExecutions,
             resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
-            geminiDeveloperApiConnection, operationalLogger, copilotConnection);
+            geminiDeveloperApiConnection, googleCloudBillingConnection, googleCloudOAuth,
+            googleCloudBillingReader, operationalLogger, copilotConnection);
         try
         {
             operationalLogger.WriteAsync(new OperationalLogEvent(Guid.NewGuid(),
@@ -180,6 +194,8 @@ public sealed class OrchestratorRuntime : IDisposable
         if (WaitResumeWorker is not null)
             await WaitResumeWorker.DisposeAsync().ConfigureAwait(false);
         Ollama.Dispose();
+        _googleCloudOAuth.Dispose();
+        _googleCloudBillingReader.Dispose();
         await _operationalLogger.DisposeAsync().ConfigureAwait(false);
     }
 }
