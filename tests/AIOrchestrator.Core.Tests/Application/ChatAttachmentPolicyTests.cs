@@ -1,9 +1,11 @@
+using System.Net;
 using System.Text.Json;
 using AIOrchestrator.Application.Providers;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Core.Routing;
 using AIOrchestrator.Application.Execution;
+using AIOrchestrator.Infrastructure.Providers;
 using Xunit;
 
 namespace AIOrchestrator.Core.Tests.Application;
