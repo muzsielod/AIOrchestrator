@@ -74,7 +74,7 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(clientId);
-        if (clientId.Length > 256 || clientId.Any(char.IsControl))
+        if (clientId.Length > 256 || clientId.Any(ch => char.IsControl(ch) || char.IsWhiteSpace(ch)))
             throw new ArgumentException("The GitHub App client ID is invalid.", nameof(clientId));
 
         using var deviceRequest = new HttpRequestMessage(HttpMethod.Post, DeviceCodeEndpoint)
@@ -150,8 +150,7 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
             throw new TimeoutException("The GitHub device code expired before authorization completed.");
         var accessToken = token.AccessToken;
         var refreshToken = token.RefreshToken;
-        if (string.IsNullOrWhiteSpace(accessToken) || accessToken.Length > 4096 ||
-            string.IsNullOrWhiteSpace(refreshToken) || refreshToken.Length > 4096 ||
+        if (!IsSafeToken(accessToken) || !IsSafeToken(refreshToken) ||
             token.ExpiresIn is < 60 or > 86400 ||
             token.RefreshTokenExpiresIn is < 3600 or > 31536000)
             throw new InvalidDataException("GitHub did not issue the expected expiring user and refresh tokens. Check the GitHub App offline access configuration.");
@@ -184,7 +183,9 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
     {
         ArgumentNullException.ThrowIfNull(current);
         if (string.IsNullOrWhiteSpace(current.ClientId) ||
-            string.IsNullOrWhiteSpace(current.RefreshToken))
+            current.ClientId.Length > 256 ||
+            current.ClientId.Any(ch => char.IsControl(ch) || char.IsWhiteSpace(ch)) ||
+            !IsSafeToken(current.RefreshToken))
             throw new InvalidDataException("The stored GitHub refresh credentials are incomplete.");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, TokenEndpoint)
@@ -209,8 +210,7 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
         if (!string.IsNullOrWhiteSpace(token.Error))
             throw new InvalidOperationException("GitHub rejected the token refresh. Check the GitHub App client ID and configuration.");
 
-        if (string.IsNullOrWhiteSpace(token.AccessToken) || token.AccessToken.Length > 4096 ||
-            string.IsNullOrWhiteSpace(token.RefreshToken) || token.RefreshToken.Length > 4096 ||
+        if (!IsSafeToken(token.AccessToken) || !IsSafeToken(token.RefreshToken) ||
             token.ExpiresIn is < 60 or > 86400 ||
             token.RefreshTokenExpiresIn is < 3600 or > 31536000)
             throw new InvalidDataException("GitHub did not return a complete rotated token pair.");
@@ -251,6 +251,10 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
         return new GitHubIdentityValidationResult(
             GitHubIdentityValidationStatus.Valid, user.Id, user.Login);
     }
+
+    private static bool IsSafeToken(string? value) =>
+        !string.IsNullOrEmpty(value) && value.Length <= 4096 &&
+        value.All(ch => ch is >= '!' and <= '~');
 
     private static void ValidateUser(UserResponse user)
     {
