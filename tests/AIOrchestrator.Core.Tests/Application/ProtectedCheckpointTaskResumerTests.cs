@@ -125,7 +125,7 @@ public sealed class ProtectedCheckpointTaskResumerTests
             Guid taskId, Guid waitId, string checkpointReferenceId, CancellationToken cancellationToken) =>
             Task.FromResult(disposition);
 
-        public Task MarkCompletedAsync(Guid taskId, CancellationToken cancellationToken)
+        public Task MarkCompletedAsync(Guid taskId, string checkpointReferenceId, CancellationToken cancellationToken)
         {
             Completed = true;
             return Task.CompletedTask;
