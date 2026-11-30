@@ -4,6 +4,7 @@ using Windows.Storage.Pickers;
 using WinRT.Interop;
 using AIOrchestrator.Application;
 using AIOrchestrator.Application.Execution;
+using AIOrchestrator.Application.Accounts;
 using AIOrchestrator.Infrastructure.GitHub;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Audit;
@@ -375,11 +376,11 @@ public sealed partial class MainWindow : Window
             GitHubAppConnectionStatus.Text = account?.ConnectionState switch
             {
                 ProviderConnectionState.Connected =>
-                    $"Connected as {account.DisplayName}. Validate the identity before enabling future repository operations.",
+                    $"Connected as {account!.DisplayName}. Validate the identity before enabling future repository operations.",
                 ProviderConnectionState.TemporarilyUnavailable =>
-                    $"GitHub connection for {account.DisplayName} was temporarily unavailable. Retry validation.",
+                    $"GitHub connection for {account!.DisplayName} was temporarily unavailable. Retry validation.",
                 ProviderConnectionState.Invalid or ProviderConnectionState.Expired =>
-                    $"GitHub authorization for {account.DisplayName} must be reconnected. No repository operation is permitted.",
+                    $"GitHub authorization for {account!.DisplayName} must be reconnected. No repository operation is permitted.",
                 _ => "Not connected"
             };
         }
