@@ -70,6 +70,7 @@ public sealed partial class MainWindow : Window
         if (tag == "waits") _ = RefreshWaitsAsync();
         if (tag == "audit") _ = RefreshAuditAsync();
         if (tag == "providers") _ = RefreshGeminiProviderAsync();
+        if (tag == "providers") _ = RefreshGoogleCloudBillingAccountAsync();
     }
 
     private void OnOpenApprovalsClick(object sender, RoutedEventArgs e) =>
@@ -99,6 +100,15 @@ public sealed partial class MainWindow : Window
 
     private async void OnGeminiDisconnectClick(object sender, RoutedEventArgs e) =>
         await DisconnectGeminiAsync();
+
+    private async void OnGoogleCloudBillingConnectClick(object sender, RoutedEventArgs e) =>
+        await ConnectGoogleCloudBillingAsync();
+
+    private async void OnGoogleCloudBillingDisconnectClick(object sender, RoutedEventArgs e) =>
+        await DisconnectGoogleCloudBillingAsync();
+
+    private async void OnInspectGoogleCloudBillingClick(object sender, RoutedEventArgs e) =>
+        await InspectGoogleCloudBillingAsync();
 
     private async Task ConnectGeminiAsync()
     {
@@ -222,6 +232,131 @@ public sealed partial class MainWindow : Window
         {
             DisconnectGeminiButton.IsEnabled = true;
             ShowError("Could not disconnect Gemini", exception.Message);
+        }
+    }
+
+    private async Task ConnectGoogleCloudBillingAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        var clientId = GoogleCloudOAuthClientIdBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(clientId))
+        {
+            ShowError("Google OAuth client ID required",
+                "Create a Desktop app OAuth client in Google Cloud Console and paste its client ID.");
+            return;
+        }
+
+        ConnectGoogleCloudBillingButton.IsEnabled = false;
+        GoogleCloudBillingConnectionStatus.Text =
+            "Opening the system browser for read-only Google Cloud authorization…";
+        try
+        {
+            await _runtime.GoogleCloudBillingConnection.ConnectAsync(clientId, CancellationToken.None);
+            GoogleCloudBillingConnectionStatus.Text =
+                "Connected. The refresh credential is stored in Windows Credential Manager. Only Cloud Billing read access was requested.";
+            DisconnectGoogleCloudBillingButton.IsEnabled = true;
+            InspectGoogleCloudBillingButton.IsEnabled = true;
+        }
+        catch (Exception exception)
+        {
+            GoogleCloudBillingConnectionStatus.Text =
+                "The Google Cloud read-only account was not connected.";
+            ShowError("Google Cloud authorization failed", exception.Message);
+        }
+        finally
+        {
+            ConnectGoogleCloudBillingButton.IsEnabled = true;
+        }
+    }
+
+    private async Task RefreshGoogleCloudBillingAccountAsync()
+    {
+        if (_runtime is null) return;
+        try
+        {
+            var account = await _runtime.GoogleCloudBillingConnection.GetConnectedAccountAsync(
+                CancellationToken.None);
+            var connected = account is not null;
+            GoogleCloudBillingConnectionStatus.Text = connected
+                ? "Connected. Cloud Billing read-only access is available; project inspection remains advisory."
+                : "Not connected";
+            DisconnectGoogleCloudBillingButton.IsEnabled = connected;
+            InspectGoogleCloudBillingButton.IsEnabled = connected;
+        }
+        catch (Exception exception)
+        {
+            GoogleCloudBillingConnectionStatus.Text = "Could not read the local Google Cloud connection state.";
+            ShowError("Google Cloud connection status unavailable", exception.Message);
+        }
+    }
+
+    private async Task InspectGoogleCloudBillingAsync()
+    {
+        if (_runtime is null) return;
+        var projectId = GoogleCloudProjectIdBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(projectId))
+        {
+            ShowError("Project ID required",
+                "Enter the project ID shown in Google AI Studio or Google Cloud Console.");
+            return;
+        }
+
+        InspectGoogleCloudBillingButton.IsEnabled = false;
+        GoogleCloudBillingStatusText.Text = "Reading Cloud Billing project status…";
+        try
+        {
+            var status = await _runtime.GoogleCloudBillingConnection.InspectProjectBillingAsync(
+                projectId, CancellationToken.None);
+            var checkedAt = status.CheckedAt.ToString("yyyy-MM-dd HH:mm:ss 'UTC'",
+                System.Globalization.CultureInfo.InvariantCulture);
+            GoogleCloudBillingStatusText.Text = status.BillingEnabled
+                ? $"Cloud Billing is enabled for the entered project '{status.ProjectId}' (checked {checkedAt}). This may permit billable usage; Gemini inference remains blocked."
+                : $"Cloud Billing is not enabled for the entered project '{status.ProjectId}' (checked {checkedAt}). This does not verify the API key's project binding, model pricing, or remaining Gemini quota. Inference remains blocked.";
+        }
+        catch (Exception exception)
+        {
+            GoogleCloudBillingStatusText.Text =
+                "The project billing status could not be verified. Gemini inference remains blocked.";
+            ShowError("Cloud Billing inspection failed", exception.Message);
+        }
+        finally
+        {
+            InspectGoogleCloudBillingButton.IsEnabled = true;
+        }
+    }
+
+    private async Task DisconnectGoogleCloudBillingAsync()
+    {
+        if (_runtime is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Disconnect Google Cloud read-only access?",
+            Content = "The locally stored OAuth refresh credential and account metadata will be deleted from this app. This does not revoke the authorization in your Google Account; revoke it separately from your Google Account security settings.",
+            PrimaryButtonText = "Disconnect",
+            CloseButtonText = "Keep connected",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        DisconnectGoogleCloudBillingButton.IsEnabled = false;
+        InspectGoogleCloudBillingButton.IsEnabled = false;
+        try
+        {
+            await _runtime.GoogleCloudBillingConnection.DisconnectAsync(CancellationToken.None);
+            GoogleCloudBillingConnectionStatus.Text = "Not connected";
+            GoogleCloudBillingStatusText.Text = "No project inspected";
+        }
+        catch (Exception exception)
+        {
+            DisconnectGoogleCloudBillingButton.IsEnabled = true;
+            InspectGoogleCloudBillingButton.IsEnabled = true;
+            ShowError("Could not disconnect Google Cloud", exception.Message);
         }
     }
 
