@@ -27,7 +27,8 @@ public sealed class OrchestratorRuntime : IDisposable
         SqliteTaskResumeExecutionStore resumeExecutions, ITaskResumeResultStore resumeResults,
         WaitResumeBackgroundWorker? waitResumeWorker, ProviderRegistry providers, OllamaLocalProvider ollama,
         LocalProviderCatalogService localCatalog, LocalTaskExecutionService localTasks,
-        ChatTaskService chatTasks, JsonlOperationalLogger operationalLogger,
+        ChatTaskService chatTasks, GeminiDeveloperApiConnectionService geminiDeveloperApiConnection,
+        JsonlOperationalLogger operationalLogger,
         ProviderAccountConnectionService? githubCopilotAccountConnection)
     {
         Accounts = accounts;
@@ -53,6 +54,7 @@ public sealed class OrchestratorRuntime : IDisposable
         OperationalLogger = operationalLogger;
         LocalTasks = localTasks;
         ChatTasks = chatTasks;
+        GeminiDeveloperApiConnection = geminiDeveloperApiConnection;
     }
 
     public IProviderAccountStore Accounts { get; }
@@ -76,6 +78,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public ProviderAccountConnectionService? GitHubCopilotAccountConnection { get; }
     public LocalTaskExecutionService LocalTasks { get; }
     public ChatTaskService ChatTasks { get; }
+    public GeminiDeveloperApiConnectionService GeminiDeveloperApiConnection { get; }
     public IOperationalLogger OperationalLogger { get; }
 
     public static OrchestratorRuntime CreateForCurrentUser(
@@ -124,6 +127,7 @@ public sealed class OrchestratorRuntime : IDisposable
         var invocations = new ProviderInvocationCoordinator(providers, approvals);
         var localTasks = new LocalTaskExecutionService(localCatalog, router, invocations, operationalLogger);
         var chatTasks = new ChatTaskService(localCatalog, localTasks);
+        var geminiDeveloperApiConnection = new GeminiDeveloperApiConnectionService(accounts, secrets);
 
         // The default worker is enabled only for the local Ollama route, whose probe is
         // read-only and whose executor always re-enters LocalTaskExecutionService in FreeOnly.
@@ -156,7 +160,7 @@ public sealed class OrchestratorRuntime : IDisposable
         var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
             new SqliteAuditEventStore(database), database, waitingTasks, checkpoints, resumeExecutions,
             resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
-            operationalLogger, copilotConnection);
+            geminiDeveloperApiConnection, operationalLogger, copilotConnection);
         try
         {
             operationalLogger.WriteAsync(new OperationalLogEvent(Guid.NewGuid(),

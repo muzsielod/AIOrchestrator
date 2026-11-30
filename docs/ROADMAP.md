@@ -21,8 +21,10 @@
 ## Phase 2 — Provider connections
 - [x] Provider registry and capability model.
 - [x] Local Ollama adapter (loopback only; text streaming and JSON response mode).
-- [ ] First cloud API adapters: Gemini, OpenAI, Anthropic and DeepSeek.
-- [ ] Provider connection screen.
+- [x] Google Gemini Developer API key connection and read-only model discovery; keys stored in Windows Credential Manager.
+- [ ] Gemini inference after project entitlement, billing state, and positive free quota can be verified reliably.
+- [ ] Additional cloud API adapters: OpenAI, Anthropic and DeepSeek.
+- [x] Initial provider connection UI for the read-only Gemini account flow.
 - [x] Unified local chat/task UI with bounded in-memory transcript and strict structured response protocol.
 - [ ] File attachment policy and context preview.
 
