@@ -52,7 +52,7 @@ public sealed class SqliteProtectedTaskResumeResultStoreTests
                 new SqliteOrchestratorDatabase(path), new FakeProtectedStore());
             var taskId = Guid.NewGuid();
             const string checkpoint = "fedcba9876543210fedcba9876543210";
-            await store.SaveAsync(taskId, checkpoint, [1, 2, 3], CancellationToken.None);
+            await store.SaveAsync(taskId, checkpoint, new byte[] { 1, 2, 3 }, CancellationToken.None);
             Assert.Null(await store.LoadAsync(Guid.NewGuid(), checkpoint, CancellationToken.None));
         }
         finally
