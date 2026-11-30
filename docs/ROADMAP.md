@@ -30,7 +30,8 @@
 - Cost classification and FreeOnly enforcement.
 - [x] Durable wait queue and supervised periodic worker foundation.
 - [x] Protected task checkpoint storage using Windows DPAPI CurrentUser.
-- [ ] Concrete dependency probes, idempotent resumer, and user-facing wait-queue controls.
+- [x] Read-only Ollama daemon/model dependency probes.
+- [ ] Idempotent resumer and user-facing wait-queue controls.
 - Candidate selection and fallback.
 - Rate-limit and transient error handling.
 - Usage and quota confidence dashboard.
