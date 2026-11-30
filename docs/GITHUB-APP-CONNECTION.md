@@ -1,6 +1,6 @@
-# GitHub App account connection
+# GitHub App account connection and token lifecycle
 
-The desktop app can authenticate a GitHub App user account through GitHub's official OAuth 2.0 Device Authorization Grant. This is an identity and credential-storage milestone only.
+The desktop app authenticates a GitHub App user account through GitHub's official OAuth 2.0 Device Authorization Grant. The connection is for GitHub identity and future repository integration; this milestone still performs no repository operations.
 
 ## GitHub App setup
 
@@ -10,30 +10,55 @@ The desktop app can authenticate a GitHub App user account through GitHub's offi
 4. Configure only the permissions the app will need. For future repository browsing, start with read-only **Contents** and **Metadata** repository permissions. Do not enable write permissions until a separate reviewed milestone requires them.
 5. Connect from AI Orchestrator and enter the one-time verification code at GitHub's official device verification page.
 
-GitHub's documentation specifically supports device flow for desktop applications. GitHub App permissions are configured on the app registration; unlike OAuth Apps, GitHub Apps do not request repository scopes during this authorization flow. A user access token can access only resources both the user and the GitHub App can access.
+GitHub specifically recommends device flow for desktop applications. GitHub App permissions are configured on the app registration; the `offline_access` value requests expiring user tokens and does not grant repository permissions. A user access token can access only resources both the user and the GitHub App can access.
 
 Official documentation:
 - [Generating a user access token for a GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+- [Refreshing user access tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)
+- [Token expiration and revocation](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/token-expiration-and-revocation)
 - [Choosing permissions for a GitHub App](https://docs.github.com/en/apps/creating-github-apps/setting-up-a-github-app/choosing-permissions-for-a-github-app)
 
-## Implemented flow
+## Initial authorization
 
-- POST https://github.com/login/device/code requests a device code with offline_access.
+- POST `https://github.com/login/device/code` requests a device code with `offline_access`.
 - The UI displays the returned one-time user code and links to the HTTPS GitHub verification URI.
-- Polling follows GitHub's returned interval and adds five seconds after slow_down.
+- Polling follows GitHub's returned interval and adds five seconds after `slow_down`.
 - Authorization denial, expired device codes, malformed responses, and unexpected errors fail closed.
-- The resulting access token is used only for GET https://api.github.com/user to validate the authenticated identity.
-- Access and refresh tokens plus expiry timestamps are serialized as a credential bundle and stored in Windows Credential Manager. SQLite stores only the opaque secret reference and non-secret account metadata.
-- A successful identity check does not imply repository access, installation, entitlement, or billing status.
+- The resulting access token is used only for GET `https://api.github.com/user` to validate the authenticated identity.
+- The credential bundle contains the public Client ID, GitHub user ID/login, access token, refresh token, and expiry timestamps. The complete bundle is stored in Windows Credential Manager. SQLite stores only the opaque secret reference and non-secret account metadata.
+
+## Token refresh and validation
+
+GitHub documents an eight-hour lifetime for expiring user access tokens and a six-month lifetime for refresh tokens. Refresh is a rotation: using a refresh token issues a new access token and a new refresh token, and the previous pair stops working.
+
+The Providers page exposes **Validate / refresh now**. This explicit action:
+
+1. Reads the token bundle from Windows Credential Manager.
+2. Refreshes the token pair when the access token is within two minutes of expiry.
+3. Calls only GET `/user` to validate the current identity.
+4. If GET `/user` returns `401`, attempts one refresh and retries GET `/user` once.
+5. On successful rotation, replaces the stored Windows Credential Manager value at the same opaque reference before making another request. This preserves the SQLite reference and prevents reuse of the single-use old refresh token.
+6. Compares the returned GitHub numeric user ID with the identity captured at authorization and updates the last-validated timestamp.
+
+No GitHub App Client Secret is sent: GitHub's refresh documentation says it is not required for tokens generated through device flow. The refresh request uses the Client ID, `grant_type=refresh_token`, and the refresh token in an HTTPS form body.
+
+## Failure handling
+
+- `bad_refresh_token`, a rejected identity after refresh, a missing/corrupt credential, or a changed GitHub user ID marks the account invalid/expired and requires a fresh device authorization.
+- An expired refresh-token timestamp requires reauthorization without sending the stale token to GitHub.
+- HTTP 403, rate limits, 5xx responses, timeouts, and network failures are not interpreted as proof of revocation. They leave the account temporarily unavailable and keep repository operations blocked until validation succeeds.
+- Token strings and response bodies are not included in operational logs or UI status text.
+
+A revoked GitHub App authorization can produce a `401 Bad Credentials` response; GitHub also documents the `github_app_authorization` webhook for server-side applications. This is a native desktop client and has no public webhook receiver, so it detects revocation lazily through its explicit identity check and the refresh endpoint's `bad_refresh_token` response. Future repository API calls must invoke this validation gate immediately before use and must stop on any non-valid result. There is no claim of instantaneous revocation notification.
 
 ## Explicit limitations
 
 - No repository listing, installation discovery, file reads, clone, push, pull request, issue, or workflow API is called by this milestone.
-- The app does not yet refresh expiring GitHub user access tokens or handle revocation/refresh failure. GitHub user access tokens expire after eight hours by default and refresh tokens after six months. Implement token refresh before enabling repository API operations.
+- Validation is currently user-triggered from the Providers page; no background polling is performed.
 - A GitHub App must be installed on the account or organization and granted access to the selected repositories before its user access token can reach those repositories. Installation discovery and explicit repository selection are separate upcoming work.
 - Disconnect deletes the locally stored token bundle and account metadata. It does not revoke the authorization or uninstall the GitHub App; revoke it in GitHub Settings → Applications.
 - No GitHub Copilot inference or AI credits are involved.
 
 ## Security boundary
 
-The client ID is public application metadata; no GitHub App Client Secret is requested or stored in this native desktop flow. Device codes and tokens are never written to operational logs, SQLite, or the UI beyond the short-lived user code required for the user to authorize the device. Provider-account entitlement and billing remain Unknown and cannot authorize AI inference.
+The Client ID is public application metadata; no GitHub App Client Secret is requested or stored in this native desktop flow. Device codes and tokens are never written to operational logs or SQLite, and the one-time user code is shown only while authorization is in progress. Token bundles stay in Windows Credential Manager. Provider-account entitlement and billing remain Unknown and cannot authorize AI inference.
