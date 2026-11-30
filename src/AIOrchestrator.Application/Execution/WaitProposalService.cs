@@ -44,6 +44,8 @@ public sealed class WaitProposalService
         ArgumentNullException.ThrowIfNull(proposal);
         if (proposal.TaskId == Guid.Empty)
             throw new ArgumentException("Task ID is required.", nameof(proposal));
+        if (!Enum.IsDefined(proposal.Reason))
+            throw new ArgumentOutOfRangeException(nameof(proposal), "Wait reason is invalid.");
         ArgumentException.ThrowIfNullOrWhiteSpace(proposal.DependencyId);
         if (proposal.DependencyId.Length > 256 || proposal.DependencyId.Any(char.IsControl))
             throw new ArgumentException("Dependency identifier is invalid.", nameof(proposal));
