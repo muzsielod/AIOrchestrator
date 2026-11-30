@@ -20,7 +20,8 @@ public sealed class SqliteTaskResumeExecutionStore : ITaskResumeExecutionStore
     {
         if (taskId == Guid.Empty) throw new ArgumentException("Task ID is required.", nameof(taskId));
         if (waitId == Guid.Empty) throw new ArgumentException("Wait ID is required.", nameof(waitId));
-        ArgumentException.ThrowIfNullOrWhiteSpace(checkpointReferenceId);
+        if (!Guid.TryParseExact(checkpointReferenceId, "N", out _))
+            throw new ArgumentException("Checkpoint reference must be an opaque 32-character GUID.", nameof(checkpointReferenceId));
 
         await using var connection = await _database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
