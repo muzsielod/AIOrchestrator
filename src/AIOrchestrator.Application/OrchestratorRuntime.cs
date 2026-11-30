@@ -89,6 +89,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public GeminiDeveloperApiConnectionService GeminiDeveloperApiConnection { get; }
     public GoogleCloudBillingConnectionService GoogleCloudBillingConnection { get; }
     public IOperationalLogger OperationalLogger { get; }
+    public GitHubCopilotQuotaReader CopilotQuota { get; } = new();
 
     public static OrchestratorRuntime CreateForCurrentUser(
         string? dataDirectory = null, Uri? ollamaEndpoint = null,
