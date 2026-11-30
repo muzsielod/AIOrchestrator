@@ -2,7 +2,7 @@
 
 ## Proposal and consent
 
-An LLM may emit a structured `WaitProposal` containing the task ID, wait reason, dependency identifier, suggested delay, protected checkpoint reference, and a short explanation. A proposal is advisory only: parsing or receiving it never creates a scheduled task.
+The LLM emits only an untrusted `LlmWaitSuggestion` containing a suggested delay and short explanation. Trusted orchestration code binds that suggestion to the active TaskId, wait reason, dependency identifier, and protected checkpoint reference to create a `WaitProposal`. Never accept task IDs, dependency IDs, or checkpoint references from model output. A proposal is advisory only: parsing or receiving it never creates a scheduled task.
 
 The WinUI host presents a confirmation dialog with the explanation, proposed duration, and local retry-check time. Only the explicit **Wait and retry** action calls `WaitProposalService.AcceptAsync`. Choosing Not now or closing the dialog creates no wait record. The current service accepts delays from 5 seconds through 7 days and requires a valid opaque checkpoint reference.
 
