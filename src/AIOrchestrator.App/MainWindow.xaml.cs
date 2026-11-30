@@ -131,6 +131,57 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async void OnCreatePaidCallApprovalClick(object sender, RoutedEventArgs e) =>
+        await CreatePaidCallApprovalAsync();
+
+    private async Task CreatePaidCallApprovalAsync()
+    {
+        if (_runtime is null) return;
+        decimal? estimate = null;
+        if (!string.IsNullOrWhiteSpace(PaidCallCostBox.Text))
+        {
+            if (!decimal.TryParse(PaidCallCostBox.Text, System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.InvariantCulture, out var parsed) || parsed < 0)
+            {
+                ShowError("Invalid cost estimate", "Enter a non-negative decimal using invariant format, or leave it blank if unknown.");
+                return;
+            }
+            estimate = parsed;
+        }
+
+        var provider = PaidCallProviderBox.Text.Trim();
+        var model = PaidCallModelBox.Text.Trim();
+        var reason = PaidCallReasonBox.Text.Trim();
+        var estimateText = estimate is null ? "UNKNOWN — this is not verified free." :
+            $"{estimate.Value.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)} {PaidCallCurrencyBox.Text.Trim().ToUpperInvariant()} (estimate only)";
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Create paid-call approval request?",
+            Content = $"Provider: {provider}\nModel: {model}\nEstimated cost: {estimateText}\nReason: {reason}\n\nThis only creates a pending approval record. Approving it records consent for this exact action; it does not execute a provider call or enable billing.",
+            PrimaryButtonText = "Create request",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        try
+        {
+            await _runtime.PaidCallApprovals.RequestAsync(provider, model, reason, estimate,
+                estimate is null ? null : PaidCallCurrencyBox.Text.Trim(), CancellationToken.None);
+            PaidCallProviderBox.Text = string.Empty;
+            PaidCallModelBox.Text = string.Empty;
+            PaidCallReasonBox.Text = string.Empty;
+            PaidCallCostBox.Text = string.Empty;
+            PaidCallCurrencyBox.Text = string.Empty;
+            StatusBar.Severity = InfoBarSeverity.Success;
+            StatusBar.Title = "Approval request created";
+            StatusBar.Message = "No provider request was executed. Review the exact action in the approval inbox."; 
+            StatusBar.IsOpen = true;
+            await RefreshApprovalsAsync();
+        }
+        catch (Exception exception) { ShowError("Could not create paid-call approval", exception.Message); }
+    }
+
     private async void OnRefreshClick(object sender, RoutedEventArgs e) =>
         await RefreshApprovalsAsync();
 
@@ -866,6 +917,8 @@ public sealed partial class MainWindow : Window
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
         });
         details.Children.Add(new TextBlock { Text = record.Summary ?? "No summary supplied.", TextWrapping = TextWrapping.Wrap });
+        if (record.ActionKind == ProposedActionKind.PaidProviderCall)
+            details.Children.Add(new TextBlock { Text = "Approval decision only — this application does not execute the provider call from this approval record.", Opacity = 0.9, TextWrapping = TextWrapping.Wrap });
         details.Children.Add(new TextBlock { Text = $"Target: {record.Target ?? "Not specified"}", Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
         details.Children.Add(new TextBlock
         {
