@@ -6,7 +6,7 @@ namespace AIOrchestrator.Infrastructure.Persistence;
 /// <summary>Owns the local SQLite database and applies ordered, transactional schema migrations.</summary>
 public sealed class SqliteOrchestratorDatabase
 {
-    private const int CurrentSchemaVersion = 3;
+    private const int CurrentSchemaVersion = 4;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _connectionString;
     private readonly string _databasePath;
@@ -183,6 +183,23 @@ public sealed class SqliteOrchestratorDatabase
                         INSERT OR IGNORE INTO schema_migrations(version, applied_at)
                             VALUES (3, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
                         PRAGMA user_version = 3;
+                        """, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (version < 4)
+                {
+                    await ExecuteAsync(connection, """
+                        CREATE TABLE IF NOT EXISTS task_resume_results (
+                            checkpoint_reference_id TEXT PRIMARY KEY NOT NULL,
+                            task_id TEXT NOT NULL,
+                            protected_result_reference_id TEXT NOT NULL UNIQUE,
+                            completed_at TEXT NOT NULL
+                        );
+                        CREATE INDEX IF NOT EXISTS ix_task_resume_results_task
+                            ON task_resume_results(task_id, completed_at DESC);
+                        INSERT OR IGNORE INTO schema_migrations(version, applied_at)
+                            VALUES (4, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                        PRAGMA user_version = 4;
                         """, cancellationToken).ConfigureAwait(false);
                 }
 
