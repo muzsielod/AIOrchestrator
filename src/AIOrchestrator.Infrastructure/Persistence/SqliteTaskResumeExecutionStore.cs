@@ -5,7 +5,7 @@ using Microsoft.Data.Sqlite;
 namespace AIOrchestrator.Infrastructure.Persistence;
 
 /// <summary>
-/// Persists a unique resume claim per task. A crash after Started is never retried
+/// Persists a unique resume claim per task checkpoint generation. A crash after Started is never retried
 /// automatically because the external provider side effect may already have occurred.
 /// </summary>
 public sealed class SqliteTaskResumeExecutionStore : ITaskResumeExecutionStore
