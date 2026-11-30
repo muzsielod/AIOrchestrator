@@ -6,7 +6,7 @@ namespace AIOrchestrator.Infrastructure.Persistence;
 /// <summary>Owns the local SQLite database and applies ordered, transactional schema migrations.</summary>
 public sealed class SqliteOrchestratorDatabase
 {
-    private const int CurrentSchemaVersion = 2;
+    private const int CurrentSchemaVersion = 3;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _connectionString;
     private readonly string _databasePath;
@@ -161,6 +161,28 @@ public sealed class SqliteOrchestratorDatabase
                         INSERT OR IGNORE INTO schema_migrations(version, applied_at)
                             VALUES (2, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
                         PRAGMA user_version = 2;
+                        """, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (version < 3)
+                {
+                    await ExecuteAsync(connection, """
+                        CREATE TABLE IF NOT EXISTS task_resume_executions (
+                            task_id TEXT NOT NULL,
+                            wait_id TEXT NOT NULL,
+                            checkpoint_reference_id TEXT NOT NULL,
+                            state INTEGER NOT NULL,
+                            started_at TEXT NOT NULL,
+                            completed_at TEXT NULL,
+                            PRIMARY KEY(task_id, checkpoint_reference_id)
+                        );
+                        CREATE INDEX IF NOT EXISTS ix_task_resume_executions_state
+                            ON task_resume_executions(state, started_at);
+                        CREATE INDEX IF NOT EXISTS ix_task_resume_executions_task
+                            ON task_resume_executions(task_id, started_at DESC);
+                        INSERT OR IGNORE INTO schema_migrations(version, applied_at)
+                            VALUES (3, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                        PRAGMA user_version = 3;
                         """, cancellationToken).ConfigureAwait(false);
                 }
 

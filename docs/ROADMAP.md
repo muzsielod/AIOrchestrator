@@ -31,7 +31,7 @@
 - [x] Durable wait queue and supervised periodic worker foundation.
 - [x] Protected task checkpoint storage using Windows DPAPI CurrentUser.
 - [x] Read-only Ollama daemon/model dependency probes.
-- [ ] Idempotent resumer and user-facing wait-queue controls.
+- [x] At-most-once protected checkpoint resumer and durable resume execution claims.\n- [ ] Concrete checkpoint executor adapter and user-facing wait-queue controls.
 - Candidate selection and fallback.
 - Rate-limit and transient error handling.
 - Usage and quota confidence dashboard.
