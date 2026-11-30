@@ -238,6 +238,10 @@
                                             <Button x:Name="ConnectGitHubAppButton"
                                                     Content="Connect GitHub account"
                                                     Click="OnGitHubAppConnectClick" />
+                                            <Button x:Name="CancelGitHubAppConnectButton"
+                                                    Content="Cancel authorization"
+                                                    Click="OnGitHubAppConnectCancelClick"
+                                                    IsEnabled="False" />
                                             <Button x:Name="DisconnectGitHubAppButton"
                                                     Content="Disconnect"
                                                     Click="OnGitHubAppDisconnectClick"
