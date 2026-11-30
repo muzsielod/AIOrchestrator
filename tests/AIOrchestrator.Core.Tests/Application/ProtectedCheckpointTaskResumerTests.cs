@@ -139,7 +139,7 @@ public sealed class ProtectedCheckpointTaskResumerTests
         public int CallCount { get; private set; }
         public Exception? Failure { get; init; }
 
-        public Task ExecuteAsync(Guid taskId, ReadOnlyMemory<byte> checkpoint, CancellationToken cancellationToken)
+        public Task ExecuteAsync(Guid taskId, string checkpointReferenceId, ReadOnlyMemory<byte> checkpoint, CancellationToken cancellationToken)
         {
             CallCount++;
             TaskId = taskId;
