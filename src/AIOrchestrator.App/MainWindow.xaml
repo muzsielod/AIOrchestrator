@@ -68,7 +68,7 @@
                                 </StackPanel>
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
                                          Title="Local-only execution"
-                                         Message="Only installed Ollama text models marked verified-free are listed. No cloud API, paid model, tool execution, file attachment, or GitHub action is available from this chat surface. Model output is untrusted; wait proposals always require your confirmation." />
+                                         Message="Only installed Ollama text models marked verified-free are listed. Optional text/code attachments are read locally and included only after preview and Send. No cloud API, paid model, tool execution, or GitHub action is available. Model output is untrusted; wait proposals always require your confirmation." />
                                 <Grid ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -80,6 +80,16 @@
                                             Content="Refresh models" Click="OnRefreshChatModelsClick" />
                                 </Grid>
                                 <TextBlock x:Name="ChatAvailabilityText" Opacity="0.7" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="AddChatFilesButton" Content="Attach text/code files" Click="OnAttachChatFilesClick" />
+                                    <Button x:Name="ClearChatFilesButton" Content="Clear attachments" Click="OnClearChatFilesClick" IsEnabled="False" />
+                                </StackPanel>
+                                <Border x:Name="ChatAttachmentPreviewBorder" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="10" Padding="12" Visibility="Collapsed">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="Context preview - files are sent only after you press Send" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="ChatAttachmentPreviewText" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                    </StackPanel>
+                                </Border>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="14">
                                     <ScrollViewer x:Name="ChatHistoryScroll" Height="360"
