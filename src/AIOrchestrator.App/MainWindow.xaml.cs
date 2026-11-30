@@ -95,7 +95,7 @@ public sealed partial class MainWindow : Window
         content.Children.Add(new TextBlock { Text = $"Proposed retry check: {retryAt.LocalDateTime:g}" });
         content.Children.Add(new TextBlock
         {
-            Text = "If you choose to wait, the app will schedule a fresh availability check. The model's suggested time is not proof that the provider or quota will be available.",
+            Text = "If you choose to wait, the app stores a due time for a fresh availability check. A configured background worker must perform that check; the standard desktop runtime does not yet include automatic task replay. The model's suggested time is not proof that the provider or quota will be available.",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.75
         });
