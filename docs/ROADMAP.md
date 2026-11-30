@@ -41,7 +41,7 @@
 - [ ] Candidate selection and fallback across supported cloud providers.
 - [ ] Rate-limit and transient error handling for cloud providers.
 - [x] Read-only usage and quota confidence dashboard with Copilot quota snapshot, explicit Gemini Unknown state, and no inference authorization.
-- [ ] Explicit paid-call approval UI.
+- [x] Explicit paid-call approval request UI with exact-action fingerprint, cost/unknown-cost disclosure, expiry, and a strict no-execution boundary.\n- [ ] Provider execution adapter that consumes exact approvals only after fresh billing/quota validation and explicit user consent.
 
 ## Phase 4 — GitHub integration
 - GitHub App/OAuth connection.
