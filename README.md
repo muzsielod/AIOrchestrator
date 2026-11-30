@@ -17,9 +17,9 @@ A modular monolith with a native WinUI 3 desktop client and replaceable integrat
 
 - Desktop: C# / .NET 10 / WinUI 3
 - Core: provider-neutral contracts, routing policy, task state and approvals
-- Application: runtime composition, local task execution, approval inbox and future project/GitHub use cases
+- Application: runtime composition, local chat/task orchestration, approval inbox and future project/GitHub use cases
 - Infrastructure: local Ollama adapter, SQLite persistence and audit history, secret-redacted local diagnostics, Windows Credential Manager, and future GitHub/Git adapters
-- Storage: versioned SQLite database for metadata/history; Windows Credential Manager for secrets; Windows DPAPI CurrentUser-protected checkpoint files
+- Storage: versioned SQLite database for metadata/history; Windows Credential Manager for secrets; Windows DPAPI CurrentUser-protected checkpoint and task-result files
 
 OmniRoute and LiteLLM are optional routing backends, not trusted security authorities. The application remains responsible for authentication boundaries, cost policy, approvals and GitHub permissions.
 
@@ -42,14 +42,12 @@ OmniRoute and LiteLLM are optional routing backends, not trusted security author
 - Model output is untrusted data and cannot grant permissions or approve actions.
 - GitHub access uses least privilege and selected repositories.
 
-## Target repository layout
-- src/AIOrchestrator.App — WinUI 3 desktop application
-- src/AIOrchestrator.Core — domain contracts and policies
-- src/AIOrchestrator.Application — use cases and orchestration
-- src/AIOrchestrator.Infrastructure — provider, GitHub, storage and OS adapters
-- tests — unit and integration tests
-- docs — product, architecture, security and roadmap
+## Current implementation
 
-Current implementation includes the .NET 10 Core, Application and Infrastructure layers, a WinUI 3 desktop shell with approval center and audit history, versioned SQLite persistence with legacy JSON import, Windows Credential Manager storage, Windows DPAPI-protected task checkpoint storage, a loopback-only Ollama adapter, and secret-redacted local operational logging. An initial GitHub Copilot CLI account-linking adapter delegates OAuth to the official CLI; it does not yet enable Copilot inference or quota consumption.
+The desktop app now includes a local Chat & tasks page backed by installed Ollama text models. It uses strict JSON response envelopes for assistant messages and wait suggestions. A wait suggestion is only untrusted model data: the host supplies task identity, selected model dependency and protected checkpoint, and the user must explicitly approve scheduling. Accepted waits are rechecked and replayed through FreeOnly routing, the existing last-mile invocation gate, and an at-most-once resume ledger. Completed replay output is DPAPI CurrentUser-protected and can be inspected from the wait queue.
+
+Chat currently supports only loopback Ollama text models classified as verified-free. It does not expose cloud inference, tools, attachments, images, GitHub actions, or multi-agent collaboration. Conversation history is session-only. See [docs/CHAT-TASK-INTEGRATION.md](docs/CHAT-TASK-INTEGRATION.md) for the protocol and data-handling details.
+
+Other implemented foundations include .NET 10 Core/Application/Infrastructure layers, WinUI 3 approval center, provider-account metadata, versioned SQLite persistence and audit history, Windows Credential Manager, DPAPI-protected task checkpoints, and secret-redacted local operational logging. GitHub Copilot CLI authentication delegates sign-in to the official CLI but does not enable Copilot inference or quota consumption.
 
 See docs/ for the detailed design decisions and security requirements.

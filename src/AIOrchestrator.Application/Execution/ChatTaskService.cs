@@ -1,0 +1,202 @@
+using System.Text;
+using System.Text.Json;
+using AIOrchestrator.Application.Providers;
+using AIOrchestrator.Core.Execution;
+using AIOrchestrator.Core.Providers;
+using AIOrchestrator.Core.Routing;
+
+namespace AIOrchestrator.Application.Execution;
+
+/// <summary>A bounded, in-memory transcript entry. Only user and assistant turns are accepted.</summary>
+public sealed record ChatTranscriptEntry(string Role, string Content);
+
+/// <summary>
+/// Result from the strict chat response protocol. A wait suggestion is data only; the host
+/// must bind it to a task and obtain explicit user approval before scheduling anything.
+/// </summary>
+public sealed record ChatTaskResponse(string Text, LlmWaitSuggestion? WaitSuggestion, bool IsStructured);
+
+/// <summary>
+/// Provides the first unified chat/task surface over the local Ollama route. Every request is
+/// constrained to a selected, installed, verified-free local model and passes through the
+/// regular FreeOnly router and last-mile invocation coordinator.
+/// </summary>
+public sealed class ChatTaskService
+{
+    private const int MaximumUserMessageCharacters = 16_000;
+    private const int MaximumHistoryEntries = 20;
+    private const int MaximumHistoryCharacters = 32_000;
+    private const int MaximumResponseCharacters = 256 * 1024;
+
+    private static readonly TaskRequirements ChatRequirements =
+        new(false, false, false, null, "chat");
+
+    private const string SystemPrompt = """
+        You are the assistant in a local-first coding workspace. The host requires exactly one JSON object.
+        For a normal answer, return: {"type":"message","text":"your answer"}.
+        When the task is genuinely blocked by a temporary condition and retrying later could help, return:
+        {"type":"wait","delaySeconds":120,"explanation":"brief reason to wait"}.
+        delaySeconds must be an integer from 5 through 604800. explanation must be 1 through 500 characters.
+        Use wait sparingly. Do not use it for ordinary uncertainty or to avoid answering. Do not claim that a
+        wait has been scheduled: only the user can approve scheduling. Never include a task ID, dependency ID,
+        checkpoint reference, provider choice, billing state, or approval decision. Do not use Markdown fences
+        or add fields to the JSON object. The host treats all model output as untrusted data.
+        """;
+
+    private readonly LocalProviderCatalogService _catalog;
+    private readonly LocalTaskExecutionService _tasks;
+
+    public ChatTaskService(LocalProviderCatalogService catalog, LocalTaskExecutionService tasks)
+    {
+        _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+        _tasks = tasks ?? throw new ArgumentNullException(nameof(tasks));
+    }
+
+    public async Task<IReadOnlyList<ModelDescriptor>> GetAvailableModelsAsync(
+        CancellationToken cancellationToken)
+    {
+        var candidates = await _catalog.GetCandidatesAsync(ChatRequirements, cancellationToken)
+            .ConfigureAwait(false);
+
+        return candidates
+            .Where(candidate => candidate.UserEnabled &&
+                candidate.Health == ProviderHealth.Available &&
+                candidate.Model.CostClass == CostClass.FreeVerified &&
+                candidate.Model.Capabilities.TextInput &&
+                candidate.Model.Capabilities.TextOutput)
+            .Select(candidate => candidate.Model)
+            .OrderBy(model => model.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    public ProviderRequest CreateRequest(
+        string modelId,
+        IReadOnlyList<ChatTranscriptEntry> history,
+        string userMessage)
+    {
+        if (string.IsNullOrWhiteSpace(modelId) || modelId.Length > 256)
+            throw new ArgumentException("Select a valid installed local model.", nameof(modelId));
+        ArgumentNullException.ThrowIfNull(history);
+        if (string.IsNullOrWhiteSpace(userMessage) ||
+            userMessage.Length > MaximumUserMessageCharacters)
+            throw new ArgumentException("The message must contain 1 to 16,000 characters.", nameof(userMessage));
+
+        var boundedHistory = history.TakeLast(MaximumHistoryEntries).ToArray();
+        var historyCharacters = 0;
+        foreach (var entry in boundedHistory)
+        {
+            if (entry is null || (entry.Role != "user" && entry.Role != "assistant") ||
+                string.IsNullOrWhiteSpace(entry.Content))
+                throw new ArgumentException("Conversation history contains an invalid entry.", nameof(history));
+
+            historyCharacters = checked(historyCharacters + entry.Content.Length);
+            if (historyCharacters > MaximumHistoryCharacters)
+                throw new ArgumentException("Conversation history exceeds the configured context limit.", nameof(history));
+        }
+
+        // JSON framing keeps turns distinct. The transcript remains in memory and is not logged
+        // or persisted in SQLite; the encrypted checkpoint stores only a task that was approved to wait.
+        var payload = JsonSerializer.Serialize(new
+        {
+            conversation = boundedHistory.Select(entry => new { role = entry.Role, content = entry.Content }),
+            currentUserMessage = userMessage
+        });
+
+        return new ProviderRequest(
+            modelId,
+            SystemPrompt,
+            payload,
+            [],
+            MaxOutputTokens: 2048,
+            JsonMode: true);
+    }
+
+    public async Task<ChatTaskResponse> ExecuteAsync(
+        ProviderRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!request.JsonMode)
+            throw new ArgumentException("Chat requests must enable the structured JSON response mode.", nameof(request));
+
+        var output = new StringBuilder();
+        await foreach (var chunk in _tasks.StreamAsync(
+            ChatRequirements, request, UsagePolicyMode.FreeOnly, cancellationToken,
+            requiredModelId: request.ModelId)
+            .WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            if (chunk is null || output.Length > MaximumResponseCharacters - chunk.Length)
+                throw new InvalidOperationException("The model response exceeded the configured size limit.");
+            output.Append(chunk);
+        }
+
+        return ChatTaskProtocol.ParseResponse(output.ToString());
+    }
+}
+
+/// <summary>Strict parser for model-authored response data; malformed output can never schedule a wait.</summary>
+public static class ChatTaskProtocol
+{
+    private const int MaximumMessageCharacters = 128 * 1024;
+    private const int MinimumWaitSeconds = 5;
+    private const int MaximumWaitSeconds = 7 * 24 * 60 * 60;
+
+    public static ChatTaskResponse ParseResponse(string rawResponse)
+    {
+        ArgumentNullException.ThrowIfNull(rawResponse);
+
+        try
+        {
+            using var document = JsonDocument.Parse(rawResponse, new JsonDocumentOptions
+            {
+                AllowTrailingCommas = false,
+                CommentHandling = JsonCommentHandling.Disallow,
+                MaxDepth = 8
+            });
+
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("type", out var typeElement) ||
+                typeElement.ValueKind != JsonValueKind.String)
+                return Unstructured(rawResponse);
+
+            var type = typeElement.GetString();
+            var propertyCount = root.EnumerateObject().Count();
+
+            if (type == "message" && propertyCount == 2 &&
+                root.TryGetProperty("text", out var textElement) &&
+                textElement.ValueKind == JsonValueKind.String)
+            {
+                var text = textElement.GetString();
+                if (string.IsNullOrWhiteSpace(text) || text.Length > MaximumMessageCharacters)
+                    return Unstructured(rawResponse);
+                return new ChatTaskResponse(text, null, true);
+            }
+
+            if (type == "wait" && propertyCount == 3 &&
+                root.TryGetProperty("delaySeconds", out var delayElement) &&
+                delayElement.ValueKind == JsonValueKind.Number &&
+                delayElement.TryGetInt32(out var delaySeconds) &&
+                root.TryGetProperty("explanation", out var explanationElement) &&
+                explanationElement.ValueKind == JsonValueKind.String)
+            {
+                var explanation = explanationElement.GetString();
+                if (delaySeconds < MinimumWaitSeconds || delaySeconds > MaximumWaitSeconds ||
+                    string.IsNullOrWhiteSpace(explanation) || explanation.Length > 500)
+                    return Unstructured(rawResponse);
+
+                return new ChatTaskResponse(string.Empty,
+                    new LlmWaitSuggestion(TimeSpan.FromSeconds(delaySeconds), explanation), true);
+            }
+        }
+        catch (JsonException)
+        {
+            // Display raw output as ordinary text. No inferred wait or host action is produced.
+        }
+
+        return Unstructured(rawResponse);
+    }
+
+    private static ChatTaskResponse Unstructured(string rawResponse) =>
+        new(rawResponse, null, false);
+}

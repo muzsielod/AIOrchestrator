@@ -26,7 +26,8 @@ public sealed class LocalCheckpointTaskExecutor : ICheckpointTaskExecutor
         var task = LocalTaskCheckpointService.Deserialize(checkpoint, taskId);
         var output = new StringBuilder();
         await foreach (var chunk in _tasks.StreamAsync(task.Requirements, task.Request,
-            task.Policy, cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
+            task.Policy, cancellationToken, requiredModelId: task.Request.ModelId)
+            .WithCancellation(cancellationToken).ConfigureAwait(false))
         {
             if (chunk is null || output.Length > MaximumResultCharacters - chunk.Length)
                 throw new ResumeRequiresAttentionException("The resumed task result exceeded the configured limit.");

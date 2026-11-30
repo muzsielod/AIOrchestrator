@@ -1,0 +1,106 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using AIOrchestrator.Application.Execution;
+using AIOrchestrator.Application.Providers;
+using AIOrchestrator.Core.Approvals;
+using AIOrchestrator.Core.Providers;
+using AIOrchestrator.Core.Routing;
+using AIOrchestrator.Infrastructure.Providers;
+using Xunit;
+
+namespace AIOrchestrator.Core.Tests.Application;
+
+public sealed class ChatTaskServiceTests
+{
+    [Fact]
+    public async Task ExposesOnlyAvailableVerifiedFreeLocalTextModelsAndUsesSelectedModelInJsonMode()
+    {
+        var handler = new ChatHandler();
+        using var provider = new OllamaLocalProvider(handler);
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var catalog = new LocalProviderCatalogService(provider);
+        var taskExecutor = new LocalTaskExecutionService(
+            catalog,
+            new DefaultProviderRouter(),
+            new ProviderInvocationCoordinator(registry, new InMemoryApprovalService()));
+        var chat = new ChatTaskService(catalog, taskExecutor);
+
+        var models = await chat.GetAvailableModelsAsync(CancellationToken.None);
+        Assert.Equal(2, models.Count);
+        Assert.All(models, model => Assert.Equal(CostClass.FreeVerified, model.CostClass));
+
+        var request = chat.CreateRequest(
+            "qwen2.5-coder:7b",
+            [new ChatTranscriptEntry("user", "Earlier question"),
+             new ChatTranscriptEntry("assistant", "Earlier answer")],
+            "Continue the task");
+        var response = await chat.ExecuteAsync(request, CancellationToken.None);
+
+        Assert.True(response.IsStructured);
+        Assert.Equal("Local response", response.Text);
+        Assert.Null(response.WaitSuggestion);
+        Assert.NotNull(handler.ChatRequest);
+        using var sent = JsonDocument.Parse(handler.ChatRequest);
+        Assert.Equal("qwen2.5-coder:7b", sent.RootElement.GetProperty("model").GetString());
+        Assert.Equal("json", sent.RootElement.GetProperty("format").GetString());
+        Assert.True(sent.RootElement.GetProperty("stream").GetBoolean());
+    }
+
+    [Fact]
+    public async Task RefusesToExecuteWhenTheSelectedModelIsNotInstalled()
+    {
+        var handler = new ChatHandler();
+        using var provider = new OllamaLocalProvider(handler);
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var catalog = new LocalProviderCatalogService(provider);
+        var taskExecutor = new LocalTaskExecutionService(
+            catalog,
+            new DefaultProviderRouter(),
+            new ProviderInvocationCoordinator(registry, new InMemoryApprovalService()));
+        var chat = new ChatTaskService(catalog, taskExecutor);
+        var request = chat.CreateRequest("not-installed", [], "Hello");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => chat.ExecuteAsync(request, CancellationToken.None));
+        Assert.Null(handler.ChatRequest);
+    }
+
+    private sealed class ChatHandler : HttpMessageHandler
+    {
+        public string? ChatRequest { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/api/version")
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"version\":\"0.0.test\"}")
+                };
+
+            if (path == "/api/tags")
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "{\"models\":[{\"name\":\"qwen2.5-coder:7b\"},{\"name\":\"llama3.2:3b\"}]}")
+                };
+
+            if (path == "/api/chat")
+            {
+                ChatRequest = await request.Content!.ReadAsStringAsync(cancellationToken);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "{\"message\":{\"content\":\"{\\\"type\\\":\\\"message\\\",\\\"text\\\":\\\"Local response\\\"}\"},\"done\":true}\n",
+                        Encoding.UTF8, "application/x-ndjson")
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+    }
+}

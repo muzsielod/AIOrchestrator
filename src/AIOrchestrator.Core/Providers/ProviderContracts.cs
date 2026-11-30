@@ -83,7 +83,8 @@ public sealed record ProviderRequest(
     string SystemPrompt,
     string UserPrompt,
     IReadOnlyList<string> AttachmentIds,
-    int? MaxOutputTokens);
+    int? MaxOutputTokens,
+    bool JsonMode = false);
 
 public sealed record ProviderResponse(
     string Text,

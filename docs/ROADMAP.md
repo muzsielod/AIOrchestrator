@@ -16,29 +16,29 @@
 - [x] Windows Credential Manager adapter.
 - [x] Append-only audit event ledger for approval and provider-account metadata events.
 - [x] Historical audit browser with bounded search and event-type filtering.
-- [ ] Logging with secret redaction.
+- [x] Secret-redacted structured local operational logging.
 
 ## Phase 2 — Provider connections
 - [x] Provider registry and capability model.
-- [x] Local Ollama adapter (loopback only; text streaming).
+- [x] Local Ollama adapter (loopback only; text streaming and JSON response mode).
 - [ ] First cloud API adapters: Gemini, OpenAI, Anthropic and DeepSeek.
 - [ ] Provider connection screen.
-- [ ] Unified chat and streaming UI.
+- [x] Unified local chat/task UI with bounded in-memory transcript and strict structured response protocol.
 - [ ] File attachment policy and context preview.
 
 ## Phase 3 — Free-first orchestration
-- Cost classification and FreeOnly enforcement.
+- [x] Cost classification and FreeOnly enforcement.
 - [x] Durable wait queue and supervised periodic worker foundation.
 - [x] Protected task checkpoint storage using Windows DPAPI CurrentUser.
 - [x] Read-only Ollama daemon/model dependency probes.
 - [x] At-most-once protected checkpoint resumer and durable resume execution claims.
 - [x] User-confirmed LLM wait proposals and durable wait queue controls.
-- [x] Concrete FreeOnly local Ollama checkpoint executor, DPAPI-protected result persistence, and structured LLM wait-suggestion entry point.
-- [ ] Unified chat/task surface that obtains LLM wait suggestions and presents them automatically.
-- Candidate selection and fallback.
-- Rate-limit and transient error handling.
-- Usage and quota confidence dashboard.
-- Explicit paid-call approval.
+- [x] Concrete FreeOnly local Ollama checkpoint executor, DPAPI-protected result persistence, and structured LLM wait-suggestion integration.
+- [x] Chat-originated wait proposals are host-bound, explicitly confirmed, and replay the selected local model through the normal invocation gate.
+- [ ] Candidate selection and fallback across supported cloud providers.
+- [ ] Rate-limit and transient error handling for cloud providers.
+- [ ] Usage and quota confidence dashboard.
+- [ ] Explicit paid-call approval UI.
 
 ## Phase 4 — GitHub integration
 - GitHub App/OAuth connection.

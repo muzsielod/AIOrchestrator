@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using AIOrchestrator.Application;
 using AIOrchestrator.Application.Execution;
 using AIOrchestrator.Core.Approvals;
@@ -14,7 +16,9 @@ namespace AIOrchestrator.App;
 
 public sealed partial class MainWindow : Window
 {
+    private readonly List<ChatTranscriptEntry> _chatTranscript = [];
     private OrchestratorRuntime? _runtime;
+    private bool _chatBusy;
 
     public MainWindow()
     {
@@ -34,6 +38,7 @@ public sealed partial class MainWindow : Window
         {
             _runtime ??= OrchestratorRuntime.CreateForCurrentUser();
             _runtime.WaitResumeWorker?.Start();
+            await RefreshChatModelsAsync();
             await RefreshApprovalsAsync();
         }
         catch (Exception exception)
@@ -54,24 +59,209 @@ public sealed partial class MainWindow : Window
     {
         var tag = (args.SelectedItem as NavigationViewItem)?.Tag?.ToString();
         OverviewPanel.Visibility = tag == "overview" ? Visibility.Visible : Visibility.Collapsed;
+        ChatPanel.Visibility = tag == "chat" ? Visibility.Visible : Visibility.Collapsed;
         ApprovalsPanel.Visibility = tag == "approvals" ? Visibility.Visible : Visibility.Collapsed;
         WaitsPanel.Visibility = tag == "waits" ? Visibility.Visible : Visibility.Collapsed;
         ProvidersPanel.Visibility = tag == "providers" ? Visibility.Visible : Visibility.Collapsed;
         AuditPanel.Visibility = tag == "audit" ? Visibility.Visible : Visibility.Collapsed;
 
+        if (tag == "chat") _ = RefreshChatModelsAsync();
         if (tag == "approvals") _ = RefreshApprovalsAsync();
         if (tag == "waits") _ = RefreshWaitsAsync();
         if (tag == "audit") _ = RefreshAuditAsync();
     }
 
     private void OnOpenApprovalsClick(object sender, RoutedEventArgs e) =>
-        RootNavigation.SelectedItem = RootNavigation.MenuItems[1];
+        SelectNavigationItem("approvals");
+
+    private void OnOpenChatClick(object sender, RoutedEventArgs e) =>
+        SelectNavigationItem("chat");
+
+    private void SelectNavigationItem(string tag)
+    {
+        var item = RootNavigation.MenuItems.OfType<NavigationViewItem>()
+            .FirstOrDefault(candidate => string.Equals(candidate.Tag?.ToString(), tag, StringComparison.Ordinal));
+        if (item is not null) RootNavigation.SelectedItem = item;
+    }
 
     private async void OnRefreshClick(object sender, RoutedEventArgs e) =>
         await RefreshApprovalsAsync();
 
     private async void OnRefreshWaitsClick(object sender, RoutedEventArgs e) =>
         await RefreshWaitsAsync();
+
+    private async void OnRefreshChatModelsClick(object sender, RoutedEventArgs e) =>
+        await RefreshChatModelsAsync();
+
+    private async Task RefreshChatModelsAsync()
+    {
+        if (_runtime is null) return;
+        try
+        {
+            RefreshChatModelsButton.IsEnabled = false;
+            var selectedModel = (ChatModelSelector.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+            var models = await _runtime.ChatTasks.GetAvailableModelsAsync(CancellationToken.None);
+            ChatModelSelector.Items.Clear();
+            foreach (var model in models)
+            {
+                ChatModelSelector.Items.Add(new ComboBoxItem
+                {
+                    Content = model.DisplayName,
+                    Tag = model.ModelId
+                });
+            }
+
+            var preferred = ChatModelSelector.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item => string.Equals(item.Tag?.ToString(), selectedModel, StringComparison.Ordinal));
+            ChatModelSelector.SelectedItem = preferred ?? ChatModelSelector.Items.OfType<ComboBoxItem>().FirstOrDefault();
+            ChatAvailabilityText.Text = models.Count == 0
+                ? "No eligible local text model is available. Start Ollama and install a text model, then refresh. The app will not download models or switch to a cloud provider."
+                : $"{models.Count} installed local model(s) available. Chat requests use FreeOnly routing and the selected model.";
+        }
+        catch (Exception exception)
+        {
+            ChatAvailabilityText.Text = "Could not read the local model catalog.";
+            ShowError("Could not refresh local models", exception.Message);
+        }
+        finally
+        {
+            RefreshChatModelsButton.IsEnabled = true;
+        }
+    }
+
+    private async void OnChatSendClick(object sender, RoutedEventArgs e) =>
+        await SendChatMessageAsync();
+
+    private async Task SendChatMessageAsync()
+    {
+        if (_chatBusy) return;
+        var userMessage = ChatInput.Text.Trim();
+        if (userMessage.Length == 0) return;
+        if (userMessage.Length > 16_000)
+        {
+            ShowError("Message is too long", "Keep each chat message to 16,000 characters or fewer.");
+            return;
+        }
+
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        var selectedModel = ChatModelSelector.SelectedItem as ComboBoxItem;
+        var modelId = selectedModel?.Tag?.ToString();
+        if (string.IsNullOrWhiteSpace(modelId))
+        {
+            ShowError("No local model selected", "Start Ollama, install a local text model, and refresh the model list.");
+            return;
+        }
+
+        var taskId = Guid.NewGuid();
+        var requirements = new TaskRequirements(false, false, false, null, "chat");
+        ProviderRequest request;
+        try
+        {
+            request = _runtime.ChatTasks.CreateRequest(modelId, _chatTranscript.ToArray(), userMessage);
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not prepare chat request", exception.Message);
+            return;
+        }
+
+        _chatBusy = true;
+        ChatSendButton.IsEnabled = false;
+        ChatModelSelector.IsEnabled = false;
+        ChatInput.Text = string.Empty;
+        AddChatMessage("You", userMessage);
+        AddTranscriptEntry("user", userMessage);
+        ChatAvailabilityText.Text = $"Running locally on {selectedModel.Content}…";
+
+        try
+        {
+            var response = await _runtime.ChatTasks.ExecuteAsync(request, CancellationToken.None);
+            if (response.WaitSuggestion is not null)
+            {
+                var suggestion = response.WaitSuggestion;
+                var display = $"I recommend waiting {suggestion.SuggestedDelay:g} before retrying. {suggestion.Explanation}";
+                AddChatMessage("Assistant · wait suggestion", display);
+                AddTranscriptEntry("assistant", display);
+
+                var accepted = await PresentLlmWaitSuggestionAsync(
+                    taskId, requirements, request, UsagePolicyMode.FreeOnly,
+                    WaitReason.UserRequested, suggestion, CancellationToken.None);
+
+                var decision = accepted
+                    ? "The wait was saved. The app will recheck the selected local model at the scheduled time."
+                    : "No retry was scheduled. The model's suggestion did not trigger an action.";
+                AddChatMessage("Orchestrator", decision);
+                AddTranscriptEntry("assistant", decision);
+            }
+            else
+            {
+                var answer = response.Text;
+                if (!response.IsStructured)
+                    answer += Environment.NewLine + Environment.NewLine +
+                        "[The response was displayed as plain text. No action was inferred from it.]";
+                AddChatMessage("Assistant", answer);
+                AddTranscriptEntry("assistant", answer);
+            }
+
+            ChatAvailabilityText.Text = $"Ready · {selectedModel.Content}";
+        }
+        catch (OperationCanceledException)
+        {
+            ChatAvailabilityText.Text = "The chat request was cancelled.";
+        }
+        catch (Exception exception)
+        {
+            ChatAvailabilityText.Text = "The local task did not complete.";
+            ShowError("Chat task failed", exception.Message);
+        }
+        finally
+        {
+            _chatBusy = false;
+            ChatSendButton.IsEnabled = true;
+            ChatModelSelector.IsEnabled = true;
+            ChatInput.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void AddTranscriptEntry(string role, string content)
+    {
+        _chatTranscript.Add(new ChatTranscriptEntry(role, content));
+        if (_chatTranscript.Count > 40)
+            _chatTranscript.RemoveRange(0, _chatTranscript.Count - 40);
+    }
+
+    private void AddChatMessage(string role, string content)
+    {
+        var stack = new StackPanel { Spacing = 5 };
+        stack.Children.Add(new TextBlock
+        {
+            Text = role,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Opacity = 0.8
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = content,
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true
+        });
+        ChatMessages.Children.Add(new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(255, 38, 41, 48)),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(14),
+            Child = stack
+        });
+
+        while (ChatMessages.Children.Count > 80)
+            ChatMessages.Children.RemoveAt(0);
+        ChatHistoryScroll.ChangeView(null, ChatHistoryScroll.ExtentHeight, null);
+    }
 
     /// <summary>
     /// Entry point for the orchestration layer when an LLM proposes waiting before retrying.
@@ -123,8 +313,7 @@ public sealed partial class MainWindow : Window
             StatusBar.Title = "Retry scheduled";
             StatusBar.Message = $"A fresh availability check is scheduled for {scheduledAt.LocalDateTime:g}.";
             StatusBar.IsOpen = true;
-            RootNavigation.SelectedItem = RootNavigation.MenuItems
-                .OfType<NavigationViewItem>().First(item => string.Equals(item.Tag?.ToString(), "waits", StringComparison.Ordinal));
+            SelectNavigationItem("waits");
             await RefreshWaitsAsync();
             return true;
         }
@@ -136,8 +325,9 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Orchestration entry point for structured LLM wait advice. The model supplies only
-    /// the delay and explanation; task identity, request, policy, and dependency are host-bound.
+    /// Connects structured LLM wait advice to a host-created protected checkpoint.
+    /// The model supplies only a delay and explanation; task identity, request, policy,
+    /// dependency and checkpoint reference remain host-controlled.
     /// </summary>
     public async Task<bool> PresentLlmWaitSuggestionAsync(
         Guid taskId, TaskRequirements requirements, ProviderRequest request,
@@ -213,6 +403,18 @@ public sealed partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(item.DiagnosticCode))
             details.Children.Add(new TextBlock { Text = $"Status: {item.DiagnosticCode}", Opacity = 0.7 });
 
+        if (item.State == WaitState.Completed && !string.IsNullOrWhiteSpace(item.CheckpointReferenceId))
+        {
+            var viewResult = new Button
+            {
+                Content = "View replay result",
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            viewResult.Click += async (_, _) =>
+                await ViewResumeResultAsync(item.TaskId, item.CheckpointReferenceId);
+            details.Children.Add(viewResult);
+        }
+
         if (item.State is WaitState.Waiting or WaitState.ReadyToResume)
         {
             var cancel = new Button { Content = "Cancel wait", HorizontalAlignment = HorizontalAlignment.Right };
@@ -226,6 +428,58 @@ public sealed partial class MainWindow : Window
             Padding = new Thickness(20),
             Child = details
         };
+    }
+
+    private async Task ViewResumeResultAsync(Guid taskId, string checkpointReferenceId)
+    {
+        if (_runtime is null) return;
+        byte[]? result = null;
+        try
+        {
+            result = await _runtime.ResumeResults.LoadAsync(
+                taskId, checkpointReferenceId, CancellationToken.None);
+            if (result is null)
+            {
+                ShowError("Replay result unavailable", "No protected result is indexed for this task and checkpoint.");
+                return;
+            }
+
+            var raw = Encoding.UTF8.GetString(result);
+            var parsed = ChatTaskProtocol.ParseResponse(raw);
+            var display = parsed.WaitSuggestion is null
+                ? parsed.Text
+                : "The replay returned another wait suggestion. Unattended follow-up waits are not scheduled automatically. " +
+                  parsed.WaitSuggestion.Explanation;
+            if (display.Length == 0)
+                display = "The replay completed but returned no displayable text.";
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = RootNavigation.XamlRoot,
+                Title = "Completed task result",
+                Content = new ScrollViewer
+                {
+                    MaxHeight = 480,
+                    Content = new TextBlock
+                    {
+                        Text = display,
+                        TextWrapping = TextWrapping.Wrap,
+                        IsTextSelectionEnabled = true
+                    }
+                },
+                CloseButtonText = "Close"
+            };
+            await dialog.ShowAsync();
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not read replay result", exception.Message);
+        }
+        finally
+        {
+            if (result is not null)
+                CryptographicOperations.ZeroMemory(result);
+        }
     }
 
     private async Task CancelWaitAsync(Guid waitId)
