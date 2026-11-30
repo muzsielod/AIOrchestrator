@@ -62,7 +62,7 @@ public sealed class GoogleCloudBillingConnectionService
         var accountSaved = false;
         try
         {
-            var existing = await GetConnectedAccountAsync(cancellationToken).ConfigureAwait(false);
+            var existing = await FindAccountAsync(cancellationToken).ConfigureAwait(false);
             var now = _timeProvider.GetUtcNow();
             var account = new ProviderAccount(
                 existing?.AccountId ?? Guid.NewGuid(),
@@ -109,11 +109,16 @@ public sealed class GoogleCloudBillingConnectionService
 
     public async Task<ProviderAccount?> GetConnectedAccountAsync(CancellationToken cancellationToken)
     {
+        var account = await FindAccountAsync(cancellationToken).ConfigureAwait(false);
+        return account?.ConnectionState == ProviderConnectionState.Connected ? account : null;
+    }
+
+    private async Task<ProviderAccount?> FindAccountAsync(CancellationToken cancellationToken)
+    {
         var accounts = await _accounts.GetAllAsync(cancellationToken).ConfigureAwait(false);
         return accounts.FirstOrDefault(account =>
             string.Equals(account.ProviderId, ProviderId, StringComparison.Ordinal) &&
-            account.AuthenticationKind == ProviderAuthKind.OAuthAuthorizationCode &&
-            account.ConnectionState == ProviderConnectionState.Connected);
+            account.AuthenticationKind == ProviderAuthKind.OAuthAuthorizationCode);
     }
 
     public async Task<GoogleCloudProjectBillingStatus> InspectProjectBillingAsync(
