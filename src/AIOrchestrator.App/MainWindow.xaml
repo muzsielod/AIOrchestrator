@@ -68,7 +68,7 @@
                                 </StackPanel>
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
                                          Title="Local-only execution"
-                                         Message="Only installed Ollama text models marked verified-free are listed. No cloud API, paid model, tool execution, file attachment, or GitHub action is available from this chat surface. Model output is untrusted; wait proposals always require your confirmation." />
+                                         Message="Only installed Ollama text models marked verified-free are listed. Attachments are local UTF-8 text files only; no cloud API, paid model, tool execution, or GitHub action is available. Model output is untrusted; wait proposals always require your confirmation." />
                                 <Grid ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -90,6 +90,17 @@
                                         </StackPanel>
                                     </ScrollViewer>
                                 </Border>
+                                <StackPanel x:Name="ChatAttachmentPanel" Spacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <Button x:Name="ChatAttachFilesButton" Content="Attach text files"
+                                                Click="OnAttachFilesClick" />
+                                        <TextBlock x:Name="ChatAttachmentCountText"
+                                                   Text="No attachments · up to 5 files, 256 KiB each, 512 KiB total"
+                                                   VerticalAlignment="Center" Opacity="0.7"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="ChatAttachmentItems" Spacing="6" />
+                                </StackPanel>
                                 <Grid ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />

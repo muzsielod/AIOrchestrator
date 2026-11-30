@@ -27,7 +27,8 @@
 - [ ] Additional cloud API adapters: OpenAI, Anthropic and DeepSeek.
 - [x] Initial provider connection UI for the read-only Gemini account flow.
 - [x] Unified local chat/task UI with bounded in-memory transcript and strict structured response protocol.
-- [x] Local text attachment ingestion policy and untrusted-content framing.\n- [ ] File picker, attachment preview, and removal UI.
+- [x] Local text attachment ingestion policy and untrusted-content framing.
+- [x] WinUI local file picker, attachment preview, removal, and protected-checkpoint disclosure.
 
 ## Phase 3 — Free-first orchestration
 - [x] Cost classification and FreeOnly enforcement.

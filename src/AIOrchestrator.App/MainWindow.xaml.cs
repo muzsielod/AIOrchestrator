@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using Windows.Storage.Pickers;
+using WinRT.Interop;
 using AIOrchestrator.Application;
 using AIOrchestrator.Application.Execution;
 using AIOrchestrator.Core.Approvals;
@@ -17,6 +19,7 @@ namespace AIOrchestrator.App;
 public sealed partial class MainWindow : Window
 {
     private readonly List<ChatTranscriptEntry> _chatTranscript = [];
+    private readonly List<ChatFileAttachment> _chatAttachments = [];
     private OrchestratorRuntime? _runtime;
     private bool _chatBusy;
 
@@ -441,6 +444,123 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async void OnAttachFilesClick(object sender, RoutedEventArgs e) =>
+        await AttachChatFilesAsync();
+
+    private async Task AttachChatFilesAsync()
+    {
+        if (_chatBusy) return;
+        var picker = new FileOpenPicker
+        {
+            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+            ViewMode = PickerViewMode.List
+        };
+        foreach (var extension in new[]
+        {
+            ".txt", ".md", ".cs", ".json", ".xml", ".yaml", ".yml", ".toml", ".ini", ".log",
+            ".py", ".js", ".ts", ".tsx", ".jsx", ".html", ".css", ".sql", ".ps1", ".sh", ".bat", ".cmd"
+        })
+            picker.FileTypeFilter.Add(extension);
+
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        try
+        {
+            var pickedFiles = await picker.PickMultipleFilesAsync();
+            if (pickedFiles is null || pickedFiles.Count == 0) return;
+            if (_chatAttachments.Count + pickedFiles.Count > ChatAttachmentPolicy.MaximumFiles)
+            {
+                ShowError("Attachment limit exceeded", "A chat request can include at most five text files.");
+                return;
+            }
+
+            var loaded = await ChatAttachmentPolicy.ReadAsync(
+                pickedFiles.Select(file => file.Path).ToArray(), CancellationToken.None);
+            var combined = _chatAttachments.Concat(loaded).ToArray();
+            if (combined.Select(file => file.FileName)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count() != combined.Length)
+            {
+                ShowError("Duplicate attachment name", "Attached files must have distinct file names so they can be identified in chat.");
+                return;
+            }
+
+            var totalBytes = combined.Sum(file => Encoding.UTF8.GetByteCount(file.Content));
+            if (totalBytes > ChatAttachmentPolicy.MaximumTotalBytes)
+            {
+                ShowError("Combined attachment size exceeded", "All attached text must fit within 512 KiB combined.");
+                return;
+            }
+
+            _chatAttachments.Clear();
+            _chatAttachments.AddRange(combined);
+            RenderChatAttachments();
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not attach files", exception.Message);
+        }
+    }
+
+    private void RenderChatAttachments()
+    {
+        ChatAttachmentItems.Children.Clear();
+        var totalBytes = _chatAttachments.Sum(file => Encoding.UTF8.GetByteCount(file.Content));
+        ChatAttachmentCountText.Text = _chatAttachments.Count == 0
+            ? "No attachments · up to 5 files, 256 KiB each, 512 KiB total"
+            : $"{_chatAttachments.Count} file(s) · {totalBytes:N0} / 524,288 bytes";
+
+        foreach (var attachment in _chatAttachments.ToArray())
+        {
+            var row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            row.Children.Add(new TextBlock
+            {
+                Text = $"{attachment.FileName} · {Encoding.UTF8.GetByteCount(attachment.Content):N0} bytes",
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 420
+            });
+
+            var preview = new Button { Content = "Preview" };
+            preview.Click += async (_, _) => await PreviewChatAttachmentAsync(attachment);
+            row.Children.Add(preview);
+
+            var remove = new Button { Content = "Remove" };
+            remove.Click += (_, _) =>
+            {
+                _chatAttachments.Remove(attachment);
+                RenderChatAttachments();
+            };
+            row.Children.Add(remove);
+            ChatAttachmentItems.Children.Add(row);
+        }
+    }
+
+    private async Task PreviewChatAttachmentAsync(ChatFileAttachment attachment)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = attachment.FileName,
+            Content = new ScrollViewer
+            {
+                MaxHeight = 480,
+                Content = new TextBlock
+                {
+                    Text = attachment.Content,
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true,
+                    FontFamily = new FontFamily("Consolas")
+                }
+            },
+            CloseButtonText = "Close"
+        };
+        await dialog.ShowAsync();
+    }
+
     private async void OnChatSendClick(object sender, RoutedEventArgs e) =>
         await SendChatMessageAsync();
 
@@ -474,7 +594,8 @@ public sealed partial class MainWindow : Window
         ProviderRequest request;
         try
         {
-            request = _runtime.ChatTasks.CreateRequest(modelId, _chatTranscript.ToArray(), userMessage);
+            request = _runtime.ChatTasks.CreateRequest(
+                modelId, _chatTranscript.ToArray(), userMessage, _chatAttachments.ToArray());
         }
         catch (Exception exception)
         {
@@ -484,10 +605,15 @@ public sealed partial class MainWindow : Window
 
         _chatBusy = true;
         ChatSendButton.IsEnabled = false;
+        ChatAttachFilesButton.IsEnabled = false;
         ChatModelSelector.IsEnabled = false;
         ChatInput.Text = string.Empty;
-        AddChatMessage("You", userMessage);
-        AddTranscriptEntry("user", userMessage);
+        var visibleUserMessage = _chatAttachments.Count == 0
+            ? userMessage
+            : userMessage + Environment.NewLine + Environment.NewLine +
+              "Attached files: " + string.Join(", ", _chatAttachments.Select(file => file.FileName));
+        AddChatMessage("You", visibleUserMessage);
+        AddTranscriptEntry("user", visibleUserMessage);
         var selectedModelName = selectedModel?.Content?.ToString() ?? modelId;
         ChatAvailabilityText.Text = $"Running locally on {selectedModelName}…";
 
@@ -522,6 +648,8 @@ public sealed partial class MainWindow : Window
             }
 
             ChatAvailabilityText.Text = $"Ready · {selectedModelName}";
+            _chatAttachments.Clear();
+            RenderChatAttachments();
         }
         catch (OperationCanceledException)
         {
@@ -536,6 +664,7 @@ public sealed partial class MainWindow : Window
         {
             _chatBusy = false;
             ChatSendButton.IsEnabled = true;
+            ChatAttachFilesButton.IsEnabled = true;
             ChatModelSelector.IsEnabled = true;
             ChatInput.Focus(FocusState.Programmatic);
         }
@@ -580,7 +709,10 @@ public sealed partial class MainWindow : Window
     /// Entry point for the orchestration layer when an LLM proposes waiting before retrying.
     /// The proposal has no effect unless the user confirms the dialog.
     /// </summary>
-    public async Task<bool> PresentWaitProposalAsync(WaitProposal proposal)
+    public Task<bool> PresentWaitProposalAsync(WaitProposal proposal) =>
+        PresentWaitProposalAsync(proposal, includesAttachments: false);
+
+    private async Task<bool> PresentWaitProposalAsync(WaitProposal proposal, bool includesAttachments)
     {
         ArgumentNullException.ThrowIfNull(proposal);
         if (_runtime is null)
@@ -598,6 +730,17 @@ public sealed partial class MainWindow : Window
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
         });
         content.Children.Add(new TextBlock { Text = $"Proposed retry check: {retryAt.LocalDateTime:g}" });
+        if (includesAttachments)
+        {
+            content.Children.Add(new InfoBar
+            {
+                IsOpen = true,
+                IsClosable = false,
+                Severity = InfoBarSeverity.Warning,
+                Title = "Attached files will be included in the protected checkpoint",
+                Message = "The file contents will be retained inside a Windows DPAPI CurrentUser-protected checkpoint so the task can resume. They are not written as plaintext to SQLite or operational logs. Avoid attaching secrets."
+            });
+        }
         content.Children.Add(new TextBlock
         {
             Text = _runtime.WaitResumeWorker is null
@@ -659,7 +802,7 @@ public sealed partial class MainWindow : Window
             var proposal = await _runtime.LocalTaskCheckpoints.CreateWaitProposalAsync(
                 taskId, requirements, request, policy, reason, suggestion, cancellationToken);
             checkpointReference = proposal.CheckpointReferenceId;
-            var accepted = await PresentWaitProposalAsync(proposal);
+            var accepted = await PresentWaitProposalAsync(proposal, _chatAttachments.Count > 0);
             if (!accepted)
                 await _runtime.Checkpoints.DeleteAsync(checkpointReference, CancellationToken.None);
             return accepted;
