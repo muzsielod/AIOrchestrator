@@ -8,7 +8,7 @@ The checkpoint payload remains opaque to the resumer. Its schema and any applica
 
 ## At-most-once safety
 
-SQLite schema migration v3 adds `task_resume_executions`, keyed by TaskId:
+SQLite schema migration v3 adds `task_resume_executions`, keyed by the TaskId and opaque checkpoint reference. This allows one task to suspend and resume multiple times with a fresh checkpoint while preventing duplicate dispatch of the same checkpoint generation:
 
 - A new task receives a durable Started claim before checkpoint loading or dispatch.
 - A Completed claim makes subsequent calls idempotent; they only retry checkpoint cleanup.
