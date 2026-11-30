@@ -40,7 +40,7 @@
 - [x] Chat-originated wait proposals are host-bound, explicitly confirmed, and replay the selected local model through the normal invocation gate.
 - [ ] Candidate selection and fallback across supported cloud providers.
 - [ ] Rate-limit and transient error handling for cloud providers.
-- [ ] Usage and quota confidence dashboard.
+- [x] Read-only usage and quota confidence dashboard with Copilot quota snapshot, explicit Gemini Unknown state, and no inference authorization.
 - [ ] Explicit paid-call approval UI.
 
 ## Phase 4 — GitHub integration
