@@ -23,7 +23,7 @@ public interface IWaitDependencyProbe
 
 public interface IWaitingTaskResumer
 {
-    /// <summary>Resume from the protected checkpoint reference. Must be idempotent for TaskId.</summary>
+    /// <summary>Resume from the protected checkpoint reference. Dispatch must be at-most-once for each TaskId/checkpoint generation; a later checkpoint may represent a subsequent suspension.</summary>
     Task ResumeAsync(WaitingTask waitingTask, CancellationToken cancellationToken);
 }
 
