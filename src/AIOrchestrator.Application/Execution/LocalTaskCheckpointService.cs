@@ -29,6 +29,9 @@ public sealed class LocalTaskCheckpointService
         ArgumentNullException.ThrowIfNull(suggestion);
         if (policy != UsagePolicyMode.FreeOnly)
             throw new InvalidOperationException("Automatic checkpoint replay is restricted to FreeOnly tasks.");
+        if (requirements.NeedsImages || requirements.NeedsFileInput || requirements.NeedsToolCalling ||
+            request.AttachmentIds is null || request.AttachmentIds.Count != 0)
+            throw new InvalidOperationException("Automatic checkpoint replay currently supports local text-only tasks without attachments.");
         if (string.IsNullOrWhiteSpace(request.ModelId) || request.ModelId.Length > 256)
             throw new ArgumentException("A valid local model ID is required.", nameof(request));
         if (suggestion.SuggestedDelay < WaitProposalService.MinimumDelay ||
