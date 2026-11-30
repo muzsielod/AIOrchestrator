@@ -114,6 +114,21 @@
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
                                          Title="Explicit approval required"
                                          Message="Approving an item authorizes only the exact action fingerprint shown in the request. Review the target and summary before deciding." />
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="12" Padding="16">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Request a paid or uncertain-cost call" FontSize="18" FontWeight="SemiBold" />
+                                        <TextBlock Text="This creates a pending approval record only. No provider request is executed by this form or by approving the record." Opacity="0.8" TextWrapping="Wrap" />
+                                        <TextBox x:Name="PaidCallProviderBox" Header="Provider" PlaceholderText="e.g. Gemini Developer API" />
+                                        <TextBox x:Name="PaidCallModelBox" Header="Model" PlaceholderText="Exact model identifier" />
+                                        <TextBox x:Name="PaidCallReasonBox" Header="Why is this call needed?" PlaceholderText="Describe the operation; do not paste prompts or private source code" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" />
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <TextBox x:Name="PaidCallCostBox" Grid.Column="0" Header="Estimated cost (optional)" PlaceholderText="Leave blank if unknown" />
+                                            <TextBox x:Name="PaidCallCurrencyBox" Grid.Column="1" Header="Currency" PlaceholderText="USD" />
+                                        </Grid>
+                                        <Button Content="Create approval request" Click="OnCreatePaidCallApprovalClick" HorizontalAlignment="Left" />
+                                    </StackPanel>
+                                </Border>
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <Button x:Name="RefreshButton" Content="Refresh" Click="OnRefreshClick" />
                                     <TextBlock x:Name="ApprovalCountText" VerticalAlignment="Center" Opacity="0.7" />
