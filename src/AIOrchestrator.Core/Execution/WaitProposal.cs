@@ -1,7 +1,7 @@
 namespace AIOrchestrator.Core.Execution;
 
 /// <summary>
-/// A model-generated suggestion only. It has no scheduling effect until the user explicitly accepts it.
+/// Host-bound proposal combining an untrusted LLM delay suggestion with trusted task and checkpoint metadata. It has no scheduling effect until the user explicitly accepts it.
 /// </summary>
 public sealed record WaitProposal(
     Guid TaskId,
