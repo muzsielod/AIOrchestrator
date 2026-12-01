@@ -48,7 +48,7 @@
 - [x] GitHub App device-flow user authorization and identity validation; token bundle stored in Windows Credential Manager.
 - [x] Refresh rotating GitHub user-token pairs and explicitly validate identity; classify invalid authorization separately from transient/access-restriction failures.
 - [ ] Require a successful token-lifecycle preflight immediately before every repository API request; add server-side webhook handling only if a trusted receiver is introduced.
-- [ ] Discover GitHub App installations and let the user explicitly select repositories.
+- [x] Discover GitHub App installations and let the user explicitly select a repository (read-only metadata; session-scoped selection).
 - [ ] Selected private repository access.
 - [ ] Read-only repository browser.
 - [ ] Local clone and disposable worktrees.

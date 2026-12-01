@@ -53,7 +53,23 @@ A revoked GitHub App authorization can produce a `401 Bad Credentials` response;
 
 ## Explicit limitations
 
-- No repository listing, installation discovery, file reads, clone, push, pull request, issue, or workflow API is called by this milestone.
+## Installation and repository discovery
+
+The Providers page now exposes an explicitly user-triggered, read-only discovery flow:
+
+1. Validate the user access token through the token-lifecycle service and GET `/user`.
+2. Call GET `/user/installations` to enumerate installations the authenticated user can access.
+3. The user chooses one installation.
+4. For each repository-list page, validate the user identity again, then call GET `/user/installations/{installation_id}/repositories`.
+5. The user explicitly chooses a repository from the returned list.
+
+GitHub documents that the repository-list endpoint accepts GitHub App user access tokens and requires the app's repository **Metadata: read** permission. The returned repository set is limited to repositories accessible to both the user and that installation. The app does not create an installation access token and does not request Contents permission for this discovery phase.
+
+Only repository metadata is displayed (name, visibility, description/default branch where available). No file contents, commits, branches, clone, push, pull request, issue, or workflow endpoints are called. A selected repository is held in the current desktop session only; durable selection and repository browsing are separate future work.
+
+A 401 blocks discovery pending token validation/reconnection; 403 is reported as an access/permission restriction, not as proof that the user authorization was revoked. Pagination is bounded to 2,000 items per discovery operation, and duplicate or malformed records fail closed.
+
+- No file contents, commits, branches, clone, push, pull request, issue, or workflow API is called by this milestone.
 - Validation is currently user-triggered from the Providers page; no background polling is performed.
 - A GitHub App must be installed on the account or organization and granted access to the selected repositories before its user access token can reach those repositories. Installation discovery and explicit repository selection are separate upcoming work.
 - Disconnect deletes the locally stored token bundle and account metadata. It does not revoke the authorization or uninstall the GitHub App; revoke it in GitHub Settings → Applications.

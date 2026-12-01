@@ -222,15 +222,15 @@
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="GitHub App account" FontSize="19"
                                                    FontWeight="SemiBold" />
-                                        <TextBlock Text="Connect using GitHub's official device authorization flow. This identifies your GitHub account only; private repository access requires a separate GitHub App installation and explicit repository selection in a later milestone."
+                                        <TextBlock Text="Connect using GitHub's official device authorization flow, then discover installations and explicitly choose a repository. Discovery is read-only and lists only repositories accessible to this user and GitHub App installation."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
                                                  Title="No repository access is enabled yet"
-                                                 Message="The app requests offline_access for expiring user tokens, stores the token bundle in Windows Credential Manager, and verifies identity with GET /user. No repository contents are read or modified. Entitlement and billing are not applicable to GitHub authorization." />
+                                                 Message="Before each discovery page, the app validates identity with GET /user. It then uses GET /user/installations and GET /user/installations/{id}/repositories only. No repository contents are read or modified." />
                                         <HyperlinkButton Content="Create a GitHub App"
                                                         NavigateUri="https://github.com/settings/apps/new"
                                                         HorizontalAlignment="Left" />
-                                        <TextBlock Text="Enable Device Flow in the GitHub App settings. Configure only the permissions you intend to use; repository permissions will be checked against the installed app in the next phase."
+                                        <TextBlock Text="Enable Device Flow and grant the GitHub App Metadata: read repository permission. Contents: read is not required for this discovery-only phase. The list is limited to repositories both the user and installation can access."
                                                    TextWrapping="Wrap" Opacity="0.75" />
                                         <TextBox x:Name="GitHubAppClientIdBox"
                                                  PlaceholderText="GitHub App client ID" />
@@ -261,7 +261,36 @@
                                         <TextBlock x:Name="GitHubAppConnectionStatus"
                                                    Text="Not connected"
                                                    TextWrapping="Wrap" Opacity="0.8" />
-                                    </StackPanel>
+                                                                             <TextBlock Text="Installation discovery" FontSize="17" FontWeight="SemiBold" />
+                                         <Button x:Name="DiscoverGitHubInstallationsButton"
+                                                 Content="Discover installations"
+                                                 Click="OnDiscoverGitHubInstallationsClick"
+                                                 HorizontalAlignment="Left"
+                                                 IsEnabled="False" />
+                                         <ComboBox x:Name="GitHubInstallationPicker"
+                                                   Header="GitHub account / organization installation"
+                                                   PlaceholderText="Discover installations first"
+                                                   SelectionChanged="OnGitHubInstallationSelectionChanged"
+                                                   HorizontalAlignment="Stretch" />
+                                         <Button x:Name="ListGitHubRepositoriesButton"
+                                                 Content="List accessible repositories"
+                                                 Click="OnListGitHubRepositoriesClick"
+                                                 HorizontalAlignment="Left"
+                                                 IsEnabled="False" />
+                                         <ComboBox x:Name="GitHubRepositoryPicker"
+                                                   Header="Repository"
+                                                   PlaceholderText="Choose an installation and list its repositories"
+                                                   HorizontalAlignment="Stretch"
+                                                   SelectionChanged="OnGitHubRepositorySelectionChanged" />
+                                         <Button x:Name="SelectGitHubRepositoryButton"
+                                                 Content="Select repository"
+                                                 Click="OnSelectGitHubRepositoryClick"
+                                                 HorizontalAlignment="Left"
+                                                 IsEnabled="False" />
+                                         <TextBlock x:Name="GitHubRepositoryDiscoveryStatus"
+                                                    Text="No repository selected."
+                                                    TextWrapping="Wrap" Opacity="0.8" />
+</StackPanel>
                                 </Border>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
