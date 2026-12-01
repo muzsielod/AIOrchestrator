@@ -6,6 +6,7 @@ using AIOrchestrator.Application;
 using AIOrchestrator.Application.Execution;
 using AIOrchestrator.Application.Accounts;
 using AIOrchestrator.Infrastructure.GitHub;
+using AIOrchestrator.Infrastructure.Providers;
 using AIOrchestrator.Infrastructure.Persistence;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Audit;
