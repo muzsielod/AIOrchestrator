@@ -225,6 +225,12 @@ public sealed partial class MainWindow : Window
             var selection = await _runtime.GitHubRepositories.SelectRepositoryAsync(
                 installation.Id, repository, CancellationToken.None);
             _selectedGitHubRepository = repository;
+            _githubCurrentPath = string.Empty;
+            GitHubRepositoryContentsList.Items.Clear();
+            GitHubRepositoryFilePreview.Text = string.Empty;
+            GitHubRepositoryBrowserPath.Text = "Repository browser is closed.";
+            GitHubRepositoryBrowserUpButton.IsEnabled = false;
+            GitHubRepositoryFileStatus.Text = "Open the selected repository to browse its files.";
             GitHubRepositoryDiscoveryStatus.Text =
                 $"Saved selection: {selection.FullName} · {(selection.IsPrivate ? "Private" : "Public")}. " +
                 "Only repository metadata is stored locally; no source files have been read.";
@@ -753,6 +759,13 @@ public sealed partial class MainWindow : Window
             GitHubInstallationPicker.Items.Clear();
             GitHubRepositoryPicker.Items.Clear();
             _selectedGitHubRepository = null;
+            OpenGitHubRepositoryBrowserButton.IsEnabled = false;
+            ClearGitHubRepositorySelectionButton.IsEnabled = false;
+            GitHubRepositoryContentsList.Items.Clear();
+            GitHubRepositoryFilePreview.Text = string.Empty;
+            GitHubRepositoryBrowserPath.Text = "Repository browser is closed.";
+            GitHubRepositoryBrowserUpButton.IsEnabled = false;
+            GitHubRepositoryFileStatus.Text = "No repository selected.";
             GitHubRepositoryDiscoveryStatus.Text = "No repository selected.";
         }
         catch (Exception exception)
