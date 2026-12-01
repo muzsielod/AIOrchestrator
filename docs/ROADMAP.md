@@ -42,7 +42,7 @@
 - [ ] Candidate selection and fallback across supported cloud providers.
 - [ ] Rate-limit and transient error handling for cloud providers.
 - [x] Read-only usage and quota confidence dashboard with Copilot quota snapshot, explicit Gemini Unknown state, and no inference authorization.
-- [x] One-use explicit Gemini text-generation approval UI; request SHA-256 binds exact prompt/model/configuration, prompt remains session-memory-only, account/model are revalidated before one non-retried request; Gemini remains Unknown cost and requires AskBeforePaid (PR #40).
+- [ ] One-use explicit Gemini text-generation approval UI; request SHA-256 binds exact prompt/model/configuration, prompt remains session-memory-only, account/model are revalidated before one non-retried request; Gemini remains Unknown cost and requires AskBeforePaid (in progress).
 
 ## Phase 4 — GitHub integration
 - [x] GitHub App device-flow user authorization and identity validation; token bundle stored in Windows Credential Manager.

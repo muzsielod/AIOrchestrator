@@ -57,10 +57,9 @@ public sealed class GeminiDeveloperApiConnectionServiceTests
         Assert.Equal(HttpMethod.Post, inferenceHandler.LastRequest!.Method);
         Assert.Equal("/v1beta/models/gemini-3.8-flash:generateContent", inferenceHandler.LastRequest.RequestUri!.AbsolutePath);
         Assert.Equal(apiKey, inferenceHandler.LastRequest.Headers.GetValues("x-goog-api-key").Single());
-        var requestBody = await inferenceHandler.LastRequest.Content!.ReadAsStringAsync();
-        Assert.Contains("system", requestBody);
-        Assert.Contains("hello", requestBody);
-        Assert.DoesNotContain(apiKey, requestBody);
+        Assert.Contains("system", inferenceHandler.LastRequestBody);
+        Assert.Contains("hello", inferenceHandler.LastRequestBody);
+        Assert.DoesNotContain(apiKey, inferenceHandler.LastRequestBody);
     }
 
     [Fact]
@@ -136,15 +135,19 @@ public sealed class GeminiDeveloperApiConnectionServiceTests
     private sealed class CatalogHandler(HttpStatusCode status, string body) : HttpMessageHandler
     {
         public HttpRequestMessage? LastRequest { get; private set; }
+        public string LastRequestBody { get; private set; } = string.Empty;
 
-        protected override Task<HttpResponseMessage> SendAsync(
+        protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
             LastRequest = request;
-            return Task.FromResult(new HttpResponseMessage(status)
+            LastRequestBody = request.Content is null
+                ? string.Empty
+                : await request.Content.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(status)
             {
                 Content = new StringContent(body)
-            });
+            };
         }
     }
 
