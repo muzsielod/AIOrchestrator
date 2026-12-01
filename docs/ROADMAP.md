@@ -26,8 +26,8 @@
 - [ ] Gemini inference after project entitlement, billing state, and positive free quota can be verified reliably.
 - [x] OpenAI project API-key connection and read-only GET /v1/models discovery; no generation/routing, pricing, or free entitlement is inferred (PR #42).
 - [x] Anthropic Developer API key connection and read-only, cursor-paginated GET /v1/models discovery; no generation/routing or billing entitlement is inferred (PR #43).
-- [ ] DeepSeek API adapter.
-- [x] Provider connection UI for read-only Gemini, OpenAI and Anthropic API model-catalog account flows.
+- [x] DeepSeek API-key connection, read-only model discovery and user-triggered read-only balance diagnostic; no inference, free entitlement, or billing authorization is inferred (PR #44).
+- [x] Provider connection UI for read-only Gemini, OpenAI, Anthropic and DeepSeek API model-catalog/balance diagnostic flows.
 - [x] Unified local chat/task UI with bounded in-memory transcript and strict structured response protocol.
 - [x] Local text attachment ingestion policy and untrusted-content framing.
 - [x] WinUI local file picker, attachment preview, removal, and protected-checkpoint disclosure.

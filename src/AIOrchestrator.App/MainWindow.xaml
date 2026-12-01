@@ -337,6 +337,49 @@
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
+                                        <TextBlock Text="DeepSeek API" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect a Developer API key. The key is stored in Windows Credential Manager and validated only with read-only GET /models. The separate balance diagnostic is user-triggered and uses read-only GET /user/balance."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="Balance is not proof of free API usage"
+                                                 Message="The balance endpoint reports sufficiency and separates granted from topped-up funds. Total balance includes both. A positive or sufficient balance can include paid top-ups; granted balance does not prove a free entitlement. The app does not infer billing, disable recharge, or authorize inference from these values. No inference request is made." />
+                                        <HyperlinkButton Content="Create or manage a DeepSeek API key"
+                                                        NavigateUri="https://platform.deepseek.com/api_keys"
+                                                        HorizontalAlignment="Left" />
+                                        <PasswordBox x:Name="DeepSeekApiKeyBox"
+                                                     PlaceholderText="Paste your DeepSeek API key"
+                                                     MaxLength="2048" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectDeepSeekButton"
+                                                    Content="Connect and list models"
+                                                    Click="OnDeepSeekConnectClick" />
+                                            <Button x:Name="DisconnectDeepSeekButton"
+                                                    Content="Disconnect"
+                                                    Click="OnDeepSeekDisconnectClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="DeepSeekConnectionStatus"
+                                                   Text="Not connected"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Read-only model catalog" FontWeight="SemiBold" />
+                                        <StackPanel x:Name="DeepSeekModelItems" Spacing="6" />
+                                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+                                        <TextBlock Text="API balance diagnostic (read-only)" FontWeight="SemiBold" />
+                                        <Button x:Name="RefreshDeepSeekBalanceButton"
+                                                Content="Refresh API balance"
+                                                Click="OnDeepSeekRefreshBalanceClick"
+                                                IsEnabled="False"
+                                                HorizontalAlignment="Left" />
+                                        <TextBlock x:Name="DeepSeekBalanceStatusText"
+                                                   Text="Balance not checked."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock x:Name="DeepSeekBalanceDetailsText"
+                                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
                                         <TextBlock Text="GitHub App account" FontSize="19"
                                                    FontWeight="SemiBold" />
                                         <TextBlock Text="Connect using GitHub's official device authorization flow, then discover installations and explicitly choose a repository. Discovery is read-only and lists only repositories accessible to this user and GitHub App installation."
