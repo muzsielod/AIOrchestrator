@@ -28,7 +28,7 @@ public sealed class GitHubLocalWorkspaceServiceTests
             Assert.Equal(Commit, workspace.HeadCommit);
             Assert.Equal(1, context.TokenRequestCount);
 
-            var clone = Assert.Single(git.Calls.Where(call => call.Arguments.FirstOrDefault() == "clone"));
+            var clone = Assert.Single(git.Calls, call => call.Arguments.FirstOrDefault() == "clone");
             Assert.Equal(AccessToken, clone.AccessToken);
             Assert.False(string.Join(" ", clone.Arguments).Contains(AccessToken, StringComparison.Ordinal));
             Assert.False(string.Join(" ", clone.Arguments).Contains("x-access-token", StringComparison.OrdinalIgnoreCase));
@@ -97,8 +97,8 @@ public sealed class GitHubLocalWorkspaceServiceTests
             Assert.True(Directory.Exists(first.Path));
             Assert.True(Directory.Exists(second.Path));
             var expectedPrefix = workspace.RepositoryDirectory + Path.DirectorySeparatorChar;
-            Assert.True(first.Path.StartsWith(expectedPrefix,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+            Assert.StartsWith(expectedPrefix, first.Path,
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
             Assert.Equal(2, listed.Count);
             Assert.All(listed, worktree => Assert.False(worktree.IsDirty));
 
@@ -157,8 +157,8 @@ public sealed class GitHubLocalWorkspaceServiceTests
 
             Assert.False(Directory.Exists(worktree.Path));
             Assert.True(Directory.Exists(workspace.BareRepositoryPath));
-            var remove = Assert.Single(git.Calls.Where(call =>
-                call.Arguments.Contains("remove") && call.Arguments.Contains(worktree.Path)));
+            var remove = Assert.Single(git.Calls, call =>
+                call.Arguments.Contains("remove") && call.Arguments.Contains(worktree.Path));
             Assert.DoesNotContain("--force", remove.Arguments);
             Assert.Empty(await service.ListDisposableWorktreesAsync(CancellationToken.None));
         }
@@ -215,7 +215,7 @@ public sealed class GitHubLocalWorkspaceServiceTests
             var result = await service.ExecuteApprovedPushAsync(proposal, AccessToken, CancellationToken.None);
             Assert.True(result.RemoteHeadVerified);
             Assert.Equal(Commit, result.RemoteHeadAfterPush);
-            var push = Assert.Single(git.Calls.Where(call => call.Arguments.Contains("push")));
+            var push = Assert.Single(git.Calls, call => call.Arguments.Contains("push"));
             Assert.Equal(new[] { "-C", worktree.Path, "-c", "remote.origin.mirror=false", "-c", "push.followTags=false", "-c", "push.recurseSubmodules=no", "push", "--porcelain", "--no-verify", "--", "origin", "HEAD:refs/heads/feature/publish" }, push.Arguments);
             Assert.Equal(AccessToken, push.AccessToken);
             Assert.DoesNotContain(AccessToken, string.Join(" ", push.Arguments), StringComparison.Ordinal);

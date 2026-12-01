@@ -81,7 +81,7 @@ public sealed class GitHubApprovedPushServiceTests
     [Fact]
     public async Task TokenValidationFailureConsumesTheOneUseApprovalBeforePush()
     {
-        var context = new FakeContext { FailTokenValidation = true };
+        var context = new FakeContext { FailTokenValidationOnCall = 2 };
         var operations = new FakeOperations(Proposal);
         var approvals = new InMemoryApprovalService();
         var service = new GitHubApprovedPushService(context, operations, approvals);
@@ -146,7 +146,7 @@ public sealed class GitHubApprovedPushServiceTests
         public GitHubRepositorySelection? Selection { get; set; } =
             new(123, 456, "example-org/project", "main", false, DateTimeOffset.UtcNow);
         public int TokenValidationCount { get; private set; }
-        public bool FailTokenValidation { get; init; }
+        public int FailTokenValidationOnCall { get; init; } = int.MaxValue;
 
         public Task<GitHubRepositorySelection?> GetSelectedRepositoryAsync(CancellationToken cancellationToken) =>
             Task.FromResult(Selection);
@@ -155,7 +155,7 @@ public sealed class GitHubApprovedPushServiceTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             TokenValidationCount++;
-            if (FailTokenValidation) throw new HttpRequestException("Temporary identity validation failure.");
+            if (TokenValidationCount == FailTokenValidationOnCall) throw new HttpRequestException("Temporary identity validation failure.");
             return Task.FromResult("valid-token");
         }
     }
