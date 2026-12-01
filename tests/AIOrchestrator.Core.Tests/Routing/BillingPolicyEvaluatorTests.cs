@@ -159,7 +159,7 @@ public sealed class BillingPolicyEvaluatorTests
     private static ProviderQuotaEvidence Evidence(
         Guid accountId, string providerId, string modelId, int remaining) =>
         new(accountId, providerId, modelId, remaining, QuotaConfidence.Verified,
-            Now.AddMinutes(-1), Now.AddHours(1), "https://api.example.test/v1/quota");
+            Now.AddMinutes(-1), Now.AddHours(1), "https://api.example.test/v1/quota", true);
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
