@@ -41,7 +41,7 @@ public sealed class OpenAiApprovedInferenceServiceTests
         Assert.Equal(1, traffic.PostCount);
         Assert.Equal(ApprovalState.Executed, await approvals.GetStateAsync(pending.ActionId));
 
-        var post = Assert.Single(traffic.Requests.Where(item => item.Method == HttpMethod.Post));
+        var post = Assert.Single(traffic.Requests, item => item.Method == HttpMethod.Post);
         Assert.Equal("api.openai.com", post.Uri.Host);
         Assert.Equal("/v1/responses", post.Uri.AbsolutePath);
         Assert.Equal("Bearer test-openai-key", post.Authorization);
@@ -261,21 +261,21 @@ public sealed class OpenAiApprovedInferenceServiceTests
 
     private sealed class FakeSecretStore : ISecretStore
     {
-        private readonly Dictionary<string, string> _items = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Items { get; } = new(StringComparer.Ordinal);
 
         public Task<string> StoreAsync(string secret, CancellationToken cancellationToken)
         {
             var reference = Guid.NewGuid().ToString("N");
-            _items.Add(reference, secret);
+            Items.Add(reference, secret);
             return Task.FromResult(reference);
         }
 
         public Task<string?> RetrieveAsync(string referenceId, CancellationToken cancellationToken) =>
-            Task.FromResult(_items.GetValueOrDefault(referenceId));
+            Task.FromResult(Items.GetValueOrDefault(referenceId));
 
         public Task DeleteAsync(string referenceId, CancellationToken cancellationToken)
         {
-            _items.Remove(referenceId);
+            Items.Remove(referenceId);
             return Task.CompletedTask;
         }
     }
