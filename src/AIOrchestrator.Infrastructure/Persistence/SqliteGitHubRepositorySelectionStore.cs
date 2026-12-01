@@ -33,10 +33,10 @@ public sealed class SqliteGitHubRepositorySelectionStore : IGitHubRepositorySele
         ArgumentNullException.ThrowIfNull(selection);
         if (selection.InstallationId <= 0 || selection.RepositoryId <= 0)
             throw new ArgumentOutOfRangeException(nameof(selection), "GitHub installation and repository IDs must be positive.");
+        var nameParts = selection.FullName?.Split('/');
         if (string.IsNullOrWhiteSpace(selection.FullName) || selection.FullName.Length > 300 ||
-            selection.FullName.Any(char.IsControl) ||
-            selection.FullName.Split('/') is not [var owner, var repository] ||
-            string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(repository))
+            selection.FullName.Any(char.IsControl) || nameParts is null || nameParts.Length != 2 ||
+            nameParts.Any(string.IsNullOrWhiteSpace))
             throw new ArgumentException("Repository full name must be a valid owner/repository value.", nameof(selection));
         if (selection.DefaultBranch is { Length: > 255 } ||
             selection.DefaultBranch?.Any(char.IsControl) == true)
