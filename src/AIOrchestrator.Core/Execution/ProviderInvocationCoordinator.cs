@@ -142,15 +142,16 @@ public sealed class ProviderInvocationCoordinator
             !string.Equals(request.ModelId, route.SelectedModelId, StringComparison.Ordinal))
             throw new InvalidOperationException("Route, candidate, and request model/provider must match exactly.");
 
+        if (!_providers.TryGet(route.SelectedProviderId, out var provider) || provider is null)
+            throw new InvalidOperationException("Selected provider is not registered.");
+
         if (candidate.Origin == ProviderCandidateOrigin.ConnectedAccount)
-            candidate = await RevalidateConnectedAccountAsync(candidate, cancellationToken).ConfigureAwait(false);
+            candidate = await RevalidateConnectedAccountAsync(candidate, provider, cancellationToken)
+                .ConfigureAwait(false);
 
         if (!candidate.UserEnabled || !candidate.CredentialAvailable ||
             candidate.Health != ProviderHealth.Available || !candidate.CapabilityFit)
             throw new InvalidOperationException("Provider candidate is no longer eligible for invocation.");
-
-        if (!_providers.TryGet(route.SelectedProviderId, out var provider) || provider is null)
-            throw new InvalidOperationException("Selected provider is not registered.");
 
         var candidateIsLocal = candidate.Origin == ProviderCandidateOrigin.LocalEndpoint;
         if (candidateIsLocal != provider.IsLocalEndpoint)
@@ -222,6 +223,7 @@ public sealed class ProviderInvocationCoordinator
 
     private async Task<ProviderCandidate> RevalidateConnectedAccountAsync(
         ProviderCandidate candidate,
+        IAiProvider provider,
         CancellationToken cancellationToken)
     {
         if (_accounts is null || _credentialAvailability is null || candidate.Account is null)
@@ -251,6 +253,10 @@ public sealed class ProviderInvocationCoordinator
             !string.Equals(current.SecretReferenceId, candidate.Account.SecretReferenceId, StringComparison.Ordinal))
             throw new UnauthorizedAccessException(
                 "The connected provider account or credential reference changed after routing. Refresh the provider catalog and prepare a new request.");
+
+        if (!OfficialAuthenticationPolicy.IsSupported(provider, current.AuthenticationKind))
+            throw new UnauthorizedAccessException(
+                "The provider adapter does not advertise this officially documented authentication method.");
 
         bool credentialAvailable;
         try
