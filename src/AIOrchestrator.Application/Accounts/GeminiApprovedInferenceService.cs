@@ -110,7 +110,7 @@ public sealed class GeminiApprovedInferenceService
         // repeats those checks after consumption immediately before the single generation request.
         var account = await _connection.GetConnectedAccountAsync(cancellationToken).ConfigureAwait(false);
         if (account is null || account.AccountId != pending.AccountId ||
-            account.ConnectionState != Core.Accounts.ProviderConnectionState.Connected ||
+            account.ConnectionState != ProviderConnectionState.Connected ||
             account.Billing != Core.Accounts.BillingState.Unknown ||
             account.Entitlement != Core.Accounts.EntitlementState.Unknown)
             throw new UnauthorizedAccessException("The Gemini account or its billing state changed after approval.");

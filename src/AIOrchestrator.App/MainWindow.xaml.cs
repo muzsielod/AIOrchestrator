@@ -923,7 +923,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var approval = await _runtime.GeminiInference.RequestApprovalAsync(
-                modelId, string.Empty, prompt, 1024, jsonMode: false,
+                modelId, string.Empty, prompt, 1024, false,
                 UsagePolicyMode.AskBeforePaid, CancellationToken.None);
             GeminiInferenceStatusText.Text =
                 $"One-use approval {approval.ActionId} prepared. Request digest: {approval.ActionHash}. " +
@@ -964,7 +964,7 @@ public sealed partial class MainWindow : Window
             var result = await _runtime.GeminiDeveloperApiConnection.ConnectAsync(
                 apiKey, CancellationToken.None);
             GeminiConnectionStatus.Text =
-                "Connected for model discovery. Entitlement: Unknown · Billing: Unknown · inference remains disabled.";
+                "Connected. Entitlement: Unknown · Billing: Unknown · text generation requires one-use approval.";
             DisconnectGeminiButton.IsEnabled = true;
             DisplayGeminiModels(result.Models);
         }
@@ -1005,7 +1005,7 @@ public sealed partial class MainWindow : Window
             DisconnectGeminiButton.IsEnabled = true;
             var models = await _runtime.GeminiDeveloperApiConnection.GetModelsAsync(CancellationToken.None);
             GeminiConnectionStatus.Text =
-                "Credential stored and validated. Entitlement: Unknown · Billing: Unknown · inference remains disabled.";
+                "Credential stored and validated. Entitlement: Unknown · Billing: Unknown · text generation requires one-use approval.";
             DisplayGeminiModels(models);
         }
         catch (Exception exception)
@@ -1041,7 +1041,7 @@ public sealed partial class MainWindow : Window
             });
             GeminiModelItems.Children.Add(new TextBlock
             {
-                Text = $"{model.DisplayName} · {model.ModelId} · Cost: Unknown (blocked)",
+                Text = $"{model.DisplayName} · {model.ModelId} · Cost: Unknown (approval required)",
                 TextWrapping = TextWrapping.Wrap,
                 Opacity = 0.8
             });
