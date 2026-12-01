@@ -1,6 +1,6 @@
 # GitHub App account connection and token lifecycle
 
-The desktop app authenticates a GitHub App user account through GitHub's official OAuth 2.0 Device Authorization Grant. It discovers installations, persists one explicitly selected repository, supports a bounded read-only directory/file browser, and can create a local bare clone with disposable detached worktrees. The only remote write currently implemented is approval-controlled pull-request creation from a branch that already exists on GitHub. Push, issue management, workflow dispatch, and merge actions are not enabled.
+The desktop app authenticates a GitHub App user account through GitHub's official OAuth 2.0 Device Authorization Grant. It discovers installations, persists one explicitly selected repository, supports a bounded read-only directory/file browser, and can create a local bare clone with disposable detached worktrees. The remote writes implemented are approval-controlled pull-request creation and approval-controlled push of one existing local commit to one explicitly selected branch. Issue management, workflow dispatch, and merge actions are not enabled.
 
 ## GitHub App setup
 
@@ -8,8 +8,9 @@ The desktop app authenticates a GitHub App user account through GitHub's officia
 2. Enable **Device Flow** in the GitHub App settings.
 3. Copy the GitHub App **Client ID** (not the App ID or Client Secret) into the Providers page.
 4. Configure **Metadata: read** for installation/repository discovery and **Contents: read** for file preview and local HTTPS clone.
-5. To enable the pull-request feature, also configure **Pull requests: write** and approve the installation permission change in GitHub. This is optional; the read-only discovery, browser, and clone features do not require it.
-6. Connect from AI Orchestrator and enter the one-time verification code at GitHub's official device verification page.
+5. To enable pull-request creation, configure **Pull requests: write** and approve the installation permission change in GitHub.
+6. To enable local commit push, configure **Contents: write** and approve the installation permission change in GitHub. This is optional; read-only discovery, browser, and clone do not require it.
+7. Connect from AI Orchestrator and enter the one-time verification code at GitHub's official device verification page.
 
 AI Orchestrator never modifies GitHub App permissions or approves installation permission changes. The user must make those changes directly in GitHub.
 
@@ -110,7 +111,7 @@ The Providers page can prepare a request to create a pull request from a source 
 
 **One-use failure semantics:** the approval is consumed before identity validation and before the remote POST. If validation fails, no write is sent and a new approval is required after reconnecting. If the POST times out, is canceled, or returns an ambiguous server/network error, inspect the repository's Pull requests in GitHub before asking for another approval; the server may have completed the request even if the client did not receive a valid response. This prevents blind automatic retries and duplicate PR creation.
 
-This milestone does not implement `git push`, issue creation, Actions workflow dispatch, pull-request review submission, or pull-request merge. Those require separate permissions and independently approved actions. No AI provider or AI credits are involved.
+The pull-request milestone does not itself push a branch; local commit push is a separate Contents: write action with its own one-use approval, described below. Issue creation, Actions workflow dispatch, pull-request review submission, and pull-request merge remain unimplemented. No AI provider or AI credits are involved.
 
 ## Explicit limitations
 
@@ -126,11 +127,11 @@ The Providers page now exposes an explicitly user-triggered, read-only discovery
 
 GitHub documents that the repository-list endpoint accepts GitHub App user access tokens and requires the app's repository **Metadata: read** permission. The returned repository set is limited to repositories accessible to both the user and that installation. The app does not create an installation access token and does not request Contents permission for this discovery phase.
 
-Repository metadata is displayed (name, visibility, description/default branch where available) and the explicitly selected repository is persisted in SQLite without credentials. The read-only browser lists one directory at a time and previews UTF-8 text files up to 256 KiB. Each GitHub API repository request and the pull-request write are preceded by a fresh GET `/user` token-lifecycle validation. Git clone uses the separately documented HTTPS flow above; no commits, branches, pushes, issue management, workflow operations, or merge operations are performed.
+Repository metadata is displayed (name, visibility, description/default branch where available) and the explicitly selected repository is persisted in SQLite without credentials. The read-only browser lists one directory at a time and previews UTF-8 text files up to 256 KiB. Each GitHub API repository request and each remote write are preceded by a fresh GET `/user` token-lifecycle validation. Git clone uses the separately documented HTTPS flow above; clone itself does not create commits, switch branches, push, manage issues, trigger workflows, or merge pull requests.
 
 A 401 blocks discovery pending token validation/reconnection; 403 is reported as an access/permission restriction, not as proof that the user authorization was revoked. Pagination is bounded to 2,000 items per discovery operation, and duplicate or malformed records fail closed.
 
-- The only remote write is the explicitly approved pull-request creation endpoint. No push, issue, workflow, review, or merge API is called. The local clone uses only Git's HTTPS read operation.
+- The remote writes are limited to explicitly approved pull-request creation and the fixed, one-branch, non-force local commit push described above. No issue, workflow, review, or merge write is performed. The local clone uses only Git's HTTPS read operation.
 - Validation is performed immediately before each read-only repository API request; no background polling is performed.
 - A GitHub App must be installed on the account or organization and granted access to the selected repositories before its user access token can reach those repositories.
 - Disconnect deletes the locally stored token bundle and account metadata. It does not revoke the authorization or uninstall the GitHub App; revoke it in GitHub Settings → Applications. Local clones and worktrees are retained and are not deleted by disconnect or by clearing repository selection.
@@ -139,3 +140,25 @@ A 401 blocks discovery pending token validation/reconnection; 403 is reported as
 ## Security boundary
 
 The Client ID is public application metadata; no GitHub App Client Secret is requested or stored in this native desktop flow. Device codes and tokens are never written to operational logs or SQLite, and the one-time user code is shown only while authorization is in progress. Token bundles stay in Windows Credential Manager. Provider-account entitlement and billing remain Unknown and cannot authorize AI inference.
+
+
+## Approval-controlled local commit push
+
+The Providers page can prepare a push proposal from a local commit in an application-managed detached worktree. This is a separate write capability from pull-request creation and requires **Contents: write** on the GitHub App. The user must configure that permission in GitHub and approve the installation permission change; the application never changes App permissions itself.
+
+- The worktree must be registered under the selected repository, detached, and clean (no tracked modifications, untracked files, or ignored files).
+- The commit already exists locally. This feature does not create commits, stage files, amend commits, switch branches, or modify the index.
+- The user specifies exactly one destination branch. Branch names are validated before any remote operation.
+- Preparation performs a fresh GitHub token-lifecycle/identity validation, verifies that both origin fetch and push URLs exactly match the canonical selected GitHub repository, reads the current local commit and subject, and reads the destination branch tip with git ls-remote.
+- The approval summary binds the repository, worktree ID, commit SHA and subject, destination branch, canonical remote URL, and observed remote branch SHA. Approval expires after 15 minutes.
+- The Approval Center requires an explicit confirmation. The app atomically consumes the exact approval before revalidating the GitHub identity and selected repository.
+- Immediately before pushing, the app repeats the preflight and refuses to write if the worktree state, HEAD, repository, remote URL, or observed destination branch tip changed.
+- The only write command is a fixed Git push to HEAD:refs/heads/BRANCH, with per-command configuration forcing remote.origin.mirror=false, push.followTags=false, and push.recurseSubmodules=no, plus --porcelain and --no-verify. It targets one branch and contains no force option, branch wildcard, tag push, mirror, delete, or user-supplied command. Git's normal fast-forward rules reject non-fast-forward updates.
+- The GitHub App user token is passed to the Git runner through transient process environment configuration, never as an argument, remote URL, persisted Git config, SQLite value, or log entry.
+- After a successful push exit code, the app performs a read-only ls-remote check. If that follow-up check is unavailable, the result reports that the push was accepted but the remote tip could not be verified.
+- A failed, canceled, or ambiguous push consumes the approval and is never automatically retried. Inspect the remote branch in GitHub before preparing another approval.
+
+The app does not create a commit, push more than one ref, force-update a branch, push tags, create a pull request, dispatch a workflow, or spend AI/provider credits as part of this action. The GitHub App requires repository **Contents: write**, and the authenticated user must have write access to the repository and permission to update the selected branch. Branch protection and repository rules still apply.
+
+- [Git smart HTTP protocol](https://git-scm.com/docs/gitprotocol-http)
+- [git-push](https://git-scm.com/docs/git-push)

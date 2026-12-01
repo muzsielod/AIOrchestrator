@@ -85,6 +85,7 @@ public sealed class OrchestratorRuntime : IDisposable
         GitHubLocalWorkspaces = new GitHubLocalWorkspaceService(
             GitHubRepositories, gitCommandRunner, githubWorkspaceRoot, dotnetTestRunner);
         GitHubPullRequests = new GitHubApprovedPullRequestService(GitHubRepositories, githubAppRepositoryClient, approvals);
+        GitHubPushes = new GitHubApprovedPushService(GitHubRepositories, GitHubLocalWorkspaces, approvals);
     }
 
     public IProviderAccountStore Accounts { get; }
@@ -111,6 +112,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public GitHubAppRepositoryDiscoveryService GitHubRepositories { get; }
     public GitHubLocalWorkspaceService GitHubLocalWorkspaces { get; }
     public GitHubApprovedPullRequestService GitHubPullRequests { get; }
+    public GitHubApprovedPushService GitHubPushes { get; }
     public LocalTaskExecutionService LocalTasks { get; }
     public ChatTaskService ChatTasks { get; }
     public GeminiDeveloperApiConnectionService GeminiDeveloperApiConnection { get; }

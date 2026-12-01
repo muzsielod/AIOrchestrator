@@ -226,11 +226,11 @@
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
                                                  Title="GitHub repository access"
-                                                 Message="Browsing and cloning remain read-only. Pull request creation is the only remote write currently enabled, and it runs only after a one-use, exact-action approval and fresh GitHub identity validation. Push and workflow dispatch remain disabled." />
+                                                 Message="Remote pull-request creation and single-branch local commit push require separate one-use approvals and fresh GitHub identity validation. Push never force-updates history. Workflow dispatch remains disabled." />
                                         <HyperlinkButton Content="Create a GitHub App"
                                                         NavigateUri="https://github.com/settings/apps/new"
                                                         HorizontalAlignment="Left" />
-                                        <TextBlock Text="Enable Device Flow and grant Metadata: read for repository discovery and Contents: read for browsing and local clone. To use pull-request creation, separately grant Pull requests: write in the GitHub App and approve the installation permission change in GitHub. The app never changes these permissions for you. Push and Actions workflow dispatch are not enabled in this milestone."
+                                        <TextBlock Text="Enable Device Flow and grant Metadata: read for repository discovery and Contents: read for browsing and local clone. Pull-request creation requires Pull requests: write. Local commit push requires Contents: write. Both write permissions are optional and must be configured and approved separately in GitHub; the app never changes permissions for you. Actions workflow dispatch is not enabled."
                                                    TextWrapping="Wrap" Opacity="0.75" />
                                         <TextBox x:Name="GitHubAppClientIdBox"
                                                  PlaceholderText="GitHub App client ID" />
@@ -409,6 +409,19 @@
                                                   IsEnabled="False" />
                                           <TextBlock x:Name="GitHubPullRequestStatusText"
                                                      Text="Select a connected GitHub repository to prepare a pull request."
+                                                     TextWrapping="Wrap" />
+                                          <TextBlock Text="Approval-controlled local commit push" FontSize="17" FontWeight="SemiBold" />
+                                          <TextBlock Text="Pushes only the existing HEAD commit from the selected clean detached worktree to one named GitHub branch. The approval records the commit SHA and current remote branch SHA. No force push, branch deletion, tags, or workflow dispatch." TextWrapping="Wrap" Opacity="0.8" />
+                                          <TextBox x:Name="GitHubPushBranchBox"
+                                                   Header="Remote branch to update"
+                                                   PlaceholderText="Defaults to the selected repository's default branch" />
+                                          <Button x:Name="PrepareGitHubPushButton"
+                                                  Content="Request approval to push selected commit"
+                                                  Click="OnPrepareGitHubPushClick"
+                                                  HorizontalAlignment="Left"
+                                                  IsEnabled="False" />
+                                          <TextBlock x:Name="GitHubPushStatusText"
+                                                     Text="Select a clean detached worktree and a remote branch to prepare a push approval."
                                                      TextWrapping="Wrap" />
 </StackPanel>
                                 </Border>

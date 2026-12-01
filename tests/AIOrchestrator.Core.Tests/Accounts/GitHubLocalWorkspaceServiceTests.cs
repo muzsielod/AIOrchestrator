@@ -28,7 +28,7 @@ public sealed class GitHubLocalWorkspaceServiceTests
             Assert.Equal(Commit, workspace.HeadCommit);
             Assert.Equal(1, context.TokenRequestCount);
 
-            var clone = Assert.Single(git.Calls.Where(call => call.Arguments.FirstOrDefault() == "clone"));
+            var clone = Assert.Single(git.Calls, call => call.Arguments.FirstOrDefault() == "clone");
             Assert.Equal(AccessToken, clone.AccessToken);
             Assert.False(string.Join(" ", clone.Arguments).Contains(AccessToken, StringComparison.Ordinal));
             Assert.False(string.Join(" ", clone.Arguments).Contains("x-access-token", StringComparison.OrdinalIgnoreCase));
@@ -97,8 +97,8 @@ public sealed class GitHubLocalWorkspaceServiceTests
             Assert.True(Directory.Exists(first.Path));
             Assert.True(Directory.Exists(second.Path));
             var expectedPrefix = workspace.RepositoryDirectory + Path.DirectorySeparatorChar;
-            Assert.True(first.Path.StartsWith(expectedPrefix,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+            Assert.StartsWith(expectedPrefix, first.Path,
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
             Assert.Equal(2, listed.Count);
             Assert.All(listed, worktree => Assert.False(worktree.IsDirty));
 
@@ -157,8 +157,8 @@ public sealed class GitHubLocalWorkspaceServiceTests
 
             Assert.False(Directory.Exists(worktree.Path));
             Assert.True(Directory.Exists(workspace.BareRepositoryPath));
-            var remove = Assert.Single(git.Calls.Where(call =>
-                call.Arguments.Contains("remove") && call.Arguments.Contains(worktree.Path)));
+            var remove = Assert.Single(git.Calls, call =>
+                call.Arguments.Contains("remove") && call.Arguments.Contains(worktree.Path));
             Assert.DoesNotContain("--force", remove.Arguments);
             Assert.Empty(await service.ListDisposableWorktreesAsync(CancellationToken.None));
         }
@@ -193,6 +193,75 @@ public sealed class GitHubLocalWorkspaceServiceTests
         {
             DeleteRoot(root);
         }
+    }
+
+
+    [Fact]
+    public async Task PushRequiresCleanManagedWorktreeAndUsesOneNonForceBranchRef()
+    {
+        var root = CreateRoot();
+        try
+        {
+            var context = new StubCloneContext(Selection());
+            var git = new StubGitCommandRunner();
+            var service = new GitHubLocalWorkspaceService(context, git, root);
+            await service.CloneSelectedRepositoryAsync(CancellationToken.None);
+            var worktree = await service.CreateDisposableWorktreeAsync(CancellationToken.None);
+            var proposal = await service.PreparePushAsync(worktree.Id, "feature/publish", AccessToken, CancellationToken.None);
+            Assert.Equal(Commit, proposal.CommitSha);
+            Assert.Equal("Add test commit", proposal.CommitSubject);
+            Assert.Equal(StubGitCommandRunner.InitialRemoteHead, proposal.ExpectedRemoteSha);
+
+            var result = await service.ExecuteApprovedPushAsync(proposal, AccessToken, CancellationToken.None);
+            Assert.True(result.RemoteHeadVerified);
+            Assert.Equal(Commit, result.RemoteHeadAfterPush);
+            var push = Assert.Single(git.Calls, call => call.Arguments.Contains("push"));
+            Assert.Equal(new[] { "-C", worktree.Path, "-c", "remote.origin.mirror=false", "-c", "push.followTags=false", "-c", "push.recurseSubmodules=no", "push", "--porcelain", "--no-verify", "--", "origin", "HEAD:refs/heads/feature/publish" }, push.Arguments);
+            Assert.Equal(AccessToken, push.AccessToken);
+            Assert.DoesNotContain(AccessToken, string.Join(" ", push.Arguments), StringComparison.Ordinal);
+            Assert.DoesNotContain("--force", push.Arguments);
+            Assert.DoesNotContain("--all", push.Arguments);
+            Assert.DoesNotContain("--tags", push.Arguments);
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
+    public async Task PushRefusesDirtyWorktreeAndInvalidBranchNames()
+    {
+        var root = CreateRoot();
+        try
+        {
+            var context = new StubCloneContext(Selection());
+            var git = new StubGitCommandRunner();
+            var service = new GitHubLocalWorkspaceService(context, git, root);
+            await service.CloneSelectedRepositoryAsync(CancellationToken.None);
+            var worktree = await service.CreateDisposableWorktreeAsync(CancellationToken.None);
+            git.MarkDirty(worktree.Path);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.PreparePushAsync(worktree.Id, "feature/publish", AccessToken, CancellationToken.None));
+            await Assert.ThrowsAsync<ArgumentException>(() => service.PreparePushAsync(worktree.Id, "../main", AccessToken, CancellationToken.None));
+            Assert.DoesNotContain(git.Calls, call => call.Arguments.Contains("push"));
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
+    public async Task PushRevalidatesRemoteTipAndDoesNotPushWhenItChangedAfterApproval()
+    {
+        var root = CreateRoot();
+        try
+        {
+            var context = new StubCloneContext(Selection());
+            var git = new StubGitCommandRunner();
+            var service = new GitHubLocalWorkspaceService(context, git, root);
+            await service.CloneSelectedRepositoryAsync(CancellationToken.None);
+            var worktree = await service.CreateDisposableWorktreeAsync(CancellationToken.None);
+            var proposal = await service.PreparePushAsync(worktree.Id, "feature/publish", AccessToken, CancellationToken.None);
+            git.RemoteHeadSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.ExecuteApprovedPushAsync(proposal, AccessToken, CancellationToken.None));
+            Assert.DoesNotContain(git.Calls, call => call.Arguments.Contains("push"));
+        }
+        finally { DeleteRoot(root); }
     }
 
     private static GitHubRepositorySelection Selection(string fullName = "octo/example") =>
@@ -239,6 +308,8 @@ public sealed class GitHubLocalWorkspaceServiceTests
         private readonly HashSet<string> _dirtyWorktrees = new(
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
+        public const string InitialRemoteHead = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        public string RemoteHeadSha { get; set; } = InitialRemoteHead;
         public List<GitInvocation> Calls { get; } = [];
 
         public void MarkDirty(string path) => _dirtyWorktrees.Add(Path.GetFullPath(path));
@@ -320,12 +391,32 @@ public sealed class GitHubLocalWorkspaceServiceTests
                 }
             }
 
-            if (args.Length >= 3 && args[0] == "-C" && args[2] == "status")
+            if (args.Length >= 3 && args[0] == "-C")
             {
                 var path = Path.GetFullPath(args[1]);
-                return _dirtyWorktrees.Contains(path)
-                    ? Result("!! ignored-or-modified\n")
-                    : Result(string.Empty);
+                var command = args[2..];
+                if (command.SequenceEqual(new[] { "status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching" }))
+                    return _dirtyWorktrees.Contains(path) ? Result("!! ignored-or-modified\n") : Result(string.Empty);
+                if (command.SequenceEqual(new[] { "remote", "get-url", "origin" }) ||
+                    command.SequenceEqual(new[] { "remote", "get-url", "--push", "origin" }))
+                    return Result("https://github.com/octo/example.git\n");
+                if (command.SequenceEqual(new[] { "rev-parse", "--verify", "HEAD^{commit}" }))
+                    return Result(Commit + "\n");
+                if (command.SequenceEqual(new[] { "show", "-s", "--format=%s", "HEAD" }))
+                    return Result("Add test commit\n");
+                if (command.SequenceEqual(new[] { "ls-remote", "--heads", "origin", "refs/heads/feature/publish" }))
+                    return Result(RemoteHeadSha + "\trefs/heads/feature/publish\n");
+                if (command.Length == 12 && command[0] == "-c" &&
+                    command[1] == "remote.origin.mirror=false" && command[2] == "-c" &&
+                    command[3] == "push.followTags=false" && command[4] == "-c" &&
+                    command[5] == "push.recurseSubmodules=no" && command[6] == "push" &&
+                    command[7] == "--porcelain" && command[8] == "--no-verify" &&
+                    command[9] == "--" && command[10] == "origin" &&
+                    command[11] == "HEAD:refs/heads/feature/publish")
+                {
+                    RemoteHeadSha = Commit;
+                    return Success();
+                }
             }
 
             throw new InvalidOperationException("Unexpected Git command: " + string.Join(" ", args));

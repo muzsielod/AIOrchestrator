@@ -54,7 +54,7 @@
 - [x] Local HTTPS read-only bare clone with transient GitHub App token handling and application-managed detached disposable worktrees; dirty/ignored worktrees cannot be removed.
 - [x] Bounded local diff preview including safe UTF-8 untracked-file previews, plus explicit-confirmation fixed .NET test runner with NuGet.org-only restore, sanitized credential environment, time/output limits.
 - [x] Approval-controlled GitHub pull-request creation from a previously pushed branch; exact 15-minute approval is consumed durably before one POST, identity is revalidated immediately before the write (PR #31).
-- [ ] Approval-controlled local commit push (Contents: write).
+- [x] Approval-controlled local commit push from a clean managed detached worktree to one explicit branch (Contents: write; one-use approval, no force push).
 - [ ] Approval-controlled Actions workflow dispatch (Actions: write).
 
 ## Phase 5 — Collaborative agents
