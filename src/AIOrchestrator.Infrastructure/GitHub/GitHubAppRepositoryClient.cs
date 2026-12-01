@@ -135,7 +135,8 @@ public sealed class GitHubAppRepositoryClient : IDisposable
             throw new InvalidDataException("This file exceeds the 256 KiB preview limit.");
         if (OptionalString(item, "encoding", 16) != "base64")
             throw new InvalidDataException("GitHub did not return a supported base64 text-file representation.");
-        var encoded = RequiredString(item, "content", 400 * 1024);
+        var encoded = OptionalString(item, "content", 400 * 1024)
+            ?? throw new InvalidDataException("GitHub did not return file content.");
         var compact = string.Concat(encoded.Where(ch => !char.IsWhiteSpace(ch)));
         byte[] bytes;
         try { bytes = Convert.FromBase64String(compact); }
@@ -195,7 +196,7 @@ public sealed class GitHubAppRepositoryClient : IDisposable
 
         var result = $"/repos/{Uri.EscapeDataString(repositoryParts[0])}/{Uri.EscapeDataString(repositoryParts[1])}/contents";
         if (string.IsNullOrEmpty(path)) return result;
-        if (path.Length > 1024 || path.StartsWith('/', StringComparison.Ordinal) ||
+        if (path.Length > 1024 || path.StartsWith("/", StringComparison.Ordinal) ||
             path.Contains('\\') || path.Any(char.IsControl))
             throw new ArgumentException("Repository path is invalid.", nameof(path));
         var segments = path.Split('/');
