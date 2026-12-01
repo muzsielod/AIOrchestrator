@@ -152,13 +152,33 @@ public sealed class ProviderInvocationCoordinator
         if (!_providers.TryGet(route.SelectedProviderId, out var provider) || provider is null)
             throw new InvalidOperationException("Selected provider is not registered.");
 
-        // Do a current, read-only health probe after account and credential revalidation.
+        // Do current, read-only provider probes after account and credential revalidation.
         var liveStatus = await provider.CheckHealthAsync(cancellationToken).ConfigureAwait(false);
         if (liveStatus.Health != ProviderHealth.Available)
             throw new UnauthorizedAccessException(
                 $"Provider invocation denied because current provider health is {liveStatus.Health}.");
 
         candidate = candidate with { Health = liveStatus.Health };
+        if (candidate.Origin == ProviderCandidateOrigin.ConnectedAccount)
+        {
+            // Model listing is metadata-only. Re-evaluate the exact model's current cost class
+            // and capabilities so a stale routing plan cannot retain a former FreeVerified label.
+            var liveModels = await provider.GetModelsAsync(cancellationToken).ConfigureAwait(false);
+            var liveModel = liveModels.FirstOrDefault(model =>
+                string.Equals(model.ProviderId, route.SelectedProviderId, StringComparison.Ordinal) &&
+                string.Equals(model.ModelId, route.SelectedModelId, StringComparison.Ordinal));
+            if (liveModel is null)
+                throw new UnauthorizedAccessException(
+                    "The selected connected-provider model is no longer present in the current model catalog.");
+
+            if (!liveModel.Capabilities.TextInput || !liveModel.Capabilities.TextOutput ||
+                HasCapabilityRegression(candidate.Model.Capabilities, liveModel.Capabilities))
+                throw new UnauthorizedAccessException(
+                    "The selected connected-provider model's current capabilities no longer satisfy its approved routing descriptor.");
+
+            candidate = candidate with { Model = liveModel };
+        }
+
         var billing = _billingPolicy.Evaluate(candidate, policy);
         if (billing.Disposition == BillingDisposition.Denied)
             throw new UnauthorizedAccessException($"Provider invocation denied by billing policy. {billing.Reason}");
@@ -184,6 +204,16 @@ public sealed class ProviderInvocationCoordinator
             yield return chunk;
         }
     }
+
+    private static bool HasCapabilityRegression(
+        ModelCapabilities planned,
+        ModelCapabilities current) =>
+        (planned.ImageInput && !current.ImageInput) ||
+        (planned.FileInput && !current.FileInput) ||
+        (planned.ToolCalling && !current.ToolCalling) ||
+        (planned.Streaming && !current.Streaming) ||
+        (planned.ContextWindowTokens is int plannedContext &&
+         (current.ContextWindowTokens is not int currentContext || currentContext < plannedContext));
 
     private async Task<ProviderCandidate> RevalidateConnectedAccountAsync(
         ProviderCandidate candidate,
