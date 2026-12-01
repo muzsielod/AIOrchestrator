@@ -13,6 +13,7 @@ using AIOrchestrator.Infrastructure.Diagnostics;
 using AIOrchestrator.Infrastructure.GoogleCloud;
 using AIOrchestrator.Infrastructure.GitHub;
 using AIOrchestrator.Infrastructure.Git;
+using AIOrchestrator.Infrastructure.Execution;
 using AIOrchestrator.Infrastructure.Persistence;
 using AIOrchestrator.Infrastructure.Providers;
 using AIOrchestrator.Infrastructure.Security;
@@ -45,6 +46,7 @@ public sealed class OrchestratorRuntime : IDisposable
         GitHubAppRepositoryClient githubAppRepositoryClient,
         IGitHubRepositorySelectionStore githubRepositorySelectionStore,
         IGitCommandRunner gitCommandRunner,
+        ILocalDotnetTestRunner dotnetTestRunner,
         string githubWorkspaceRoot)
     {
         Accounts = accounts;
@@ -81,7 +83,7 @@ public sealed class OrchestratorRuntime : IDisposable
         GitHubRepositories = new GitHubAppRepositoryDiscoveryService(
             accounts, secrets, _githubAppTokens, _githubAppRepositoryClient, githubRepositorySelectionStore);
         GitHubLocalWorkspaces = new GitHubLocalWorkspaceService(
-            GitHubRepositories, gitCommandRunner, githubWorkspaceRoot);
+            GitHubRepositories, gitCommandRunner, githubWorkspaceRoot, dotnetTestRunner);
     }
 
     public IProviderAccountStore Accounts { get; }
@@ -170,6 +172,7 @@ public sealed class OrchestratorRuntime : IDisposable
         var githubAppRepositoryClient = new GitHubAppRepositoryClient();
         var githubRepositorySelectionStore = new SqliteGitHubRepositorySelectionStore(database);
         IGitCommandRunner gitCommandRunner = new GitCommandRunner();
+        ILocalDotnetTestRunner dotnetTestRunner = new LocalDotnetTestRunner();
 
         // The default worker is enabled only for the local Ollama route, whose probe is
         // read-only and whose executor always re-enters LocalTaskExecutionService in FreeOnly.
@@ -205,7 +208,7 @@ public sealed class OrchestratorRuntime : IDisposable
             geminiDeveloperApiConnection, googleCloudBillingConnection, googleCloudOAuth,
             googleCloudBillingReader, operationalLogger, copilotConnection,
             githubAppConnection, githubAppDeviceFlow, githubAppRepositoryClient, githubRepositorySelectionStore,
-            gitCommandRunner, Path.Combine(root, "Workspaces", "GitHub"));
+            gitCommandRunner, dotnetTestRunner, Path.Combine(root, "Workspaces", "GitHub"));
         try
         {
             operationalLogger.WriteAsync(new OperationalLogEvent(Guid.NewGuid(),

@@ -36,6 +36,8 @@ The Application layer validates the explicitly selected repository and manages a
 
 Local repository data lives below the user's AI Orchestrator workspace directory. SQLite stores only repository selection metadata; source files and Git objects stay in the local filesystem.
 
+Local review is read-only and bounded: Git diff output is capped, and untracked previews include only small UTF-8 text files contained within a managed detached worktree. The local .NET test runner starts a fixed `dotnet test AIOrchestrator.sln --configuration Release` command without a shell, restores packages only from the public NuGet.org feed, applies a fifteen-minute timeout, and caps output. The UI requires explicit per-run confirmation. This is not a security sandbox: MSBuild targets and tests execute locally and may access the network, so users should run tests only for repositories they trust. The package restore is constrained to NuGet.org and does not use AI providers or consume AI-provider credits.
+
 ## Initial domain contracts
 IAiProvider, IProviderRegistry, IProviderRouter, ICostPolicy, ICredentialStore, IApprovalService, ITaskOrchestrator, IGitHubService and IWorkspaceExecutor.
 

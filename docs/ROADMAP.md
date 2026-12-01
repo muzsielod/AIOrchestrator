@@ -52,7 +52,7 @@
 - [x] Persist one explicitly selected GitHub repository (metadata only; no credentials in SQLite).
 - [x] Read-only repository browser for directories and bounded UTF-8 text previews (Contents: read only).
 - [x] Local HTTPS read-only bare clone with transient GitHub App token handling and application-managed detached disposable worktrees; dirty/ignored worktrees cannot be removed.
-- [ ] Diff preview and test runner.
+- [x] Bounded local diff preview including safe UTF-8 untracked-file previews, plus explicit-confirmation fixed .NET test runner with NuGet.org-only restore, sanitized credential environment, time/output limits.
 - [ ] Approval-controlled push, PR and workflow dispatch.
 
 ## Phase 5 — Collaborative agents

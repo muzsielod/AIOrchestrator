@@ -357,6 +357,40 @@
                                                   Click="OnRemoveGitHubWorktreeClick"
                                                   HorizontalAlignment="Left"
                                                   IsEnabled="False" />
+                                          <StackPanel Orientation="Horizontal" Spacing="8">
+                                              <Button x:Name="PreviewGitHubWorktreeDiffButton"
+                                                      Content="Preview local diff"
+                                                      Click="OnPreviewGitHubWorktreeDiffClick"
+                                                      IsEnabled="False" />
+                                              <Button x:Name="RunGitHubWorktreeTestsButton"
+                                                      Content="Run tests (no restore)"
+                                                      Click="OnRunGitHubWorktreeTestsClick"
+                                                      IsEnabled="False" />
+                                              <Button x:Name="CancelGitHubWorktreeTestsButton"
+                                                      Content="Cancel tests"
+                                                      Click="OnCancelGitHubWorktreeTestsClick"
+                                                      IsEnabled="False" />
+                                          </StackPanel>
+                                          <TextBlock x:Name="GitHubWorktreeReviewStatusText"
+                                                     Text="Select a detached worktree to inspect changes or run its tests."
+                                                     TextWrapping="Wrap" />
+                                          <ScrollViewer MaxHeight="360"
+                                                        HorizontalScrollBarVisibility="Auto"
+                                                        VerticalScrollBarVisibility="Auto">
+                                              <TextBlock x:Name="GitHubWorktreeDiffPreviewText"
+                                                         FontFamily="Consolas"
+                                                         TextWrapping="NoWrap"
+                                                         IsTextSelectionEnabled="True" />
+                                          </ScrollViewer>
+                                          <TextBlock Text="Test output" FontWeight="SemiBold" />
+                                          <ScrollViewer MaxHeight="260"
+                                                        HorizontalScrollBarVisibility="Auto"
+                                                        VerticalScrollBarVisibility="Auto">
+                                              <TextBlock x:Name="GitHubWorktreeTestOutputText"
+                                                         FontFamily="Consolas"
+                                                         TextWrapping="NoWrap"
+                                                         IsTextSelectionEnabled="True" />
+                                          </ScrollViewer>
 </StackPanel>
                                 </Border>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"

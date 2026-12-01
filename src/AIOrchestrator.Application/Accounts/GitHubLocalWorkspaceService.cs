@@ -1,6 +1,7 @@
 using System.Globalization;
 using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Infrastructure.Git;
+using AIOrchestrator.Infrastructure.Execution;
 
 namespace AIOrchestrator.Application.Accounts;
 
@@ -31,7 +32,7 @@ public sealed record GitHubDisposableWorktreeInfo(
 /// GitHub repository. The Git repository metadata is the source of truth; no credentials
 /// or source contents are copied into SQLite.
 /// </summary>
-public sealed class GitHubLocalWorkspaceService
+public sealed partial class GitHubLocalWorkspaceService
 {
     private const int MaximumWorktrees = 64;
     private static readonly TimeSpan CloneTimeout = TimeSpan.FromMinutes(15);
@@ -45,10 +46,12 @@ public sealed class GitHubLocalWorkspaceService
     public GitHubLocalWorkspaceService(
         IGitHubRepositoryCloneContext repositoryContext,
         IGitCommandRunner git,
-        string workspaceRoot)
+        string workspaceRoot,
+        ILocalDotnetTestRunner? dotnetTestRunner = null)
     {
         _repositoryContext = repositoryContext ?? throw new ArgumentNullException(nameof(repositoryContext));
         _git = git ?? throw new ArgumentNullException(nameof(git));
+        _dotnetTestRunner = dotnetTestRunner;
         ArgumentException.ThrowIfNullOrWhiteSpace(workspaceRoot);
         _workspaceRoot = Path.GetFullPath(workspaceRoot);
     }
