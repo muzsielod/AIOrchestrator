@@ -93,17 +93,15 @@ Set-Content -LiteralPath $canaryPath -Value 'must-survive-upgrade-and-uninstall'
 
 try {
     Write-Host 'Installing version 0.1.0 per-user...'
+    $installedByTest = $true
     Invoke-Installer -Path $baseInstaller -Arguments @(
         '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/TASKS=desktopicon'
     )
-    $installedByTest = $true
     Assert-Exists (Join-Path $installDirectory 'AIOrchestrator.App.exe') 'Installed executable'
     Assert-Exists (Join-Path $installDirectory 'unins000.exe') 'Per-user uninstaller'
     Assert-Exists $startMenuShortcut 'Start Menu shortcut'
     Assert-Exists $desktopShortcut 'Optional desktop shortcut'
-    if ((Get-ProductRegistration).DisplayVersion -ne '0.1.0') {
-        throw 'The per-user uninstall registration did not report version 0.1.0.'
-    }
+    Assert-RegisteredVersion '0.1.0'
 
     Write-Host 'Compiling version 0.1.1 for the in-place upgrade check...'
     & $compiler '/DAppVersion=0.1.1' "/DPublishDir=$publishDirectory" $installerScript
@@ -115,9 +113,7 @@ try {
         '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'
     )
     Assert-Exists (Join-Path $installDirectory 'AIOrchestrator.App.exe') 'Upgraded executable'
-    if ((Get-ProductRegistration).DisplayVersion -ne '0.1.1') {
-        throw 'The in-place upgrade did not update the uninstall registration to version 0.1.1.'
-    }
+    Assert-RegisteredVersion '0.1.1'
     Assert-Exists $canaryPath 'User data canary after in-place upgrade'
 
     Write-Host 'Uninstalling the upgraded per-user installation...'
