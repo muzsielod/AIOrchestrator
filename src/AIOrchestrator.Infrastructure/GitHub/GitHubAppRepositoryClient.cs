@@ -155,7 +155,7 @@ public sealed class GitHubAppRepositoryClient : IDisposable
             try { text = new UTF8Encoding(false, true).GetString(bytes); }
             catch (DecoderFallbackException)
             { throw new InvalidDataException("Only valid UTF-8 text files can be previewed."); }
-            if (text.Any(character => char.IsControl(character) && character is not ('\\r' or '\\n' or '\\t')))
+            if (text.Any(character => char.IsControl(character) && character is not ('\r' or '\n' or '\t')))
                 throw new InvalidDataException("Text files containing unsupported control characters cannot be previewed.");
             return new GitHubRepositoryFile(name, returnedPath, sha, size, text);
         }
