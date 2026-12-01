@@ -47,7 +47,7 @@
 ## Phase 4 — GitHub integration
 - [x] GitHub App device-flow user authorization and identity validation; token bundle stored in Windows Credential Manager.
 - [x] Refresh rotating GitHub user-token pairs and explicitly validate identity; classify invalid authorization separately from transient/access-restriction failures.
-- [ ] Require a successful token-lifecycle preflight immediately before every repository API request; add server-side webhook handling only if a trusted receiver is introduced.
+- [x] Require a successful token-lifecycle preflight immediately before every repository API request; each discovery page, browser read, clone token acquisition, PR write, commit push, and workflow dispatch validates identity immediately before use. No webhook receiver is introduced.
 - [x] Discover GitHub App installations and let the user explicitly select a repository (read-only metadata; session-scoped selection).
 - [x] Persist one explicitly selected GitHub repository (metadata only; no credentials in SQLite).
 - [x] Read-only repository browser for directories and bounded UTF-8 text previews (Contents: read only).
