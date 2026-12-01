@@ -2,7 +2,7 @@ name: .NET Core
 
 on:
   pull_request:
-    branches: [main, feature/application-runtime-ollama]
+    branches: [main, 'feature/**']
   push:
     branches: [main, feature/core-foundation]
 

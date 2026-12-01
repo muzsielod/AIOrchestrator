@@ -25,6 +25,7 @@ public sealed partial class MainWindow : Window
     private OrchestratorRuntime? _runtime;
     private bool _chatBusy;
     private CancellationTokenSource? _githubConnectionCancellation;
+    private GitHubAppRepository? _selectedGitHubRepository;
 
     public MainWindow()
     {
@@ -162,6 +163,34 @@ public sealed partial class MainWindow : Window
 
     private async void OnGitHubAppValidateClick(object sender, RoutedEventArgs e) =>
         await ValidateGitHubAppAsync();
+
+    private async void OnDiscoverGitHubInstallationsClick(object sender, RoutedEventArgs e) =>
+        await DiscoverGitHubInstallationsAsync();
+
+    private async void OnListGitHubRepositoriesClick(object sender, RoutedEventArgs e) =>
+        await ListGitHubRepositoriesAsync();
+
+    private void OnGitHubInstallationSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ListGitHubRepositoriesButton.IsEnabled = GitHubInstallationPicker.SelectedItem is ComboBoxItem;
+        GitHubRepositoryPicker.Items.Clear();
+        SelectGitHubRepositoryButton.IsEnabled = false;
+        _selectedGitHubRepository = null;
+        GitHubRepositoryDiscoveryStatus.Text = "Choose an installation, then list its accessible repositories.";
+    }
+
+    private void OnGitHubRepositorySelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        SelectGitHubRepositoryButton.IsEnabled = GitHubRepositoryPicker.SelectedItem is ComboBoxItem;
+
+    private void OnSelectGitHubRepositoryClick(object sender, RoutedEventArgs e)
+    {
+        if ((GitHubRepositoryPicker.SelectedItem as ComboBoxItem)?.Tag is not GitHubAppRepository repository)
+            return;
+        _selectedGitHubRepository = repository;
+        GitHubRepositoryDiscoveryStatus.Text =
+            $"Selected for this app session: {_selectedGitHubRepository.FullName} · {(_selectedGitHubRepository.IsPrivate ? "Private" : "Public")}. " +
+            "Selection is local only; no repository content has been read or changed.";
+    }
 
     private void OnGitHubAppConnectCancelClick(object sender, RoutedEventArgs e) =>
         _githubConnectionCancellation?.Cancel();
@@ -341,6 +370,7 @@ public sealed partial class MainWindow : Window
                 $"Connected as {result.Account.DisplayName}. Token bundle stored in Windows Credential Manager. No repositories have been selected or accessed.";
             DisconnectGitHubAppButton.IsEnabled = true;
             ValidateGitHubAppButton.IsEnabled = true;
+            DiscoverGitHubInstallationsButton.IsEnabled = true;
             GitHubDeviceVerificationLink.Visibility = Visibility.Collapsed;
             GitHubDeviceCodeText.Text = string.Empty;
         }
@@ -371,8 +401,12 @@ public sealed partial class MainWindow : Window
             var account = await _runtime.GitHubAppConnection.GetConnectedAccountAsync(CancellationToken.None);
             var connected = account is not null;
             DisconnectGitHubAppButton.IsEnabled = connected;
+            DiscoverGitHubInstallationsButton.IsEnabled = connected &&
+                account!.ConnectionState == ProviderConnectionState.Connected;
             ValidateGitHubAppButton.IsEnabled = connected &&
                 account!.ConnectionState is ProviderConnectionState.Connected or ProviderConnectionState.TemporarilyUnavailable;
+            DiscoverGitHubInstallationsButton.IsEnabled = connected &&
+                account!.ConnectionState == ProviderConnectionState.Connected;
             GitHubAppConnectionStatus.Text = account?.ConnectionState switch
             {
                 ProviderConnectionState.Connected =>
@@ -412,6 +446,7 @@ public sealed partial class MainWindow : Window
                 _ => "No GitHub account is connected."
             };
             DisconnectGitHubAppButton.IsEnabled = result.Status != GitHubAppCredentialStatus.NotConnected;
+            DiscoverGitHubInstallationsButton.IsEnabled = result.Status == GitHubAppCredentialStatus.Valid;
             ValidateGitHubAppButton.IsEnabled =
                 result.Status is GitHubAppCredentialStatus.Valid or
                     GitHubAppCredentialStatus.AccessRestricted or
@@ -424,6 +459,87 @@ public sealed partial class MainWindow : Window
             ValidateGitHubAppButton.IsEnabled = true;
             GitHubAppConnectionStatus.Text = "GitHub identity validation did not complete.";
             ShowError("Could not validate GitHub account", exception.Message);
+        }
+    }
+
+    private async Task DiscoverGitHubInstallationsAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        DiscoverGitHubInstallationsButton.IsEnabled = false;
+        GitHubRepositoryDiscoveryStatus.Text = "Validating GitHub identity and discovering installations…";
+        GitHubInstallationPicker.Items.Clear();
+        GitHubRepositoryPicker.Items.Clear();
+        SelectGitHubRepositoryButton.IsEnabled = false;
+        _selectedGitHubRepository = null;
+        try
+        {
+            var installations = await _runtime.GitHubRepositories.ListInstallationsAsync(CancellationToken.None);
+            foreach (var installation in installations.OrderBy(item => item.AccountLogin, StringComparer.OrdinalIgnoreCase))
+            {
+                GitHubInstallationPicker.Items.Add(new ComboBoxItem
+                {
+                    Content = $"{installation.AccountLogin} ({installation.TargetType}) · {installation.RepositorySelection} repositories · Metadata: {installation.MetadataPermission}",
+                    Tag = installation
+                });
+            }
+
+            GitHubRepositoryDiscoveryStatus.Text = installations.Count == 0
+                ? "No GitHub App installations are available to this user. Install the GitHub App on an account or organization, then retry."
+                : $"Found {installations.Count} installation(s). Select one to list only repositories accessible to both that installation and your GitHub user account.";
+        }
+        catch (Exception exception)
+        {
+            GitHubRepositoryDiscoveryStatus.Text = "Installation discovery failed; no repository access was performed.";
+            ShowError("Could not discover GitHub installations", exception.Message);
+        }
+        finally
+        {
+            DiscoverGitHubInstallationsButton.IsEnabled = true;
+        }
+    }
+
+    private async Task ListGitHubRepositoriesAsync()
+    {
+        if (_runtime is null ||
+            (GitHubInstallationPicker.SelectedItem as ComboBoxItem)?.Tag is not GitHubAppInstallation installation)
+            return;
+
+        ListGitHubRepositoriesButton.IsEnabled = false;
+        GitHubRepositoryPicker.Items.Clear();
+        SelectGitHubRepositoryButton.IsEnabled = false;
+        _selectedGitHubRepository = null;
+        GitHubRepositoryDiscoveryStatus.Text = $"Validating GitHub identity and listing repositories for {installation.AccountLogin}…";
+        try
+        {
+            var repositories = await _runtime.GitHubRepositories.ListRepositoriesAsync(
+                installation.Id, CancellationToken.None);
+            foreach (var repository in repositories.OrderBy(item => item.FullName, StringComparer.OrdinalIgnoreCase))
+            {
+                GitHubRepositoryPicker.Items.Add(new ComboBoxItem
+                {
+                    Content = $"{repository.FullName} · {(repository.IsPrivate ? "Private" : "Public")}" +
+                        (string.IsNullOrWhiteSpace(repository.DefaultBranch) ? string.Empty : $" · {repository.DefaultBranch}"),
+                    Tag = repository
+                });
+            }
+
+            GitHubRepositoryDiscoveryStatus.Text = repositories.Count == 0
+                ? "This installation currently exposes no repositories to the connected user."
+                : $"Found {repositories.Count} accessible repository/repositories. Choose one and explicitly select it. No repository contents have been read.";
+        }
+        catch (Exception exception)
+        {
+            GitHubRepositoryDiscoveryStatus.Text = "Repository listing failed; the selected repository was cleared.";
+            ShowError("Could not list GitHub repositories", exception.Message);
+        }
+        finally
+        {
+            ListGitHubRepositoriesButton.IsEnabled = true;
         }
     }
 
@@ -449,6 +565,11 @@ public sealed partial class MainWindow : Window
             GitHubDeviceCodeText.Text = string.Empty;
             DisconnectGitHubAppButton.IsEnabled = false;
             ValidateGitHubAppButton.IsEnabled = false;
+            DiscoverGitHubInstallationsButton.IsEnabled = false;
+            GitHubInstallationPicker.Items.Clear();
+            GitHubRepositoryPicker.Items.Clear();
+            _selectedGitHubRepository = null;
+            GitHubRepositoryDiscoveryStatus.Text = "No repository selected.";
         }
         catch (Exception exception)
         {

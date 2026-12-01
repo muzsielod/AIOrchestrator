@@ -25,6 +25,7 @@ public sealed class OrchestratorRuntime : IDisposable
     private readonly GoogleCloudProjectBillingReader _googleCloudBillingReader;
     private readonly GitHubAppDeviceFlowClient _githubAppDeviceFlow;
     private readonly GitHubAppTokenLifecycleService _githubAppTokens;
+    private readonly GitHubAppRepositoryClient _githubAppRepositoryClient;
 
     private OrchestratorRuntime(
         IProviderAccountStore accounts, ISecretStore secrets, IApprovalService approvals,
@@ -39,7 +40,8 @@ public sealed class OrchestratorRuntime : IDisposable
         JsonlOperationalLogger operationalLogger,
         ProviderAccountConnectionService? githubCopilotAccountConnection,
         GitHubAppConnectionService githubAppConnection,
-        GitHubAppDeviceFlowClient githubAppDeviceFlow)
+        GitHubAppDeviceFlowClient githubAppDeviceFlow,
+        GitHubAppRepositoryClient githubAppRepositoryClient)
     {
         Accounts = accounts;
         Secrets = secrets;
@@ -71,6 +73,9 @@ public sealed class OrchestratorRuntime : IDisposable
         GitHubAppConnection = githubAppConnection;
         _githubAppDeviceFlow = githubAppDeviceFlow;
         _githubAppTokens = new GitHubAppTokenLifecycleService(accounts, secrets, githubAppDeviceFlow);
+        _githubAppRepositoryClient = githubAppRepositoryClient;
+        GitHubRepositories = new GitHubAppRepositoryDiscoveryService(
+            accounts, secrets, _githubAppTokens, _githubAppRepositoryClient);
     }
 
     public IProviderAccountStore Accounts { get; }
@@ -94,6 +99,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public ProviderAccountConnectionService? GitHubCopilotAccountConnection { get; }
     public GitHubAppConnectionService GitHubAppConnection { get; }
     public GitHubAppTokenLifecycleService GitHubAppTokens => _githubAppTokens;
+    public GitHubAppRepositoryDiscoveryService GitHubRepositories { get; }
     public LocalTaskExecutionService LocalTasks { get; }
     public ChatTaskService ChatTasks { get; }
     public GeminiDeveloperApiConnectionService GeminiDeveloperApiConnection { get; }
@@ -154,6 +160,7 @@ public sealed class OrchestratorRuntime : IDisposable
             accounts, secrets, googleCloudOAuth, googleCloudBillingReader);
         var githubAppDeviceFlow = new GitHubAppDeviceFlowClient();
         var githubAppConnection = new GitHubAppConnectionService(accounts, secrets, githubAppDeviceFlow);
+        var githubAppRepositoryClient = new GitHubAppRepositoryClient();
 
         // The default worker is enabled only for the local Ollama route, whose probe is
         // read-only and whose executor always re-enters LocalTaskExecutionService in FreeOnly.
@@ -188,7 +195,7 @@ public sealed class OrchestratorRuntime : IDisposable
             resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
             geminiDeveloperApiConnection, googleCloudBillingConnection, googleCloudOAuth,
             googleCloudBillingReader, operationalLogger, copilotConnection,
-            githubAppConnection, githubAppDeviceFlow);
+            githubAppConnection, githubAppDeviceFlow, githubAppRepositoryClient);
         try
         {
             operationalLogger.WriteAsync(new OperationalLogEvent(Guid.NewGuid(),
@@ -211,6 +218,7 @@ public sealed class OrchestratorRuntime : IDisposable
         _googleCloudOAuth.Dispose();
         _googleCloudBillingReader.Dispose();
         _githubAppTokens.Dispose();
+        _githubAppRepositoryClient.Dispose();
         _githubAppDeviceFlow.Dispose();
         await _operationalLogger.DisposeAsync().ConfigureAwait(false);
     }
