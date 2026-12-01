@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Core.Routing;
@@ -51,10 +52,10 @@ public sealed class GeminiApprovedInferenceService
             throw new ArgumentOutOfRangeException(nameof(maxOutputTokens));
 
         var account = await _connection.GetConnectedAccountAsync(cancellationToken).ConfigureAwait(false);
-        if (account is null || account.ConnectionState != Core.Accounts.ProviderConnectionState.Connected)
+        if (account is null || account.ConnectionState != ProviderConnectionState.Connected)
             throw new UnauthorizedAccessException("Connect a Gemini Developer API account before requesting inference.");
-        if (account.Billing != Core.Accounts.BillingState.Unknown ||
-            account.Entitlement != Core.Accounts.EntitlementState.Unknown)
+        if (account.Billing != BillingState.Unknown ||
+            account.Entitlement != EntitlementState.Unknown)
             throw new UnauthorizedAccessException("Gemini inference is restricted to accounts whose billing and entitlement remain Unknown.");
 
         var models = await _connection.GetModelsAsync(cancellationToken).ConfigureAwait(false);

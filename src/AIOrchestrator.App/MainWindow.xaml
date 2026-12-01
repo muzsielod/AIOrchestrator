@@ -245,9 +245,31 @@
                                         <TextBlock x:Name="GeminiConnectionStatus"
                                                    Text="Not connected"
                                                    TextWrapping="Wrap" Opacity="0.8" />
-                                        <TextBlock Text="Discovered text-generation models (catalog only)"
+                                        <TextBlock Text="Discovered text-generation models"
                                                    FontWeight="SemiBold" />
                                         <StackPanel x:Name="GeminiModelItems" Spacing="6" />
+                                        <Divider />
+                                        <TextBlock Text="One-use approved text generation" FontWeight="SemiBold" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="This request may incur Google API charges"
+                                                 Message="Entitlement, billing state, and free quota remain Unknown. Each request requires a separate approval. Check Google AI Studio billing and data-use terms before sending any prompt. No automatic retry or provider failover is performed." />
+                                        <ComboBox x:Name="GeminiInferenceModelPicker"
+                                                  PlaceholderText="Select a Gemini model" />
+                                        <TextBox x:Name="GeminiInferencePromptBox"
+                                                 PlaceholderText="Enter a prompt to send only after approval"
+                                                 AcceptsReturn="True" TextWrapping="Wrap"
+                                                 MinHeight="100" MaxLength="65536" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="PrepareGeminiInferenceButton"
+                                                    Content="Prepare one-use approval"
+                                                    Click="OnPrepareGeminiInferenceClick"
+                                                    IsEnabled="False" />
+                                            <Button Content="Open approval center"
+                                                    Click="OnOpenApprovalsClick" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="GeminiInferenceStatusText" TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock x:Name="GeminiInferenceOutputText" TextWrapping="Wrap"
+                                                   IsTextSelectionEnabled="True" />
                                     </StackPanel>
                                 </Border>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
