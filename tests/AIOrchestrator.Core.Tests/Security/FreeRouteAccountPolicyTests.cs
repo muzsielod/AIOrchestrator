@@ -104,6 +104,10 @@ public sealed class FreeRouteAccountPolicyTests
             Evaluate(account, model, fresh with { ObservedAt = Now.AddSeconds(1) }).Failure);
         Assert.Equal(AccountEligibilityFailure.FreeQuotaEvidenceSourceInvalid,
             Evaluate(account, model, fresh with { EvidenceUri = "http://provider.example/quota" }).Failure);
+        Assert.Equal(AccountEligibilityFailure.FreeQuotaEvidenceSourceInvalid,
+            Evaluate(account, model, fresh with { IsOfficiallyDocumented = false }).Failure);
+        Assert.Equal(AccountEligibilityFailure.FreeQuotaEvidenceStale,
+            Evaluate(account, model, fresh with { ResetsAt = Now.AddSeconds(-1) }).Failure);
     }
 
     [Fact]
