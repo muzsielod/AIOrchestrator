@@ -363,7 +363,7 @@
                                                       Click="OnPreviewGitHubWorktreeDiffClick"
                                                       IsEnabled="False" />
                                               <Button x:Name="RunGitHubWorktreeTestsButton"
-                                                      Content="Run tests (no restore)"
+                                                      Content="Run tests"
                                                       Click="OnRunGitHubWorktreeTestsClick"
                                                       IsEnabled="False" />
                                               <Button x:Name="CancelGitHubWorktreeTestsButton"
