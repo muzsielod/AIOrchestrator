@@ -1,3 +1,4 @@
+using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Providers;
 
 namespace AIOrchestrator.Core.Routing;
@@ -16,6 +17,16 @@ public sealed record TaskRequirements(
     int? EstimatedContextTokens,
     string TaskCategory);
 
+/// <summary>
+/// Local endpoints do not have a provider account. Every cloud/provider-hosted route
+/// must carry the connected account used to authenticate the exact model request.
+/// </summary>
+public enum ProviderCandidateOrigin
+{
+    LocalEndpoint,
+    ConnectedAccount
+}
+
 public sealed record ProviderCandidate(
     ModelDescriptor Model,
     ProviderHealth Health,
@@ -23,7 +34,12 @@ public sealed record ProviderCandidate(
     bool UserEnabled,
     bool CapabilityFit,
     int? RemainingQuota,
-    QuotaConfidence QuotaConfidence);
+    QuotaConfidence QuotaConfidence)
+{
+    public ProviderCandidateOrigin Origin { get; init; } = ProviderCandidateOrigin.ConnectedAccount;
+    public ProviderAccount? Account { get; init; }
+    public ProviderQuotaEvidence? QuotaEvidence { get; init; }
+}
 
 /// <summary>
 /// A candidate that passed non-billing eligibility checks and was classified by the
