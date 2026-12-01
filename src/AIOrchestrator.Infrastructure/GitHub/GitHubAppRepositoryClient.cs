@@ -155,6 +155,8 @@ public sealed class GitHubAppRepositoryClient : IDisposable
             try { text = new UTF8Encoding(false, true).GetString(bytes); }
             catch (DecoderFallbackException)
             { throw new InvalidDataException("Only valid UTF-8 text files can be previewed."); }
+            if (text.Any(character => char.IsControl(character) && character is not ('\\r' or '\\n' or '\\t')))
+                throw new InvalidDataException("Text files containing unsupported control characters cannot be previewed.");
             return new GitHubRepositoryFile(name, returnedPath, sha, size, text);
         }
         finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
@@ -191,7 +193,8 @@ public sealed class GitHubAppRepositoryClient : IDisposable
             repositoryFullName.Any(char.IsControl))
             throw new ArgumentException("Repository full name is invalid.", nameof(repositoryFullName));
         var repositoryParts = repositoryFullName.Split('/');
-        if (repositoryParts.Length != 2 || repositoryParts.Any(string.IsNullOrWhiteSpace))
+        if (repositoryParts.Length != 2 ||
+            repositoryParts.Any(part => string.IsNullOrWhiteSpace(part) || part is "." or ".."))
             throw new ArgumentException("Repository full name must be owner/repository.", nameof(repositoryFullName));
 
         var result = $"/repos/{Uri.EscapeDataString(repositoryParts[0])}/{Uri.EscapeDataString(repositoryParts[1])}/contents";
