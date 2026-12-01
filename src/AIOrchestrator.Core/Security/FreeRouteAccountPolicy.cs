@@ -147,7 +147,8 @@ public sealed class FreeRouteAccountPolicy
                     !string.Equals(quotaEvidence.ModelId, model.ModelId, StringComparison.Ordinal))
                     return Deny(AccountEligibilityFailure.FreeQuotaEvidenceRouteMismatch,
                         "Quota evidence is not bound to the exact provider and model.");
-                if (!Uri.TryCreate(quotaEvidence.EvidenceUri, UriKind.Absolute, out var sourceUri) ||
+                if (!quotaEvidence.IsOfficiallyDocumented ||
+                    !Uri.TryCreate(quotaEvidence.EvidenceUri, UriKind.Absolute, out var sourceUri) ||
                     sourceUri.Scheme != Uri.UriSchemeHttps ||
                     !string.IsNullOrEmpty(sourceUri.UserInfo) ||
                     quotaEvidence.EvidenceUri.Length > 2048 ||
