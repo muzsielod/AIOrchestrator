@@ -42,7 +42,8 @@
 - [x] Concrete FreeOnly local Ollama checkpoint executor, DPAPI-protected result persistence, and structured LLM wait-suggestion integration.
 - [x] Chat-originated wait proposals are host-bound, explicitly confirmed, and replay the selected local model through the normal invocation gate.
 - [x] Deterministic FreeOnly routing plan with ranked verified-free fallback candidates; paid/unknown-cost candidates remain separate approval-only proposals (PR #45).
-- [ ] Runtime cloud-provider failover with safe pre-dispatch transient handling, rate-limit-aware deferral, and no retry of ambiguous post-dispatch requests.
+- [x] Dispatch-safe provider fallback and rate-limit deferral primitives: advance only after proven pre-dispatch transient failures, stop on ambiguous outcomes/partial output, and surface HTTP 429 as a user-confirmed wait (PR #46).
+- [ ] Runtime cloud-provider failover with safe pre-dispatch transient handling, rate-limit-aware deferral, and no retry of ambiguous post-dispatch requests. Cloud candidates remain unavailable until an inference adapter and positive verified-free eligibility are implemented.
 - [x] Read-only usage and quota confidence dashboard with Copilot quota snapshot, explicit Gemini Unknown state, and no inference authorization.
 - [x] One-use explicit Gemini text-generation approval UI; request SHA-256 binds exact prompt/model/configuration, prompt remains session-memory-only, account/model are revalidated before one non-retried request; Gemini remains Unknown cost and requires AskBeforePaid (PR #40).
 

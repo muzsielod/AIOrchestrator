@@ -17,7 +17,7 @@ public sealed record ChatFileAttachment(string FileName, string Content);
 /// Result from the strict chat response protocol. A wait suggestion is data only; the host
 /// must bind it to a task and obtain explicit user approval before scheduling anything.
 /// </summary>
-public sealed record ChatTaskResponse(string Text, LlmWaitSuggestion? WaitSuggestion, bool IsStructured);
+public sealed record ChatTaskResponse(string Text, LlmWaitSuggestion? WaitSuggestion, bool IsStructured, WaitReason? WaitReason = null);
 
 /// <summary>
 /// Provides the first unified chat/task surface over the local Ollama route. Every request is
@@ -48,10 +48,10 @@ public sealed class ChatTaskService
         or add fields to the JSON object. The host treats all model output as untrusted data.
         """;
 
-    private readonly LocalProviderCatalogService _catalog;
+    private readonly IProviderCandidateCatalog _catalog;
     private readonly LocalTaskExecutionService _tasks;
 
-    public ChatTaskService(LocalProviderCatalogService catalog, LocalTaskExecutionService tasks)
+    public ChatTaskService(IProviderCandidateCatalog catalog, LocalTaskExecutionService tasks)
     {
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _tasks = tasks ?? throw new ArgumentNullException(nameof(tasks));
@@ -147,18 +147,36 @@ public sealed class ChatTaskService
         if (!request.JsonMode)
             throw new ArgumentException("Chat requests must enable the structured JSON response mode.", nameof(request));
 
-        var output = new StringBuilder();
-        await foreach (var chunk in _tasks.StreamAsync(
-            ChatRequirements, request, UsagePolicyMode.FreeOnly, cancellationToken,
-            requiredModelId: request.ModelId)
-            .WithCancellation(cancellationToken).ConfigureAwait(false))
+        try
         {
-            if (chunk is null || output.Length > MaximumResponseCharacters - chunk.Length)
-                throw new InvalidOperationException("The model response exceeded the configured size limit.");
-            output.Append(chunk);
-        }
+            var output = new StringBuilder();
+            await foreach (var chunk in _tasks.StreamAsync(
+                ChatRequirements, request, UsagePolicyMode.FreeOnly, cancellationToken,
+                requiredModelId: request.ModelId)
+                .WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                if (chunk is null || output.Length > MaximumResponseCharacters - chunk.Length)
+                    throw new InvalidOperationException("The model response exceeded the configured size limit.");
+                output.Append(chunk);
+            }
 
-        return ChatTaskProtocol.ParseResponse(output.ToString());
+            return ChatTaskProtocol.ParseResponse(output.ToString());
+        }
+        catch (ProviderInvocationException exception) when (exception.IsDeferrableRateLimit)
+        {
+            var delay = exception.RetryAfter ?? TimeSpan.FromMinutes(1);
+            if (delay < WaitProposalService.MinimumDelay)
+                delay = WaitProposalService.MinimumDelay;
+            if (delay > WaitProposalService.MaximumDelay)
+                delay = WaitProposalService.MaximumDelay;
+
+            return new ChatTaskResponse(
+                string.Empty,
+                new LlmWaitSuggestion(delay,
+                    "The provider returned an explicit rate-limit response. Wait for the retry window, then recheck availability."),
+                IsStructured: true,
+                WaitReason.ProviderRateLimit);
+        }
     }
 }
 

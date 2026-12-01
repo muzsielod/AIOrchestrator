@@ -9,12 +9,12 @@ namespace AIOrchestrator.Application.Execution;
 
 public sealed class LocalTaskExecutionService
 {
-    private readonly LocalProviderCatalogService _catalog;
+    private readonly IProviderCandidateCatalog _catalog;
     private readonly IProviderRouter _router;
     private readonly ProviderInvocationCoordinator _invocations;
     private readonly IOperationalLogger? _logger;
 
-    public LocalTaskExecutionService(LocalProviderCatalogService catalog, IProviderRouter router,
+    public LocalTaskExecutionService(IProviderCandidateCatalog catalog, IProviderRouter router,
         ProviderInvocationCoordinator invocations, IOperationalLogger? logger = null)
     {
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
@@ -45,19 +45,30 @@ public sealed class LocalTaskExecutionService
             if (candidates.Count == 0)
                 throw new InvalidOperationException("The requested model is not currently eligible for this task.");
 
-            var route = _router.Select(requirements, candidates, policy);
-            if (route.SelectedProviderId is null || route.SelectedModelId is null)
-                throw new InvalidOperationException(route.Explanation);
+            var plan = _router.Plan(requirements, candidates, policy);
+            if (plan.AutomaticFallbackCandidates.Count > 0)
+            {
+                await foreach (var chunk in _invocations.StreamWithSafeFallbackAsync(
+                    plan, request, cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
+                    yield return chunk;
+            }
+            else
+            {
+                var route = _router.Select(requirements, candidates, policy);
+                if (route.SelectedProviderId is null || route.SelectedModelId is null)
+                    throw new InvalidOperationException(route.Explanation);
 
-            var candidate = candidates.Single(item =>
-                string.Equals(item.Model.ProviderId, route.SelectedProviderId, StringComparison.Ordinal) &&
-                string.Equals(item.Model.ModelId, route.SelectedModelId, StringComparison.Ordinal));
-            var routedRequest = request with { ModelId = route.SelectedModelId };
+                var candidate = candidates.Single(item =>
+                    string.Equals(item.Model.ProviderId, route.SelectedProviderId, StringComparison.Ordinal) &&
+                    string.Equals(item.Model.ModelId, route.SelectedModelId, StringComparison.Ordinal));
+                var routedRequest = request with { ModelId = route.SelectedModelId };
 
-            await foreach (var chunk in _invocations.StreamAsync(
-                route, candidate, policy, routedRequest, paidCallApproval: null, cancellationToken)
-                .WithCancellation(cancellationToken).ConfigureAwait(false))
-                yield return chunk;
+                // Paid and unknown-cost proposals remain blocked; this service has no approval input.
+                await foreach (var chunk in _invocations.StreamAsync(
+                    route, candidate, policy, routedRequest, paidCallApproval: null, cancellationToken)
+                    .WithCancellation(cancellationToken).ConfigureAwait(false))
+                    yield return chunk;
+            }
 
             completed = true;
         }

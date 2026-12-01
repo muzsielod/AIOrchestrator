@@ -106,38 +106,112 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
         {
             Content = JsonContent.Create(payload)
         };
-        using var response = await _httpClient.SendAsync(
-            message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var reader = new StreamReader(stream);
-        while (true)
+        HttpResponseMessage response;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
-            if (line is null)
-                yield break;
-            if (string.IsNullOrWhiteSpace(line))
-                continue;
+            response = await _httpClient.SendAsync(
+                message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException exception) when (
+            exception.HttpRequestError == HttpRequestError.NameResolutionError)
+        {
+            throw new ProviderInvocationException(
+                ProviderId, ProviderDispatchState.NotDispatched, ProviderInvocationFailureKind.Transient,
+                "ollama_dns_pre_dispatch",
+                "The Ollama endpoint could not be resolved before request dispatch.", innerException: exception);
+        }
+        catch (HttpRequestException exception)
+        {
+            throw new ProviderInvocationException(
+                ProviderId, ProviderDispatchState.MayHaveBeenDispatched, ProviderInvocationFailureKind.Transient,
+                "ollama_transport_ambiguous",
+                "The Ollama transport failed; request dispatch may have occurred, so automatic retry is disabled.",
+                innerException: exception);
+        }
+        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ProviderInvocationException(
+                ProviderId, ProviderDispatchState.MayHaveBeenDispatched, ProviderInvocationFailureKind.Transient,
+                "ollama_timeout_ambiguous",
+                "The Ollama request timed out; request dispatch may have occurred, so automatic retry is disabled.",
+                innerException: exception);
+        }
 
-            using var document = JsonDocument.Parse(line);
-            var root = document.RootElement;
-            if (root.TryGetProperty("error", out var error))
-                throw new InvalidOperationException($"Ollama returned an error: {error.GetString() ?? "unknown"}");
-
-            if (root.TryGetProperty("message", out var messageElement) &&
-                messageElement.TryGetProperty("content", out var content) &&
-                content.ValueKind == JsonValueKind.String)
+        using (response)
+        {
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
-                var chunk = content.GetString();
-                if (!string.IsNullOrEmpty(chunk))
-                    yield return chunk;
+                throw new ProviderInvocationException(
+                    ProviderId, ProviderDispatchState.ResponseReceived, ProviderInvocationFailureKind.RateLimited,
+                    "ollama_rate_limited",
+                    "Ollama explicitly rate-limited the request.",
+                    ParseRetryAfter(response));
             }
 
-            if (root.TryGetProperty("done", out var done) && done.ValueKind == JsonValueKind.True)
-                yield break;
+            if (!response.IsSuccessStatusCode)
+            {
+                var isServerFailure = (int)response.StatusCode >= 500 ||
+                    response.StatusCode == HttpStatusCode.RequestTimeout;
+                throw new ProviderInvocationException(
+                    ProviderId,
+                    ProviderDispatchState.MayHaveBeenDispatched,
+                    isServerFailure ? ProviderInvocationFailureKind.Transient : ProviderInvocationFailureKind.Permanent,
+                    $"ollama_http_{(int)response.StatusCode}",
+                    "Ollama returned an unsuccessful response; automatic retry is disabled unless non-dispatch is proven.");
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var reader = new StreamReader(stream);
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                if (line is null)
+                    yield break;
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+
+                using var document = JsonDocument.Parse(line);
+                var root = document.RootElement;
+                if (root.TryGetProperty("error", out _))
+                    throw new ProviderInvocationException(
+                        ProviderId, ProviderDispatchState.MayHaveBeenDispatched,
+                        ProviderInvocationFailureKind.Permanent, "ollama_stream_error",
+                        "Ollama returned a model execution error after request dispatch.");
+
+                if (root.TryGetProperty("message", out var messageElement) &&
+                    messageElement.TryGetProperty("content", out var content) &&
+                    content.ValueKind == JsonValueKind.String)
+                {
+                    var chunk = content.GetString();
+                    if (!string.IsNullOrEmpty(chunk))
+                        yield return chunk;
+                }
+
+                if (root.TryGetProperty("done", out var done) && done.ValueKind == JsonValueKind.True)
+                    yield break;
+            }
         }
+    }
+
+    private static TimeSpan? ParseRetryAfter(HttpResponseMessage response)
+    {
+        var retryAfter = response.Headers.RetryAfter;
+        if (retryAfter?.Delta is TimeSpan delta)
+            return delta < TimeSpan.Zero ? TimeSpan.Zero : delta > ProviderInvocationException.MaximumRetryAfter
+                ? ProviderInvocationException.MaximumRetryAfter
+                : delta;
+
+        if (retryAfter?.Date is DateTimeOffset date)
+        {
+            var remaining = date - DateTimeOffset.UtcNow;
+            return remaining < TimeSpan.Zero ? TimeSpan.Zero :
+                remaining > ProviderInvocationException.MaximumRetryAfter
+                    ? ProviderInvocationException.MaximumRetryAfter
+                    : remaining;
+        }
+
+        return null;
     }
 
     private static object[] BuildMessages(ProviderRequest request)
