@@ -199,6 +199,11 @@ public sealed class ProviderFailoverExecutionTests
         string providerId,
         Func<ProviderRequest, CancellationToken, IAsyncEnumerable<string>> stream) : IAiProvider
     {
+        public StubProvider(string providerId, IAsyncEnumerable<string> stream)
+            : this(providerId, (_, _) => stream)
+        {
+        }
+
         public string ProviderId { get; } = providerId;
         public int InvocationCount { get; private set; }
         public string? LastModelId { get; private set; }
