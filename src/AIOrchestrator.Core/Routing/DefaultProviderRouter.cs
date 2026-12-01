@@ -3,8 +3,9 @@ using AIOrchestrator.Core.Providers;
 namespace AIOrchestrator.Core.Routing;
 
 /// <summary>
-/// Deterministic free-first router. It only returns a billable/uncertain candidate
-/// as an approval proposal; callers must obtain approval before invoking it.
+/// Deterministic free-first router. Plans an ordered set of verified-free fallback
+/// candidates while keeping paid or uncertain-cost routes in a separate approval-only
+/// collection. Select never turns an approval proposal into an automatic route.
 /// </summary>
 public sealed class DefaultProviderRouter : IProviderRouter
 {
@@ -15,7 +16,7 @@ public sealed class DefaultProviderRouter : IProviderRouter
         _billingPolicy = billingPolicy ?? new BillingPolicyEvaluator();
     }
 
-    public RoutingDecision Select(
+    public RoutingPlan Plan(
         TaskRequirements requirements,
         IReadOnlyList<ProviderCandidate> candidates,
         UsagePolicyMode policy)
@@ -24,7 +25,8 @@ public sealed class DefaultProviderRouter : IProviderRouter
         ArgumentNullException.ThrowIfNull(candidates);
 
         var rejected = new List<string>();
-        var eligible = new List<(ProviderCandidate Candidate, BillingEvaluation Billing)>();
+        var automatic = new List<RoutingCandidateOption>();
+        var approvalRequired = new List<RoutingCandidateOption>();
 
         foreach (var candidate in candidates)
         {
@@ -39,45 +41,88 @@ public sealed class DefaultProviderRouter : IProviderRouter
             }
 
             var billing = _billingPolicy.Evaluate(candidate, policy);
-            if (billing.Disposition == BillingDisposition.Denied)
+            var option = new RoutingCandidateOption(candidate, billing);
+            switch (billing.Disposition)
             {
-                rejected.Add($"{candidate.Model.ProviderId}/{candidate.Model.ModelId}: {billing.Reason}");
-                continue;
-            }
+                case BillingDisposition.AllowedFree:
+                    automatic.Add(option);
+                    break;
 
-            eligible.Add((candidate, billing));
+                case BillingDisposition.RequiresExplicitApproval:
+                    approvalRequired.Add(option);
+                    break;
+
+                case BillingDisposition.Denied:
+                    rejected.Add($"{candidate.Model.ProviderId}/{candidate.Model.ModelId}: {billing.Reason}");
+                    break;
+
+                default:
+                    rejected.Add($"{candidate.Model.ProviderId}/{candidate.Model.ModelId}: unsupported billing disposition");
+                    break;
+            }
         }
 
-        var selected = eligible
-            .OrderBy(item => item.Billing.Disposition == BillingDisposition.AllowedFree ? 0 : 1)
-            .ThenBy(item => CostRank(item.Candidate.Model.CostClass))
-            .ThenByDescending(item => item.Candidate.RemainingQuota ?? -1)
-            .ThenBy(item => item.Candidate.Model.ProviderId, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(item => item.Candidate.Model.ModelId, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
+        var orderedAutomatic = OrderCandidates(automatic);
+        var orderedApprovalRequired = OrderCandidates(approvalRequired);
 
-        if (selected.Candidate is null)
+        var explanation = orderedAutomatic.Count > 0
+            ? $"Found {orderedAutomatic.Count} automatic free route(s). Paid or uncertain-cost candidates are kept separate and cannot be automatic fallbacks."
+            : orderedApprovalRequired.Count > 0
+                ? $"No verified-free route is available. {orderedApprovalRequired.Count} candidate(s) require explicit approval and are not automatic fallbacks."
+                : "No eligible route satisfies the task capabilities, provider health, credential, and billing policy requirements.";
+
+        return new RoutingPlan(
+            policy,
+            orderedAutomatic,
+            orderedApprovalRequired,
+            rejected,
+            explanation);
+    }
+
+    public RoutingDecision Select(
+        TaskRequirements requirements,
+        IReadOnlyList<ProviderCandidate> candidates,
+        UsagePolicyMode policy)
+    {
+        var plan = Plan(requirements, candidates, policy);
+        var selected = plan.AutomaticFallbackCandidates.FirstOrDefault();
+        var requiresApproval = false;
+
+        if (selected is null && policy == UsagePolicyMode.AskBeforePaid)
+        {
+            selected = plan.ApprovalRequiredCandidates.FirstOrDefault();
+            requiresApproval = selected is not null;
+        }
+
+        if (selected is null)
         {
             return new RoutingDecision(
                 null,
                 null,
-                rejected,
-                "No eligible provider/model satisfies capability, health, credential, and billing policy requirements.",
+                plan.RejectedCandidates,
+                plan.Explanation,
                 false);
         }
 
-        var needsApproval =
-            selected.Billing.Disposition == BillingDisposition.RequiresExplicitApproval;
-
+        var candidate = selected.Candidate;
         return new RoutingDecision(
-            selected.Candidate.Model.ProviderId,
-            selected.Candidate.Model.ModelId,
-            rejected,
-            needsApproval
+            candidate.Model.ProviderId,
+            candidate.Model.ModelId,
+            plan.RejectedCandidates,
+            requiresApproval
                 ? $"Approval required before invocation. {selected.Billing.Reason}"
                 : $"Selected verified-free route. {selected.Billing.Reason}",
-            needsApproval);
+            requiresApproval);
     }
+
+    private static IReadOnlyList<RoutingCandidateOption> OrderCandidates(
+        IEnumerable<RoutingCandidateOption> candidates) =>
+        candidates
+            .OrderBy(item => CostRank(item.Candidate.Model.CostClass))
+            .ThenByDescending(item => item.Candidate.RemainingQuota ?? -1)
+            .ThenBy(item => item.Candidate.Model.ProviderId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Candidate.Model.ModelId, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
     private static string? GetEligibilityFailure(
         TaskRequirements requirements,
