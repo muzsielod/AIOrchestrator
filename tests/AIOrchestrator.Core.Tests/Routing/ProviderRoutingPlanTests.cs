@@ -217,7 +217,7 @@ public sealed class ProviderRoutingPlanTests
         var evidence = new ProviderQuotaEvidence(
             candidate.Account!.AccountId, candidate.Model.ProviderId, candidate.Model.ModelId,
             remaining, confidence, DateTimeOffset.UtcNow.AddMinutes(-1),
-            DateTimeOffset.UtcNow.AddHours(1), "https://provider.example/api/quota");
+            DateTimeOffset.UtcNow.AddHours(1), "https://provider.example/api/quota", true);
         return candidate with
         {
             RemainingQuota = remaining,
