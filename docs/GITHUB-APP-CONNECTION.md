@@ -1,13 +1,13 @@
 # GitHub App account connection and token lifecycle
 
-The desktop app authenticates a GitHub App user account through GitHub's official OAuth 2.0 Device Authorization Grant. It discovers installations, persists one explicitly selected repository, and supports a bounded read-only directory/file browser. It never writes to the remote repository.
+The desktop app authenticates a GitHub App user account through GitHub's official OAuth 2.0 Device Authorization Grant. It discovers installations, persists one explicitly selected repository, supports a bounded read-only directory/file browser, and can create a local bare clone with disposable detached worktrees. It never writes to the remote repository.
 
 ## GitHub App setup
 
 1. Create a GitHub App in your GitHub account or organization.
 2. Enable **Device Flow** in the GitHub App settings.
 3. Copy the GitHub App **Client ID** (not the App ID or Client Secret) into the Providers page.
-4. Configure **Metadata: read** for installation/repository discovery. Add repository **Contents: read** only if you want to preview files. No write permissions are required or used.
+4. Configure **Metadata: read** for installation/repository discovery and **Contents: read** for file preview and local HTTPS clone. No write permissions are required or used.
 5. Connect from AI Orchestrator and enter the one-time verification code at GitHub's official device verification page.
 
 GitHub specifically recommends device flow for desktop applications. GitHub App permissions are configured on the app registration; the `offline_access` value requests expiring user tokens and does not grant repository permissions. A user access token can access only resources both the user and the GitHub App can access.
@@ -51,6 +51,22 @@ No GitHub App Client Secret is sent: GitHub's refresh documentation says it is n
 
 A revoked GitHub App authorization can produce a `401 Bad Credentials` response; GitHub also documents the `github_app_authorization` webhook for server-side applications. This is a native desktop client and has no public webhook receiver, so it detects revocation lazily through its explicit identity check and the refresh endpoint's `bad_refresh_token` response. Future repository API calls must invoke this validation gate immediately before use and must stop on any non-valid result. There is no claim of instantaneous revocation notification.
 
+
+## Local clone and disposable worktrees
+
+The Providers page can clone the explicitly selected repository into a local bare Git repository. This requires **Contents: read** on the GitHub App. **No write permission is required**: the clone is an HTTPS read of the selected repository's default branch at the time the clone is made.
+
+- Git for Windows must be installed and available on PATH (or in the standard Program Files location).
+- The bare repository is stored under the user's local AI Orchestrator data directory at Workspaces/GitHub/<repository-id>/repository.git.
+- The bare clone is a local snapshot. This milestone does not fetch updates or perform background synchronization.
+- The app creates disposable working directories with `git worktree add --detach`, each based on the bare clone's current HEAD. Each receives a unique GUID directory under the repository's worktrees folder.
+- Worktree removal is offered only for application-managed, detached worktrees that have no modified, untracked, or ignored files. The app rechecks status immediately before removal and never uses `git worktree remove --force`.
+- Clearing the selected repository or disconnecting the GitHub account does not delete the bare clone or existing worktrees. The user can continue working locally without a GitHub connection.
+
+For the clone only, the app performs a fresh token-lifecycle validation and obtains the current expiring GitHub App user access token. Git receives a Basic HTTP Authorization header through its transient child-process environment configuration. The token is not placed in process arguments, the remote URL, an on-disk Git configuration file, SQLite, or operational logs. The Git runner disables inherited system/global Git configuration, credential helpers, prompting, hooks, and Git trace output for the operation. The configured origin remains the canonical credential-free HTTPS GitHub URL.
+
+This feature does not create commits, switch branches, push, open pull requests, manage issues, trigger workflows, or invoke any AI provider. Local source files remain in the managed clone/worktree directories; they are not copied into SQLite.
+
 ## Explicit limitations
 
 ## Installation and repository discovery
@@ -65,14 +81,14 @@ The Providers page now exposes an explicitly user-triggered, read-only discovery
 
 GitHub documents that the repository-list endpoint accepts GitHub App user access tokens and requires the app's repository **Metadata: read** permission. The returned repository set is limited to repositories accessible to both the user and that installation. The app does not create an installation access token and does not request Contents permission for this discovery phase.
 
-Repository metadata is displayed (name, visibility, description/default branch where available) and the explicitly selected repository is persisted in SQLite without credentials. The read-only browser lists one directory at a time and previews UTF-8 text files up to 256 KiB. Each repository request is preceded by a fresh GET `/user` token-lifecycle validation. No commits, branches, clone, push, pull request, issue, or workflow endpoints are called.
+Repository metadata is displayed (name, visibility, description/default branch where available) and the explicitly selected repository is persisted in SQLite without credentials. The read-only browser lists one directory at a time and previews UTF-8 text files up to 256 KiB. Each GitHub API repository request is preceded by a fresh GET `/user` token-lifecycle validation. Git clone uses the separately documented HTTPS flow below; no commits, branches, pushes, pull requests, issues, or workflow operations are performed.
 
 A 401 blocks discovery pending token validation/reconnection; 403 is reported as an access/permission restriction, not as proof that the user authorization was revoked. Pagination is bounded to 2,000 items per discovery operation, and duplicate or malformed records fail closed.
 
-- No remote write, clone, push, pull request, issue, or workflow API is called by this milestone.
+- No remote write, push, pull request, issue, or workflow API is called by this milestone. The local clone uses only Git's HTTPS read operation.
 - Validation is performed immediately before each read-only repository API request; no background polling is performed.
 - A GitHub App must be installed on the account or organization and granted access to the selected repositories before its user access token can reach those repositories.
-- Disconnect deletes the locally stored token bundle and account metadata. It does not revoke the authorization or uninstall the GitHub App; revoke it in GitHub Settings → Applications.
+- Disconnect deletes the locally stored token bundle and account metadata. It does not revoke the authorization or uninstall the GitHub App; revoke it in GitHub Settings → Applications. Local clones and worktrees are retained and are not deleted by disconnect or by clearing repository selection.
 - No GitHub Copilot inference or AI credits are involved.
 
 ## Security boundary

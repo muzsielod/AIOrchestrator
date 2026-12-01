@@ -51,7 +51,7 @@
 - [x] Discover GitHub App installations and let the user explicitly select a repository (read-only metadata; session-scoped selection).
 - [x] Persist one explicitly selected GitHub repository (metadata only; no credentials in SQLite).
 - [x] Read-only repository browser for directories and bounded UTF-8 text previews (Contents: read only).
-- [ ] Local clone and disposable worktrees.
+- [x] Local HTTPS read-only bare clone with transient GitHub App token handling and application-managed detached disposable worktrees; dirty/ignored worktrees cannot be removed.
 - [ ] Diff preview and test runner.
 - [ ] Approval-controlled push, PR and workflow dispatch.
 
