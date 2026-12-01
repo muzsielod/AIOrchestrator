@@ -4,8 +4,8 @@ namespace AIOrchestrator.Core.Accounts;
 
 /// <summary>
 /// A provider-reported quota observation bound to one account and one model.
-/// It is routing evidence only when the source is official, the observation is fresh,
-/// and the remaining allowance is positively verified.
+/// It is routing evidence only when the source is officially documented, the observation
+/// is fresh, and the remaining allowance is positively verified.
 /// </summary>
 public sealed record ProviderQuotaEvidence(
     Guid AccountId,
@@ -15,4 +15,5 @@ public sealed record ProviderQuotaEvidence(
     QuotaConfidence Confidence,
     DateTimeOffset ObservedAt,
     DateTimeOffset? ResetsAt,
-    string EvidenceUri);
+    string EvidenceUri,
+    bool IsOfficiallyDocumented);
