@@ -125,7 +125,7 @@ public sealed class GeminiDeveloperApiConnectionService
     /// Revalidates the connected account and model immediately before making one generation call.
     /// No retries are performed because the provider may have accepted a request before a transport failure.
     /// </summary>
-    public async Task<string> GenerateTextOnceAsync(
+    internal async Task<string> GenerateTextOnceAsync(
         Guid expectedAccountId,
         ProviderRequest request,
         CancellationToken cancellationToken)

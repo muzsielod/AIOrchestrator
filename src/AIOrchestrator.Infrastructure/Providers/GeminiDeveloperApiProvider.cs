@@ -143,8 +143,9 @@ public sealed class GeminiDeveloperApiProvider : IAiProvider, IDisposable
             throw new ArgumentException("The Gemini prompt is empty or exceeds the supported size.", nameof(request));
         if (request.AttachmentIds.Count != 0)
             throw new NotSupportedException("Gemini text generation does not accept attachment identifiers in this milestone.");
-        if (request.MaxOutputTokens is < 1 or > 8192)
-            throw new ArgumentOutOfRangeException(nameof(request), "Maximum output tokens must be between 1 and 8192.");
+        if (request.MaxOutputTokens is not int maximumOutputTokens ||
+            maximumOutputTokens is < 1 or > 8192)
+            throw new ArgumentOutOfRangeException(nameof(request), "Maximum output tokens must be explicitly bounded between 1 and 8192.");
 
         var apiKey = await GetApiKeyAsync(cancellationToken).ConfigureAwait(false);
         var body = new
@@ -243,8 +244,8 @@ public sealed class GeminiDeveloperApiProvider : IAiProvider, IDisposable
         !string.IsNullOrWhiteSpace(name) &&
         name.StartsWith("models/", StringComparison.Ordinal) &&
         name.Length is > 7 and <= 256 &&
-        name.AsSpan(7).IndexOfAnyExcept(
-            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-".AsSpan()) < 0;
+        name.Skip(7).All(character =>
+            character is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '.' or '_' or '-');
 
     private sealed record ModelsEnvelope(
         [property: JsonPropertyName("models")] List<ModelEntry>? Models);
