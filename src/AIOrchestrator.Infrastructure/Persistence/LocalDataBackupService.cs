@@ -601,9 +601,11 @@ public sealed class LocalDataBackupService : IDisposable
         if (checkpointCount == 0 && !Directory.Exists(stagedCheckpoints))
             Directory.CreateDirectory(stagedCheckpoints);
         var entries = Directory.EnumerateFileSystemEntries(directory, "*", SearchOption.TopDirectoryOnly).ToArray();
-        if (!hasDatabase || !entries.Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal)
-                .SetEquals(["manifest.json", "orchestrator.db", "Checkpoints"]))
-            throw new InvalidDataException("Staged restore directory contains unexpected top-level items.");
+        var actualTopNames = entries.Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal);
+        if (!hasDatabase || !actualTopNames.SetEquals(["manifest.json", "orchestrator.db", "Checkpoints"]))
+            throw new InvalidDataException(
+                "Staged restore directory contains unexpected top-level items: " +
+                string.Join(", ", actualTopNames.OrderBy(name => name, StringComparer.Ordinal)));
         if (Directory.Exists(stagedCheckpoints))
         {
             if ((File.GetAttributes(stagedCheckpoints) & FileAttributes.ReparsePoint) != 0)
