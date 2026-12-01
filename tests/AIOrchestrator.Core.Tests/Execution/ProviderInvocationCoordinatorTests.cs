@@ -3,6 +3,7 @@ using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Core.Routing;
+using AIOrchestrator.Core.Security;
 using Xunit;
 
 namespace AIOrchestrator.Core.Tests.Execution;
@@ -15,32 +16,107 @@ public sealed class ProviderInvocationCoordinatorTests
         var provider = new StubProvider();
         var registry = new ProviderRegistry();
         registry.Register(provider);
-        var coordinator = new ProviderInvocationCoordinator(registry, new InMemoryApprovalService());
+        var candidate = Candidate(CostClass.Paid);
+        var accounts = new FakeAccountStore([candidate.Account!]);
+        var coordinator = new ProviderInvocationCoordinator(
+            registry, new InMemoryApprovalService(), accounts, new FixedCredentialProbe(true));
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
             await CollectAsync(coordinator.StreamAsync(
-                PaidRoute(), Candidate(CostClass.Paid), UsagePolicyMode.AskBeforePaid, Request(), CreateAction(), CancellationToken.None)));
+                PaidRoute(), candidate, UsagePolicyMode.AskBeforePaid, Request(), CreateAction(), CancellationToken.None)));
         Assert.False(provider.WasInvoked);
     }
 
     [Fact]
-    public async Task PaidRoute_InvokesOnlyAfterExactApproval()
+    public async Task PaidRoute_InvokesOnlyAfterExactApprovalAndLiveCredentialCheck()
     {
         var provider = new StubProvider();
         var registry = new ProviderRegistry();
         registry.Register(provider);
         var approvals = new InMemoryApprovalService();
-        var coordinator = new ProviderInvocationCoordinator(registry, approvals);
+        var candidate = Candidate(CostClass.Paid);
+        var accounts = new FakeAccountStore([candidate.Account!]);
+        var credentialProbe = new FixedCredentialProbe(true);
+        var coordinator = new ProviderInvocationCoordinator(registry, approvals, accounts, credentialProbe);
         var action = CreateAction();
 
         await approvals.RequestApprovalAsync(action, CancellationToken.None);
         await approvals.DecideAsync(action.Id, ApprovalState.Approved, CancellationToken.None);
 
         var chunks = await CollectAsync(coordinator.StreamAsync(
-            PaidRoute(), Candidate(CostClass.Paid), UsagePolicyMode.AskBeforePaid, Request(), action, CancellationToken.None));
+            PaidRoute(), candidate, UsagePolicyMode.AskBeforePaid, Request(), action, CancellationToken.None));
 
         Assert.Equal(["hello"], chunks);
         Assert.True(provider.WasInvoked);
+        Assert.Equal(1, credentialProbe.ProbeCount);
+    }
+
+    [Fact]
+    public async Task DisconnectedAccountAfterPlanningPreventsProviderInvocation()
+    {
+        var provider = new StubProvider();
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var approvals = new InMemoryApprovalService();
+        var candidate = Candidate(CostClass.Paid);
+        var accounts = new FakeAccountStore([candidate.Account!]);
+        var coordinator = new ProviderInvocationCoordinator(
+            registry, approvals, accounts, new FixedCredentialProbe(true));
+        var action = CreateAction();
+        await approvals.RequestApprovalAsync(action, CancellationToken.None);
+        await approvals.DecideAsync(action.Id, ApprovalState.Approved, CancellationToken.None);
+        await accounts.DeleteAsync(candidate.Account!.AccountId, CancellationToken.None);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            CollectAsync(coordinator.StreamAsync(
+                PaidRoute(), candidate, UsagePolicyMode.AskBeforePaid, Request(), action, CancellationToken.None)));
+
+        Assert.False(provider.WasInvoked);
+    }
+
+    [Fact]
+    public async Task RemovedCredentialAfterPlanningPreventsProviderInvocation()
+    {
+        var provider = new StubProvider();
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var approvals = new InMemoryApprovalService();
+        var candidate = Candidate(CostClass.Paid);
+        var accounts = new FakeAccountStore([candidate.Account!]);
+        var coordinator = new ProviderInvocationCoordinator(
+            registry, approvals, accounts, new FixedCredentialProbe(false));
+        var action = CreateAction();
+        await approvals.RequestApprovalAsync(action, CancellationToken.None);
+        await approvals.DecideAsync(action.Id, ApprovalState.Approved, CancellationToken.None);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            CollectAsync(coordinator.StreamAsync(
+                PaidRoute(), candidate, UsagePolicyMode.AskBeforePaid, Request(), action, CancellationToken.None)));
+
+        Assert.False(provider.WasInvoked);
+    }
+
+    [Fact]
+    public async Task ReplacedCredentialReferenceAfterPlanningPreventsProviderInvocation()
+    {
+        var provider = new StubProvider();
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var approvals = new InMemoryApprovalService();
+        var candidate = Candidate(CostClass.Paid);
+        var liveAccount = candidate.Account! with { SecretReferenceId = "replacement-vault-ref" };
+        var accounts = new FakeAccountStore([liveAccount]);
+        var coordinator = new ProviderInvocationCoordinator(
+            registry, approvals, accounts, new FixedCredentialProbe(true));
+        var action = CreateAction();
+        await approvals.RequestApprovalAsync(action, CancellationToken.None);
+        await approvals.DecideAsync(action.Id, ApprovalState.Approved, CancellationToken.None);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            CollectAsync(coordinator.StreamAsync(
+                PaidRoute(), candidate, UsagePolicyMode.AskBeforePaid, Request(), action, CancellationToken.None)));
+
+        Assert.False(provider.WasInvoked);
     }
 
     [Fact]
@@ -49,12 +125,15 @@ public sealed class ProviderInvocationCoordinatorTests
         var provider = new StubProvider();
         var registry = new ProviderRegistry();
         registry.Register(provider);
-        var coordinator = new ProviderInvocationCoordinator(registry, new InMemoryApprovalService());
+        var candidate = Candidate(CostClass.Paid);
+        var accounts = new FakeAccountStore([candidate.Account!]);
+        var coordinator = new ProviderInvocationCoordinator(
+            registry, new InMemoryApprovalService(), accounts, new FixedCredentialProbe(true));
         var wrongTarget = CreateAction() with { Target = "other/model" };
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
             await CollectAsync(coordinator.StreamAsync(
-                PaidRoute(), Candidate(CostClass.Paid), UsagePolicyMode.AskBeforePaid, Request(), wrongTarget, CancellationToken.None)));
+                PaidRoute(), candidate, UsagePolicyMode.AskBeforePaid, Request(), wrongTarget, CancellationToken.None)));
         Assert.False(provider.WasInvoked);
     }
 
@@ -64,11 +143,14 @@ public sealed class ProviderInvocationCoordinatorTests
         var provider = new StubProvider();
         var registry = new ProviderRegistry();
         registry.Register(provider);
-        var coordinator = new ProviderInvocationCoordinator(registry, new InMemoryApprovalService());
+        var candidate = Candidate(CostClass.Paid);
+        var accounts = new FakeAccountStore([candidate.Account!]);
+        var coordinator = new ProviderInvocationCoordinator(
+            registry, new InMemoryApprovalService(), accounts, new FixedCredentialProbe(true));
         var route = PaidRoute() with { RequiresPaidApproval = false };
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
-            await CollectAsync(coordinator.StreamAsync(route, Candidate(CostClass.Paid),
+            await CollectAsync(coordinator.StreamAsync(route, candidate,
                 UsagePolicyMode.FreeOnly, Request(), null, CancellationToken.None)));
         Assert.False(provider.WasInvoked);
     }
@@ -79,12 +161,15 @@ public sealed class ProviderInvocationCoordinatorTests
         var provider = new StubProvider();
         var registry = new ProviderRegistry();
         registry.Register(provider);
-        var coordinator = new ProviderInvocationCoordinator(registry, new InMemoryApprovalService());
+        var candidate = Candidate(CostClass.Paid);
+        var accounts = new FakeAccountStore([candidate.Account!]);
+        var coordinator = new ProviderInvocationCoordinator(
+            registry, new InMemoryApprovalService(), accounts, new FixedCredentialProbe(true));
         var route = PaidRoute() with { RequiresPaidApproval = false };
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await CollectAsync(coordinator.StreamAsync(
-                route, Candidate(CostClass.Paid), UsagePolicyMode.AskBeforePaid, Request("different"), null, CancellationToken.None)));
+                route, candidate, UsagePolicyMode.AskBeforePaid, Request("different"), null, CancellationToken.None)));
         Assert.False(provider.WasInvoked);
     }
 
@@ -126,6 +211,37 @@ public sealed class ProviderInvocationCoordinatorTests
         var result = new List<string>();
         await foreach (var chunk in stream) result.Add(chunk);
         return result;
+    }
+
+    private sealed class FakeAccountStore(IEnumerable<ProviderAccount> initial) : IProviderAccountStore
+    {
+        private readonly Dictionary<Guid, ProviderAccount> _accounts = initial.ToDictionary(x => x.AccountId);
+
+        public Task<IReadOnlyList<ProviderAccount>> GetAllAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ProviderAccount>>(_accounts.Values.ToArray());
+
+        public Task<ProviderAccount?> GetAsync(Guid accountId, CancellationToken cancellationToken) =>
+            Task.FromResult(_accounts.GetValueOrDefault(accountId));
+
+        public Task SaveAsync(ProviderAccount account, CancellationToken cancellationToken)
+        {
+            _accounts[account.AccountId] = account;
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> DeleteAsync(Guid accountId, CancellationToken cancellationToken) =>
+            Task.FromResult(_accounts.Remove(accountId));
+    }
+
+    private sealed class FixedCredentialProbe(bool available) : IProviderCredentialAvailabilityProbe
+    {
+        public int ProbeCount { get; private set; }
+
+        public Task<bool> IsAvailableAsync(ProviderAccount account, CancellationToken cancellationToken)
+        {
+            ProbeCount++;
+            return Task.FromResult(available);
+        }
     }
 
     private sealed class StubProvider : IAiProvider
