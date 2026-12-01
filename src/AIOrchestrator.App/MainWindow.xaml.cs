@@ -94,6 +94,7 @@ public sealed partial class MainWindow : Window
         if (tag == "waits") _ = RefreshWaitsAsync();
         if (tag == "audit") _ = RefreshAuditAsync();
         if (tag == "backup") RefreshBackupPanelState();
+        if (tag == "providers") _ = RefreshAnthropicProviderAsync();
         if (tag == "providers") _ = RefreshOpenAiProviderAsync();
         if (tag == "providers") _ = RefreshGeminiProviderAsync();
         if (tag == "providers") _ = RefreshGitHubAppAccountAsync();
@@ -171,6 +172,12 @@ public sealed partial class MainWindow : Window
 
     private async void OnOpenAiDisconnectClick(object sender, RoutedEventArgs e) =>
         await DisconnectOpenAiAsync();
+
+    private async void OnAnthropicConnectClick(object sender, RoutedEventArgs e) =>
+        await ConnectAnthropicAsync();
+
+    private async void OnAnthropicDisconnectClick(object sender, RoutedEventArgs e) =>
+        await DisconnectAnthropicAsync();
 
     private async void OnGeminiConnectClick(object sender, RoutedEventArgs e) =>
         await ConnectGeminiAsync();
@@ -947,6 +954,139 @@ public sealed partial class MainWindow : Window
         finally
         {
             PrepareGeminiInferenceButton.IsEnabled = GeminiInferenceModelPicker.Items.Count > 0;
+        }
+    }
+
+    private async Task ConnectAnthropicAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        var apiKey = AnthropicApiKeyBox.Password;
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            ShowError("Anthropic API key required", "Paste a workspace-scoped Developer API key created in the Claude Console.");
+            return;
+        }
+
+        ConnectAnthropicButton.IsEnabled = false;
+        AnthropicConnectionStatus.Text = "Validating the key with read-only, cursor-paginated GET /v1/models requests. No prompt or inference request will be sent…";
+        try
+        {
+            var result = await _runtime.AnthropicApiConnection.ConnectAsync(apiKey, CancellationToken.None);
+            AnthropicConnectionStatus.Text =
+                $"Connected. Discovered {result.Models.Count} catalog entries. This endpoint does not verify account credits, billing, free entitlement, or inference eligibility.";
+            DisconnectAnthropicButton.IsEnabled = true;
+            DisplayAnthropicModels(result.Models);
+        }
+        catch (Exception exception)
+        {
+            AnthropicConnectionStatus.Text = "The key was not connected. No model inference was sent.";
+            ShowError("Anthropic API connection failed", exception.Message);
+        }
+        finally
+        {
+            AnthropicApiKeyBox.Password = string.Empty;
+            ConnectAnthropicButton.IsEnabled = true;
+        }
+    }
+
+    private async Task RefreshAnthropicProviderAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        try
+        {
+            var account = await _runtime.AnthropicApiConnection.GetConnectedAccountAsync(CancellationToken.None);
+            if (account is null)
+            {
+                AnthropicConnectionStatus.Text = "Not connected";
+                DisconnectAnthropicButton.IsEnabled = false;
+                AnthropicModelItems.Children.Clear();
+                return;
+            }
+
+            DisconnectAnthropicButton.IsEnabled = true;
+            var models = await _runtime.AnthropicApiConnection.GetModelsAsync(CancellationToken.None);
+            AnthropicConnectionStatus.Text =
+                $"Credential stored. Refreshed {models.Count} catalog entries. Billing, credits and inference eligibility remain Unknown.";
+            DisplayAnthropicModels(models);
+        }
+        catch (Exception exception)
+        {
+            AnthropicConnectionStatus.Text = "Could not refresh the read-only model catalog. No inference request was sent.";
+            ShowError("Could not refresh Anthropic model catalog", exception.Message);
+        }
+    }
+
+    private void DisplayAnthropicModels(IReadOnlyList<AnthropicApiModel> models)
+    {
+        AnthropicModelItems.Children.Clear();
+        if (models.Count == 0)
+        {
+            AnthropicModelItems.Children.Add(new TextBlock
+            {
+                Text = "The API returned no model entries for this key.",
+                Opacity = 0.7,
+                TextWrapping = TextWrapping.Wrap
+            });
+            return;
+        }
+
+        foreach (var model in models)
+        {
+            var title = string.IsNullOrWhiteSpace(model.DisplayName)
+                ? model.ModelId
+                : $"{model.DisplayName} ({model.ModelId})";
+            var details = string.IsNullOrWhiteSpace(model.Lifecycle)
+                ? "lifecycle not reported"
+                : $"lifecycle: {model.Lifecycle}";
+            if (!string.IsNullOrWhiteSpace(model.CreatedAt))
+                details += $" · released: {model.CreatedAt}";
+            if (!string.IsNullOrWhiteSpace(model.RetiresAt))
+                details += $" · retires: {model.RetiresAt}";
+
+            AnthropicModelItems.Children.Add(new TextBlock
+            {
+                Text = $"{title} · {details}",
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.8
+            });
+        }
+    }
+
+    private async Task DisconnectAnthropicAsync()
+    {
+        if (_runtime is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Disconnect Anthropic API?",
+            Content = "The locally saved API key will be deleted from Windows Credential Manager and its account metadata removed. This does not revoke the key in the Claude Console.",
+            PrimaryButtonText = "Disconnect",
+            CloseButtonText = "Keep connected",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        DisconnectAnthropicButton.IsEnabled = false;
+        try
+        {
+            await _runtime.AnthropicApiConnection.DisconnectAsync(CancellationToken.None);
+            AnthropicConnectionStatus.Text = "Not connected";
+            AnthropicModelItems.Children.Clear();
+        }
+        catch (Exception exception)
+        {
+            DisconnectAnthropicButton.IsEnabled = true;
+            ShowError("Could not disconnect Anthropic API", exception.Message);
         }
     }
 
