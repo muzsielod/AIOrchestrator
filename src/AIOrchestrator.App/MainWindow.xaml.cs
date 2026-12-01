@@ -554,6 +554,7 @@ public sealed partial class MainWindow : Window
             DiscoverGitHubInstallationsButton.IsEnabled = true;
             GitHubDeviceVerificationLink.Visibility = Visibility.Collapsed;
             GitHubDeviceCodeText.Text = string.Empty;
+            await RefreshGitHubRepositorySelectionAsync();
         }
         catch (Exception exception)
         {
@@ -598,6 +599,7 @@ public sealed partial class MainWindow : Window
                     $"GitHub authorization for {account!.DisplayName} must be reconnected. No repository operation is permitted.",
                 _ => "Not connected"
             };
+            await RefreshGitHubRepositorySelectionAsync();
         }
         catch (Exception exception)
         {
@@ -742,6 +744,7 @@ public sealed partial class MainWindow : Window
         try
         {
             await _runtime.GitHubAppConnection.DisconnectAsync(CancellationToken.None);
+            await _runtime.GitHubRepositories.ClearSelectedRepositoryAsync(CancellationToken.None);
             GitHubAppConnectionStatus.Text = "Not connected";
             GitHubDeviceCodeText.Text = string.Empty;
             DisconnectGitHubAppButton.IsEnabled = false;
