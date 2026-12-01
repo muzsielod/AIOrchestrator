@@ -750,6 +750,16 @@ public sealed class LocalDataBackupService : IDisposable
                 throw new InvalidDataException("Backup database failed SQLite integrity_check.");
         }
 
+        await using (var journalModeCommand = connection.CreateCommand())
+        {
+            journalModeCommand.CommandText = "PRAGMA journal_mode;";
+            var journalMode = Convert.ToString(
+                await journalModeCommand.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
+                System.Globalization.CultureInfo.InvariantCulture);
+            if (!string.Equals(journalMode, "delete", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Backup database must use standalone DELETE journal mode.");
+        }
+
         await using var versionCommand = connection.CreateCommand();
         versionCommand.CommandText = "PRAGMA user_version;";
         var version = Convert.ToInt32(
@@ -815,6 +825,32 @@ public sealed class LocalDataBackupService : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         await destination.CloseAsync().ConfigureAwait(false);
         await source.CloseAsync().ConfigureAwait(false);
+
+        // A SQLite online backup can preserve WAL mode from the source database. Normalize
+        // the snapshot to a standalone DELETE-journal database before archiving it so
+        // validation never creates sidecars that are absent from the backup manifest.
+        await using (var normalizer = new SqliteConnection(destinationString))
+        {
+            await normalizer.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using (var checkpoint = normalizer.CreateCommand())
+            {
+                checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                await using var reader = await checkpoint.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false) || reader.GetInt32(0) != 0)
+                    throw new InvalidDataException("SQLite snapshot WAL could not be fully checkpointed.");
+            }
+            await using (var journalMode = normalizer.CreateCommand())
+            {
+                journalMode.CommandText = "PRAGMA journal_mode=DELETE;";
+                var actualMode = Convert.ToString(
+                    await journalMode.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
+                    System.Globalization.CultureInfo.InvariantCulture);
+                if (!string.Equals(actualMode, "delete", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("SQLite snapshot could not be normalized to DELETE journal mode.");
+            }
+            await normalizer.CloseAsync().ConfigureAwait(false);
+        }
+        DeleteSqliteSidecars(destinationPath);
         _ = await ValidateDatabaseAsync(destinationPath, cancellationToken).ConfigureAwait(false);
     }
 
