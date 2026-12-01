@@ -34,6 +34,9 @@
                 <NavigationViewItem Content="Audit history" Tag="audit">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Document" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Backup &amp; restore" Tag="backup">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Save" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.Content>
                 <Grid Padding="32">
@@ -527,6 +530,42 @@
                                 </Grid>
                                 <TextBlock x:Name="AuditCountText" Opacity="0.7" />
                                 <StackPanel x:Name="AuditItems" Spacing="10" />
+                            </StackPanel>
+
+                            <StackPanel x:Name="BackupPanel" Spacing="16" Visibility="Collapsed">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Backup &amp; restore" FontSize="30" FontWeight="SemiBold" />
+                                    <TextBlock Text="Export the local SQLite database and DPAPI-protected task checkpoints to a portable archive. Restore is staged, verified, and applied when the app next starts."
+                                               FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                         Title="Protect your backup file"
+                                         Message="The archive is not encrypted. It contains local application metadata and encrypted checkpoint blobs. Store it securely. It excludes Windows Credential Manager secrets, logs, local Git clones/worktrees, Ollama models, and session-only chat history. DPAPI checkpoints are intended for the same Windows user profile." />
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="18">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="Create backup" FontSize="18" FontWeight="SemiBold" />
+                                        <TextBlock Text="Create a consistent SQLite snapshot, include protected task checkpoints, and verify entry checksums before saving the archive."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <Button x:Name="CreateBackupButton" Content="Export backup…" Click="OnCreateBackupClick"
+                                                HorizontalAlignment="Left" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="18">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="Restore backup" FontSize="18" FontWeight="SemiBold" />
+                                        <TextBlock Text="Select and validate a backup first. Nothing changes during validation. After a second confirmation, the app schedules restore for next startup and creates a rollback snapshot before replacing current data."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <Button x:Name="RestoreBackupButton" Content="Validate and schedule restore…" Click="OnRestoreBackupClick"
+                                                HorizontalAlignment="Left" />
+                                        <Button x:Name="CancelPendingRestoreButton" Content="Cancel scheduled restore"
+                                                Click="OnCancelPendingRestoreClick" HorizontalAlignment="Left"
+                                                IsEnabled="False" />
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock x:Name="BackupStatusText" Text="No backup operation has been run in this session."
+                                           TextWrapping="Wrap" />
                             </StackPanel>
 
                             <InfoBar x:Name="StatusBar" IsOpen="False" IsClosable="True"

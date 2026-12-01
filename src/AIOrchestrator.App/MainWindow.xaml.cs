@@ -6,6 +6,7 @@ using AIOrchestrator.Application;
 using AIOrchestrator.Application.Execution;
 using AIOrchestrator.Application.Accounts;
 using AIOrchestrator.Infrastructure.GitHub;
+using AIOrchestrator.Infrastructure.Persistence;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Audit;
 using AIOrchestrator.Core.Execution;
@@ -51,6 +52,7 @@ public sealed partial class MainWindow : Window
         {
             _runtime ??= OrchestratorRuntime.CreateForCurrentUser();
             _runtime.WaitResumeWorker?.Start();
+            RefreshBackupPanelState();
             await RefreshChatModelsAsync();
             await RefreshApprovalsAsync();
             await RefreshGitHubRepositorySelectionAsync();
@@ -84,11 +86,13 @@ public sealed partial class MainWindow : Window
         ProvidersPanel.Visibility = tag == "providers" ? Visibility.Visible : Visibility.Collapsed;
         QuotaPanel.Visibility = tag == "quotas" ? Visibility.Visible : Visibility.Collapsed;
         AuditPanel.Visibility = tag == "audit" ? Visibility.Visible : Visibility.Collapsed;
+        BackupPanel.Visibility = tag == "backup" ? Visibility.Visible : Visibility.Collapsed;
 
         if (tag == "chat") _ = RefreshChatModelsAsync();
         if (tag == "approvals") _ = RefreshApprovalsAsync();
         if (tag == "waits") _ = RefreshWaitsAsync();
         if (tag == "audit") _ = RefreshAuditAsync();
+        if (tag == "backup") RefreshBackupPanelState();
         if (tag == "providers") _ = RefreshGeminiProviderAsync();
         if (tag == "providers") _ = RefreshGitHubAppAccountAsync();
         if (tag == "providers") _ = RefreshGoogleCloudBillingAccountAsync();
@@ -2239,6 +2243,218 @@ public sealed partial class MainWindow : Window
                 isPushCommit ? "Could not complete approved commit push" :
                 isWorkflowDispatch ? "Could not dispatch GitHub workflow" : "Could not record decision", exception.Message);
         }
+    }
+
+
+    private async void OnCreateBackupClick(object sender, RoutedEventArgs e) =>
+        await CreateBackupAsync();
+
+    private async Task CreateBackupAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        if (_runtime.LocalDataBackups.IsRestorePending)
+        {
+            RefreshBackupPanelState();
+            return;
+        }
+
+        var picker = new FileSavePicker
+        {
+            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+            SuggestedFileName = $"AIOrchestrator-Backup-{DateTimeOffset.Now:yyyyMMdd-HHmmss}"
+        };
+        picker.FileTypeChoices.Add("AI Orchestrator backup", new List<string> { ".aobackup" });
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+
+        try
+        {
+            var file = await picker.PickSaveFileAsync();
+            if (file is null) return;
+
+            CreateBackupButton.IsEnabled = false;
+            RestoreBackupButton.IsEnabled = false;
+            BackupStatusText.Text = "Creating a consistent SQLite snapshot, collecting protected checkpoints, and verifying the archive…";
+            var result = await _runtime.LocalDataBackups.CreateBackupAsync(file.Path, CancellationToken.None);
+            BackupStatusText.Text =
+                $"Backup verified and saved: {result.DestinationPath}\n" +
+                $"Created: {result.CreatedAtUtc.LocalDateTime:g} · Archive: {result.ArchiveBytes:N0} bytes · " +
+                $"Database: {result.DatabaseBytes:N0} bytes · DPAPI checkpoints: {result.CheckpointCount}.";
+        }
+        catch (Exception exception)
+        {
+            BackupStatusText.Text = "Backup failed. The existing destination was not replaced by an incomplete archive.";
+            ShowError("Could not create backup", exception.Message);
+        }
+        finally
+        {
+            RefreshBackupPanelState();
+        }
+    }
+
+    private async void OnRestoreBackupClick(object sender, RoutedEventArgs e) =>
+        await PrepareRestoreAsync();
+
+    private async Task PrepareRestoreAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        if (_runtime.LocalDataBackups.IsRestorePending)
+        {
+            RefreshBackupPanelState();
+            return;
+        }
+
+        var picker = new FileOpenPicker
+        {
+            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+            ViewMode = PickerViewMode.List
+        };
+        picker.FileTypeFilter.Add(".aobackup");
+        picker.FileTypeFilter.Add(".zip");
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+
+        LocalRestorePreparation? preparation = null;
+        try
+        {
+            var file = await picker.PickSingleFileAsync();
+            if (file is null) return;
+
+            CreateBackupButton.IsEnabled = false;
+            RestoreBackupButton.IsEnabled = false;
+            BackupStatusText.Text = "Validating archive structure, entry checksums, SQLite integrity, and schema version…";
+            preparation = await _runtime.LocalDataBackups.PrepareRestoreAsync(file.Path, CancellationToken.None);
+
+            var confirmation = new ContentDialog
+            {
+                XamlRoot = RootNavigation.XamlRoot,
+                Title = "Schedule this restore for next startup?",
+                Content = new ScrollViewer
+                {
+                    MaxHeight = 440,
+                    Content = new StackPanel
+                    {
+                        Spacing = 10,
+                        Children =
+                        {
+                            new TextBlock
+                            {
+                                Text = $"Backup created: {preparation.BackupCreatedAtUtc.LocalDateTime:g}\n" +
+                                       $"Database size: {preparation.DatabaseBytes:N0} bytes\n" +
+                                       $"DPAPI checkpoints: {preparation.CheckpointCount}",
+                                TextWrapping = TextWrapping.Wrap
+                            },
+                            new TextBlock
+                            {
+                                Text = "After you confirm, the current SQLite database and checkpoint directory will be replaced the next time AI Orchestrator starts. A rollback snapshot of current data is created first. Do not close Windows or interrupt disk operations during startup restore.",
+                                TextWrapping = TextWrapping.Wrap
+                            },
+                            new TextBlock
+                            {
+                                Text = "This archive is not encrypted and its SHA-256 checksums detect corruption, not who created it. Only restore a backup you trust. Credential Manager secrets are not included; DPAPI checkpoints are intended for the same Windows user profile. Git clones/worktrees, logs, Ollama models, and session-only chat history are not restored.",
+                                TextWrapping = TextWrapping.Wrap
+                            }
+                        }
+                    }
+                },
+                PrimaryButtonText = "Schedule restore",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close
+            };
+
+            if (await confirmation.ShowAsync() == ContentDialogResult.Primary)
+            {
+                await _runtime.LocalDataBackups.CommitPreparedRestoreAsync(
+                    preparation.PreparationId, CancellationToken.None);
+                BackupStatusText.Text =
+                    "Restore is safely staged and will be applied at next startup. Current live data remains unchanged until then. Close and reopen AI Orchestrator to apply it.";
+                preparation = null;
+            }
+            else
+            {
+                await _runtime.LocalDataBackups.CancelPreparedRestoreAsync(
+                    preparation.PreparationId, CancellationToken.None);
+                BackupStatusText.Text = "Restore cancelled. Current local data was not changed.";
+                preparation = null;
+            }
+        }
+        catch (Exception exception)
+        {
+            BackupStatusText.Text = "Restore preparation failed. Current local data was not changed.";
+            ShowError("Could not validate or schedule restore", exception.Message);
+        }
+        finally
+        {
+            if (preparation is not null && _runtime is not null)
+            {
+                try
+                {
+                    await _runtime.LocalDataBackups.CancelPreparedRestoreAsync(
+                        preparation.PreparationId, CancellationToken.None);
+                }
+                catch (Exception) { /* Preserve the primary restore result; abandoned drafts are inert. */ }
+            }
+            RefreshBackupPanelState();
+        }
+    }
+
+
+    private async void OnCancelPendingRestoreClick(object sender, RoutedEventArgs e) =>
+        await CancelPendingRestoreAsync();
+
+    private async Task CancelPendingRestoreAsync()
+    {
+        if (_runtime is null || !_runtime.LocalDataBackups.IsRestorePending)
+        {
+            RefreshBackupPanelState();
+            return;
+        }
+
+        var confirmation = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Cancel the scheduled restore?",
+            Content = "The pending backup will be removed. The current live database and checkpoint files will remain active and will not be replaced at the next startup.",
+            PrimaryButtonText = "Cancel restore",
+            CloseButtonText = "Keep scheduled restore",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await confirmation.ShowAsync() != ContentDialogResult.Primary)
+            return;
+
+        try
+        {
+            await _runtime.LocalDataBackups.CancelPendingRestoreAsync(CancellationToken.None);
+            BackupStatusText.Text = "Scheduled restore cancelled. Current local data will remain active.";
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not cancel scheduled restore", exception.Message);
+        }
+        finally
+        {
+            RefreshBackupPanelState();
+        }
+    }
+
+    private void RefreshBackupPanelState()
+    {
+        var pending = _runtime?.LocalDataBackups.IsRestorePending == true;
+        CreateBackupButton.IsEnabled = _runtime is not null && !pending;
+        RestoreBackupButton.IsEnabled = _runtime is not null && !pending;
+        CancelPendingRestoreButton.IsEnabled = pending;
+        if (pending)
+            BackupStatusText.Text = "A restore is scheduled and will be applied before the next database initialization. You can cancel it here or restart AI Orchestrator to apply it.";
+        else if (_runtime is null)
+            BackupStatusText.Text = "The local runtime is not initialized yet.";
     }
 
     private async void OnAuditSearchClick(object sender, RoutedEventArgs e) =>

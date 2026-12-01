@@ -6,7 +6,7 @@ namespace AIOrchestrator.Infrastructure.Persistence;
 /// <summary>Owns the local SQLite database and applies ordered, transactional schema migrations.</summary>
 public sealed class SqliteOrchestratorDatabase
 {
-    private const int CurrentSchemaVersion = 5;
+    public const int CurrentSchemaVersion = 5;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _connectionString;
     private readonly string _databasePath;
