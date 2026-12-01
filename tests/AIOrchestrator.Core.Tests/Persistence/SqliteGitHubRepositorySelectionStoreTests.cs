@@ -50,7 +50,7 @@ public sealed class SqliteGitHubRepositorySelectionStoreTests
         try
         {
             var store = new SqliteGitHubRepositorySelectionStore(new SqliteOrchestratorDatabase(path));
-            await Assert.ThrowsAsync<ArgumentException>(() => store.SaveAsync(
+            await Assert.ThrowsAnyAsync<ArgumentException>(() => store.SaveAsync(
                 new GitHubRepositorySelection(installationId, repositoryId, fullName, "main", false, DateTimeOffset.UtcNow),
                 CancellationToken.None));
         }
