@@ -20,7 +20,7 @@ LocalEndpoint candidates are explicitly marked as local and do not carry a cloud
 - UserConfiguredBudget remains fail-closed for paid/unknown candidates until a budget evaluator is implemented.
 - Connection success, model-list visibility, and a positive DeepSeek balance are not free-entitlement evidence.
 - Candidate health must be positively Available; unknown or degraded health is not eligible.
-- Credentials must be present, the provider must be user-enabled, and declared model capabilities/context must fit the task.
+- Credentials must be present, the provider must be user-enabled, and declared model capabilities/context must fit the task. Connected-account authentication must be explicitly advertised by the registered adapter with an official HTTPS documentation reference.
 
 The same BillingPolicyEvaluator is used by DefaultProviderRouter and ProviderInvocationCoordinator. The last-mile coordinator reloads the account record, checks that the account identity and credential reference still match the planned candidate, probes the current OS-vault credential, refreshes provider health and the exact model's cost/capability descriptor, and repeats account/billing/quota checks immediately before dispatch. A stale plan cannot authorize a request after the account disconnects, a key is removed/replaced, or quota evidence expires. External Official CLI credentials remain unavailable to generic routing until a provider-specific read-only credential probe exists.
 
