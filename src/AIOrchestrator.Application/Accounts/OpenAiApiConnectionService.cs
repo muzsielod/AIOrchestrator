@@ -131,6 +131,36 @@ public sealed class OpenAiApiConnectionService
         return await client.GetModelsAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Revalidates the account, exact saved credential reference, and selected model immediately
+    /// before making one Responses API request. No retry is performed.
+    /// </summary>
+    internal async Task<string> GenerateTextOnceAsync(
+        Guid expectedAccountId,
+        string expectedSecretReferenceId,
+        ProviderRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var account = await GetConnectedAccountAsync(cancellationToken).ConfigureAwait(false);
+        if (account is null || account.AccountId != expectedAccountId ||
+            account.ConnectionState != ProviderConnectionState.Connected ||
+            !string.Equals(account.SecretReferenceId, expectedSecretReferenceId, StringComparison.Ordinal))
+            throw new UnauthorizedAccessException("The OpenAI account or API credential changed or is no longer connected.");
+
+        if (account.Entitlement != EntitlementState.Unknown || account.Billing != BillingState.Unknown)
+            throw new UnauthorizedAccessException(
+                "This OpenAI integration only supports unknown-cost requests behind explicit per-request approval.");
+
+        var models = await GetModelsAsync(cancellationToken).ConfigureAwait(false);
+        if (!models.Any(model => string.Equals(model.ModelId, request.ModelId, StringComparison.Ordinal)))
+            throw new UnauthorizedAccessException(
+                "The approved OpenAI model is no longer available in the read-only model catalog.");
+
+        using var client = CreateResponsesClient(account.SecretReferenceId);
+        return await client.GenerateTextOnceAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task DisconnectAsync(CancellationToken cancellationToken)
     {
         var account = await GetConnectedAccountAsync(cancellationToken).ConfigureAwait(false);
@@ -144,6 +174,11 @@ public sealed class OpenAiApiConnectionService
     }
 
     private OpenAiApiModelCatalogClient CreateClient(string secretReference) =>
+        new(
+            cancellationToken => _secrets.RetrieveAsync(secretReference, cancellationToken),
+            _handlerFactory?.Invoke());
+
+    private OpenAiApiResponsesClient CreateResponsesClient(string secretReference) =>
         new(
             cancellationToken => _secrets.RetrieveAsync(secretReference, cancellationToken),
             _handlerFactory?.Invoke());

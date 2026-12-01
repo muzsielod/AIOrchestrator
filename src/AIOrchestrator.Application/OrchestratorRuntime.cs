@@ -79,6 +79,7 @@ public sealed class OrchestratorRuntime : IDisposable
         CollaborativeAgents = new CollaborativeAgentService(new LocalCollaborativeAgentModelExecutor(chatTasks, localTasks));
         GeminiDeveloperApiConnection = geminiDeveloperApiConnection;
         GeminiInference = new GeminiApprovedInferenceService(geminiDeveloperApiConnection, approvals);
+        OpenAiInference = new OpenAiApprovedInferenceService(openAiApiConnection, approvals);
         OpenAiApiConnection = openAiApiConnection;
         AnthropicApiConnection = anthropicApiConnection;
         DeepSeekApiConnection = deepSeekApiConnection;
@@ -130,6 +131,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public CollaborativeAgentService CollaborativeAgents { get; }
     public GeminiDeveloperApiConnectionService GeminiDeveloperApiConnection { get; }
     public GeminiApprovedInferenceService GeminiInference { get; }
+    public OpenAiApprovedInferenceService OpenAiInference { get; }
     public OpenAiApiConnectionService OpenAiApiConnection { get; }
     public AnthropicApiConnectionService AnthropicApiConnection { get; }
     public DeepSeekApiConnectionService DeepSeekApiConnection { get; }

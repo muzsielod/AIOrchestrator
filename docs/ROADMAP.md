@@ -25,6 +25,7 @@
 - [x] Optional Google Cloud Desktop OAuth PKCE connection and read-only project billing diagnostic; project/key binding and free quota remain unverified.
 - [ ] Gemini inference after project entitlement, billing state, and positive free quota can be verified reliably.
 - [x] OpenAI project API-key connection and read-only GET /v1/models discovery; no generation/routing, pricing, or free entitlement is inferred (PR #42).
+- [x] OpenAI Responses API text generation behind a separate one-use AskBeforePaid approval, exact request SHA-256, account/model revalidation, store:false, and no retries; billing/entitlement remain Unknown and the route is excluded from automatic routing (PR #47).
 - [x] Anthropic Developer API key connection and read-only, cursor-paginated GET /v1/models discovery; no generation/routing or billing entitlement is inferred (PR #43).
 - [x] DeepSeek API-key connection, read-only model discovery and user-triggered read-only balance diagnostic; no inference, free entitlement, or billing authorization is inferred (PR #44).
 - [x] Provider connection UI for read-only Gemini, OpenAI, Anthropic and DeepSeek API model-catalog/balance diagnostic flows.
