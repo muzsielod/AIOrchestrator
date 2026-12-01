@@ -58,7 +58,7 @@ The Usage & quotas page presents the official read-only Copilot quota snapshot w
 
 Other implemented foundations include .NET 10 Core/Application/Infrastructure layers, WinUI 3 approval center, provider-account metadata, versioned SQLite persistence and audit history, Windows Credential Manager, DPAPI-protected task checkpoints, and secret-redacted local operational logging. GitHub Copilot CLI authentication delegates sign-in to the official CLI but does not enable Copilot inference or quota consumption. The application does not currently implement per-task or monthly spending budgets, cloud provider failover, autonomous file editing, or a sandbox for repository build/test code.
 
-See docs/ for the detailed design decisions and security requirements.
+See docs/ for the detailed design decisions and security requirements. For the per-user Windows installer build and manual update policy, see [docs/INSTALLER-AND-UPDATES.md](docs/INSTALLER-AND-UPDATES.md).
 
 ## Disclaimer
 

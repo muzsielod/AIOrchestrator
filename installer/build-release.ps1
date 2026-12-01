@@ -1,0 +1,74 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^\d+\.\d+\.\d+(?:\.\d+)?$')]
+    [string] $Version
+)
+
+$ErrorActionPreference = 'Stop'
+$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$project = Join-Path $repositoryRoot 'src\AIOrchestrator.App\AIOrchestrator.App.csproj'
+$publishDirectory = Join-Path $repositoryRoot 'artifacts\publish'
+$installerDirectory = Join-Path $repositoryRoot 'artifacts\installer'
+$installerScript = Join-Path $PSScriptRoot 'AIOrchestrator.iss'
+
+if (-not (Test-Path -LiteralPath $project -PathType Leaf)) {
+    throw "Application project not found: $project"
+}
+if (-not (Get-Command dotnet.exe -ErrorAction SilentlyContinue)) {
+    throw '.NET 10 SDK is required. Install it and reopen PowerShell.'
+}
+
+if (Test-Path -LiteralPath $publishDirectory) {
+    Remove-Item -LiteralPath $publishDirectory -Recurse -Force
+}
+New-Item -ItemType Directory -Path $publishDirectory -Force | Out-Null
+New-Item -ItemType Directory -Path $installerDirectory -Force | Out-Null
+
+Write-Host "Publishing self-contained win-x64 application version $Version..."
+& dotnet publish $project --configuration Release --runtime win-x64 --self-contained true --output $publishDirectory -p:WindowsAppSDKSelfContained=true
+if ($LASTEXITCODE -ne 0) {
+    throw "dotnet publish failed with exit code $LASTEXITCODE."
+}
+
+$applicationExecutable = Join-Path $publishDirectory 'AIOrchestrator.App.exe'
+if (-not (Test-Path -LiteralPath $applicationExecutable -PathType Leaf)) {
+    throw "Published application executable was not found: $applicationExecutable"
+}
+
+$compiler = $env:INNO_SETUP_COMPILER
+if ([string]::IsNullOrWhiteSpace($compiler)) {
+    $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($command) {
+        $compiler = $command.Source
+    } else {
+        $programFilesX86 = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFilesX86)
+        $programFiles = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
+        $candidates = @(
+            (Join-Path $programFilesX86 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $programFiles 'Inno Setup 6\ISCC.exe')
+        )
+        $compiler = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    }
+}
+if ([string]::IsNullOrWhiteSpace($compiler) -or -not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
+    throw 'Inno Setup 6 compiler not found. Install it or set INNO_SETUP_COMPILER to the full ISCC.exe path.'
+}
+
+Write-Host 'Building per-user installer...'
+& $compiler "/DAppVersion=$Version" "/DPublishDir=$publishDirectory" $installerScript
+if ($LASTEXITCODE -ne 0) {
+    throw "Inno Setup compilation failed with exit code $LASTEXITCODE."
+}
+
+$installer = Join-Path $installerDirectory "AIOrchestrator-Setup-$Version.exe"
+if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
+    throw "Installer output was not created: $installer"
+}
+$hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+$checksum = "$hash  $(Split-Path -Leaf $installer)"
+Set-Content -LiteralPath "$installer.sha256" -Value $checksum -Encoding ascii
+
+Write-Host "Installer: $installer"
+Write-Host "SHA-256:   $checksum"
+Write-Host 'The installer is unsigned. Sign it with a trusted Authenticode certificate before public distribution.'
