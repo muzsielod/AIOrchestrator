@@ -248,7 +248,7 @@
                                         <TextBlock Text="Discovered text-generation models"
                                                    FontWeight="SemiBold" />
                                         <StackPanel x:Name="GeminiModelItems" Spacing="6" />
-                                        <Divider />
+                                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
                                         <TextBlock Text="One-use approved text generation" FontWeight="SemiBold" />
                                         <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
                                                  Title="This request may incur Google API charges"
