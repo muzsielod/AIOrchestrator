@@ -42,3 +42,8 @@ Local review is read-only and bounded: Git diff output is capped, and untracked 
 IAiProvider, IProviderRegistry, IProviderRouter, ICostPolicy, ICredentialStore, IApprovalService, ITaskOrchestrator, IGitHubService and IWorkspaceExecutor.
 
 Keep provider-specific request/response types inside adapters; normalize them at the boundary.
+
+
+## GitHub local push boundary
+
+Local commit push is an explicit, one-ref remote write. It requires a clean application-managed detached worktree and a selected repository whose canonical HTTPS origin fetch and push URLs match. A 15-minute approval binds the worktree, commit SHA/subject, destination branch, repository, remote URL, and observed remote branch tip. The approval is durably consumed before fresh identity validation and a fixed non-force git push invocation. Normal Git fast-forward rules and GitHub branch protection remain in force. Ambiguous outcomes are not retried automatically; a follow-up read verifies the remote tip when possible. This operation requires GitHub App **Contents: write** and does not stage, commit, force-push, push tags, dispatch workflows, or invoke AI providers.

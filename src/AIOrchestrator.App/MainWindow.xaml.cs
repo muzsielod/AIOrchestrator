@@ -174,6 +174,7 @@ public sealed partial class MainWindow : Window
     {
         await DisconnectGitHubAppAsync();
         PrepareGitHubPullRequestButton.IsEnabled = false;
+        PrepareGitHubPushButton.IsEnabled = false;
         await RefreshGitHubLocalWorkspaceAsync();
     }
 
@@ -238,6 +239,8 @@ public sealed partial class MainWindow : Window
         PreviewGitHubWorktreeDiffButton.IsEnabled = worktree is { IsDetached: true };
         RunGitHubWorktreeTestsButton.IsEnabled = worktree is { IsDetached: true } &&
             _githubTestCancellation is null;
+        PrepareGitHubPushButton.IsEnabled = _selectedGitHubRepository is not null &&
+            worktree is { IsDetached: true, IsDirty: false };
     }
 
     private async void OnPreviewGitHubWorktreeDiffClick(object sender, RoutedEventArgs e) =>
@@ -257,6 +260,9 @@ public sealed partial class MainWindow : Window
 
     private async void OnPrepareGitHubPullRequestClick(object sender, RoutedEventArgs e) =>
         await PrepareGitHubPullRequestAsync();
+
+    private async void OnPrepareGitHubPushClick(object sender, RoutedEventArgs e) =>
+        await PrepareGitHubPushAsync();
 
     private async void OnGitHubRepositoryContentsSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -303,6 +309,39 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async Task PrepareGitHubPushAsync()
+    {
+        if (_runtime is null || _selectedGitHubRepository is null ||
+            (GitHubLocalWorktreesList.SelectedItem as ListViewItem)?.Tag is not GitHubDisposableWorktreeInfo worktree ||
+            !worktree.IsDetached || worktree.IsDirty)
+        {
+            GitHubPushStatusText.Text = "Select a clean detached worktree and a connected GitHub repository first.";
+            return;
+        }
+
+        PrepareGitHubPushButton.IsEnabled = false;
+        GitHubPushStatusText.Text = "Validating the local commit and remote branch, then saving a one-use approval request…";
+        try
+        {
+            var approval = await _runtime.GitHubPushes.RequestApprovalAsync(
+                worktree.Id, GitHubPushBranchBox.Text, CancellationToken.None);
+            GitHubPushStatusText.Text =
+                $"Push approval {approval.ActionId:D} created for {_selectedGitHubRepository.FullName}. " +
+                "Review the exact commit and target branch in Approval center; no push has been sent yet.";
+            await RefreshApprovalsAsync();
+            SelectNavigationItem("approvals");
+        }
+        catch (Exception exception)
+        {
+            GitHubPushStatusText.Text = "No GitHub push was sent. The approval proposal could not be prepared.";
+            ShowError("Could not prepare commit push approval", exception.Message);
+        }
+        finally
+        {
+            UpdateGitHubLocalWorktreeButtons();
+        }
+    }
+
     private async Task SaveGitHubRepositorySelectionAsync()
     {
         if (_runtime is null ||
@@ -320,6 +359,8 @@ public sealed partial class MainWindow : Window
             _selectedGitHubRepository = repository;
             if (repositoryChanged || string.IsNullOrWhiteSpace(GitHubPullRequestBaseBox.Text))
                 GitHubPullRequestBaseBox.Text = selection.DefaultBranch ?? string.Empty;
+            if (repositoryChanged || string.IsNullOrWhiteSpace(GitHubPushBranchBox.Text))
+                GitHubPushBranchBox.Text = selection.DefaultBranch ?? string.Empty;
             PrepareGitHubPullRequestButton.IsEnabled = true;
             _githubCurrentPath = string.Empty;
             GitHubRepositoryContentsList.Items.Clear();
@@ -355,6 +396,7 @@ public sealed partial class MainWindow : Window
             {
                 _selectedGitHubRepository = null;
                 PrepareGitHubPullRequestButton.IsEnabled = false;
+                PrepareGitHubPushButton.IsEnabled = false;
                 GitHubPullRequestStatusText.Text = "Select a connected GitHub repository to prepare a pull request.";
                 GitHubRepositoryDiscoveryStatus.Text = "No repository selected.";
                 OpenGitHubRepositoryBrowserButton.IsEnabled = false;
@@ -370,6 +412,8 @@ public sealed partial class MainWindow : Window
                 selection.IsPrivate,
                 null,
                 selection.DefaultBranch);
+            if (string.IsNullOrWhiteSpace(GitHubPushBranchBox.Text))
+                GitHubPushBranchBox.Text = selection.DefaultBranch ?? string.Empty;
             GitHubRepositoryDiscoveryStatus.Text =
                 $"Saved repository: {selection.FullName} · {(selection.IsPrivate ? "Private" : "Public")} " +
                 $"(selected {selection.SelectedAt.LocalDateTime:g}).";
@@ -398,6 +442,7 @@ public sealed partial class MainWindow : Window
             await _runtime.GitHubRepositories.ClearSelectedRepositoryAsync(CancellationToken.None);
             _selectedGitHubRepository = null;
             PrepareGitHubPullRequestButton.IsEnabled = false;
+            PrepareGitHubPushButton.IsEnabled = false;
             _githubCurrentPath = string.Empty;
             GitHubRepositoryContentsList.Items.Clear();
             GitHubRepositoryFilePreview.Text = string.Empty;
@@ -436,6 +481,7 @@ public sealed partial class MainWindow : Window
                 RemoveGitHubWorktreeButton.IsEnabled = false;
                 PreviewGitHubWorktreeDiffButton.IsEnabled = false;
                 RunGitHubWorktreeTestsButton.IsEnabled = false;
+                PrepareGitHubPushButton.IsEnabled = false;
                 CancelGitHubWorktreeTestsButton.IsEnabled = false;
                 return;
             }
@@ -481,6 +527,7 @@ public sealed partial class MainWindow : Window
             RemoveGitHubWorktreeButton.IsEnabled = false;
             PreviewGitHubWorktreeDiffButton.IsEnabled = false;
             RunGitHubWorktreeTestsButton.IsEnabled = false;
+            PrepareGitHubPushButton.IsEnabled = false;
         }
         catch (Exception exception)
         {
@@ -491,6 +538,7 @@ public sealed partial class MainWindow : Window
             RemoveGitHubWorktreeButton.IsEnabled = false;
             PreviewGitHubWorktreeDiffButton.IsEnabled = false;
             RunGitHubWorktreeTestsButton.IsEnabled = false;
+            PrepareGitHubPushButton.IsEnabled = false;
             ShowError("Could not inspect local Git workspace", exception.Message);
         }
     }
@@ -1916,9 +1964,12 @@ public sealed partial class MainWindow : Window
         });
         details.Children.Add(new TextBlock
         {
-            Text = record.ActionKind == ProposedActionKind.CreatePullRequest
-                ? GitHubApprovedPullRequestService.FormatApprovalSummary(record)
-                : record.Summary ?? "No summary supplied.",
+            Text = record.ActionKind switch
+            {
+                ProposedActionKind.CreatePullRequest => GitHubApprovedPullRequestService.FormatApprovalSummary(record),
+                ProposedActionKind.PushCommit => GitHubApprovedPushService.FormatApprovalSummary(record),
+                _ => record.Summary ?? "No summary supplied."
+            },
             TextWrapping = TextWrapping.Wrap
         });
         details.Children.Add(new TextBlock { Text = $"Target: {record.Target ?? "Not specified"}", Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
@@ -1956,10 +2007,12 @@ public sealed partial class MainWindow : Window
             return;
         }
         var isPullRequest = pendingRecord.ActionKind == ProposedActionKind.CreatePullRequest;
+        var isPushCommit = pendingRecord.ActionKind == ProposedActionKind.PushCommit;
         var dialog = new ContentDialog
         {
             XamlRoot = RootNavigation.XamlRoot,
-            Title = approve ? (isPullRequest ? "Create this pull request?" : "Approve this exact action?")
+            Title = approve
+                ? isPullRequest ? "Create this pull request?" : isPushCommit ? "Push this local commit?" : "Approve this exact action?"
                 : "Reject this action?",
             Content = approve
                 ? isPullRequest
@@ -1967,7 +2020,13 @@ public sealed partial class MainWindow : Window
                       $"Repository: {pendingRecord.Target}" + Environment.NewLine +
                       "Approving consumes this one-use authorization and attempts one authenticated POST to GitHub now. " +
                       "It requires Pull requests: write. If the result is unclear, inspect the repository's Pull requests before requesting another attempt."
-                    : "This records approval for the exact action fingerprint in the request. It does not approve future or modified actions."
+                    : isPushCommit
+                        ? GitHubApprovedPushService.FormatApprovalSummary(pendingRecord) + Environment.NewLine + Environment.NewLine +
+                          $"Repository: {pendingRecord.Target}" + Environment.NewLine +
+                          "Approving consumes this one-use authorization and attempts one non-force push to exactly one branch. " +
+                          "It requires Contents: write. No branch deletion, tags, force update, or workflow dispatch is included. " +
+                          "If the result is unclear, inspect the remote branch before requesting another attempt."
+                        : "This records approval for the exact action fingerprint in the request. It does not approve future or modified actions."
                 : "This permanently rejects the pending action. It cannot be re-approved.",
             PrimaryButtonText = approve ? "Approve" : "Reject",
             CloseButtonText = "Cancel",
@@ -1986,6 +2045,17 @@ public sealed partial class MainWindow : Window
                     StatusBar.Severity = InfoBarSeverity.Success;
                     StatusBar.Title = $"Pull request #{created.Number} created";
                     StatusBar.Message = created.HtmlUrl;
+                    StatusBar.IsOpen = true;
+                }
+                else if (decision.ActionKind == ProposedActionKind.PushCommit)
+                {
+                    var pushed = await _runtime.GitHubPushes.ExecuteApprovedAsync(decision, CancellationToken.None);
+                    StatusBar.Severity = pushed.RemoteHeadVerified ? InfoBarSeverity.Success : InfoBarSeverity.Warning;
+                    StatusBar.Title = pushed.RemoteHeadVerified ? "Commit pushed and verified" : "Push accepted; remote tip not verified";
+                    StatusBar.Message = $"{pushed.RepositoryFullName}:{pushed.BranchName} · {pushed.CommitSha}" +
+                        (pushed.RemoteHeadVerified
+                            ? " · remote branch now points to the approved commit"
+                            : $" · observed remote tip: {pushed.RemoteHeadAfterPush ?? "unavailable"}; inspect GitHub before another push");
                     StatusBar.IsOpen = true;
                 }
                 else
@@ -2008,7 +2078,8 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            ShowError(isPullRequest ? "Could not create pull request" : "Could not record decision", exception.Message);
+            ShowError(isPullRequest ? "Could not create pull request" :
+                isPushCommit ? "Could not complete approved commit push" : "Could not record decision", exception.Message);
         }
     }
 
