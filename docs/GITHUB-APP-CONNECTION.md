@@ -1,13 +1,13 @@
 # GitHub App account connection and token lifecycle
 
-The desktop app authenticates a GitHub App user account through GitHub's official OAuth 2.0 Device Authorization Grant. The connection is for GitHub identity and future repository integration; this milestone still performs no repository operations.
+The desktop app authenticates a GitHub App user account through GitHub's official OAuth 2.0 Device Authorization Grant. It discovers installations, persists one explicitly selected repository, and supports a bounded read-only directory/file browser. It never writes to the remote repository.
 
 ## GitHub App setup
 
 1. Create a GitHub App in your GitHub account or organization.
 2. Enable **Device Flow** in the GitHub App settings.
 3. Copy the GitHub App **Client ID** (not the App ID or Client Secret) into the Providers page.
-4. Configure only the permissions the app will need. For future repository browsing, start with read-only **Contents** and **Metadata** repository permissions. Do not enable write permissions until a separate reviewed milestone requires them.
+4. Configure **Metadata: read** for installation/repository discovery. Add repository **Contents: read** only if you want to preview files. No write permissions are required or used.
 5. Connect from AI Orchestrator and enter the one-time verification code at GitHub's official device verification page.
 
 GitHub specifically recommends device flow for desktop applications. GitHub App permissions are configured on the app registration; the `offline_access` value requests expiring user tokens and does not grant repository permissions. A user access token can access only resources both the user and the GitHub App can access.
@@ -65,13 +65,13 @@ The Providers page now exposes an explicitly user-triggered, read-only discovery
 
 GitHub documents that the repository-list endpoint accepts GitHub App user access tokens and requires the app's repository **Metadata: read** permission. The returned repository set is limited to repositories accessible to both the user and that installation. The app does not create an installation access token and does not request Contents permission for this discovery phase.
 
-Only repository metadata is displayed (name, visibility, description/default branch where available). No file contents, commits, branches, clone, push, pull request, issue, or workflow endpoints are called. A selected repository is held in the current desktop session only; durable selection and repository browsing are separate future work.
+Repository metadata is displayed (name, visibility, description/default branch where available) and the explicitly selected repository is persisted in SQLite without credentials. The read-only browser lists one directory at a time and previews UTF-8 text files up to 256 KiB. Each repository request is preceded by a fresh GET `/user` token-lifecycle validation. No commits, branches, clone, push, pull request, issue, or workflow endpoints are called.
 
 A 401 blocks discovery pending token validation/reconnection; 403 is reported as an access/permission restriction, not as proof that the user authorization was revoked. Pagination is bounded to 2,000 items per discovery operation, and duplicate or malformed records fail closed.
 
-- No file contents, commits, branches, clone, push, pull request, issue, or workflow API is called by this milestone.
-- Validation is currently user-triggered from the Providers page; no background polling is performed.
-- A GitHub App must be installed on the account or organization and granted access to the selected repositories before its user access token can reach those repositories. Installation discovery and explicit repository selection are separate upcoming work.
+- No remote write, clone, push, pull request, issue, or workflow API is called by this milestone.
+- Validation is performed immediately before each read-only repository API request; no background polling is performed.
+- A GitHub App must be installed on the account or organization and granted access to the selected repositories before its user access token can reach those repositories.
 - Disconnect deletes the locally stored token bundle and account metadata. It does not revoke the authorization or uninstall the GitHub App; revoke it in GitHub Settings → Applications.
 - No GitHub Copilot inference or AI credits are involved.
 
