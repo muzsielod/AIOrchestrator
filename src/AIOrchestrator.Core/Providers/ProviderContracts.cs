@@ -96,6 +96,12 @@ public interface IAiProvider
 {
     string ProviderId { get; }
 
+    /// <summary>
+    /// True only for a provider that executes inference against a local endpoint and
+    /// does not use a provider-hosted account. Cloud adapters inherit false by default.
+    /// </summary>
+    bool IsLocalEndpoint => false;
+
     IReadOnlyList<ProviderAuthOption> SupportedAuthentication { get; }
 
     Task<IReadOnlyList<ModelDescriptor>> GetModelsAsync(
