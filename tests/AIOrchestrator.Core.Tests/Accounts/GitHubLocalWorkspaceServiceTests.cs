@@ -216,7 +216,7 @@ public sealed class GitHubLocalWorkspaceServiceTests
             Assert.True(result.RemoteHeadVerified);
             Assert.Equal(Commit, result.RemoteHeadAfterPush);
             var push = Assert.Single(git.Calls.Where(call => call.Arguments.Contains("push")));
-            Assert.Equal(new[] { "-C", worktree.Path, "push", "--porcelain", "--no-verify", "--", "origin", "HEAD:refs/heads/feature/publish" }, push.Arguments);
+            Assert.Equal(new[] { "-C", worktree.Path, "-c", "remote.origin.mirror=false", "-c", "push.followTags=false", "-c", "push.recurseSubmodules=no", "push", "--porcelain", "--no-verify", "--", "origin", "HEAD:refs/heads/feature/publish" }, push.Arguments);
             Assert.Equal(AccessToken, push.AccessToken);
             Assert.DoesNotContain(AccessToken, string.Join(" ", push.Arguments), StringComparison.Ordinal);
             Assert.DoesNotContain("--force", push.Arguments);
@@ -406,10 +406,13 @@ public sealed class GitHubLocalWorkspaceServiceTests
                     return Result("Add test commit\n");
                 if (command.SequenceEqual(new[] { "ls-remote", "--heads", "origin", "refs/heads/feature/publish" }))
                     return Result(RemoteHeadSha + "\trefs/heads/feature/publish\n");
-                if (command.Length == 6 && command[0] == "push" &&
-                    command[1] == "--porcelain" && command[2] == "--no-verify" &&
-                    command[3] == "--" && command[4] == "origin" &&
-                    command[5] == "HEAD:refs/heads/feature/publish")
+                if (command.Length == 12 && command[0] == "-c" &&
+                    command[1] == "remote.origin.mirror=false" && command[2] == "-c" &&
+                    command[3] == "push.followTags=false" && command[4] == "-c" &&
+                    command[5] == "push.recurseSubmodules=no" && command[6] == "push" &&
+                    command[7] == "--porcelain" && command[8] == "--no-verify" &&
+                    command[9] == "--" && command[10] == "origin" &&
+                    command[11] == "HEAD:refs/heads/feature/publish")
                 {
                     RemoteHeadSha = Commit;
                     return Success();

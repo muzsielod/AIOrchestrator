@@ -123,7 +123,11 @@ public sealed partial class GitHubLocalWorkspaceService : IGitHubLocalPushOperat
         // --force, --force-with-lease, --all, --mirror, --tags, delete, or user command.
         var push = await _git.RunAsync(
             _workspaceRoot,
-            ["-C", worktree.Path, "push", "--porcelain", "--no-verify", "--",
+            ["-C", worktree.Path,
+             "-c", "remote.origin.mirror=false",
+             "-c", "push.followTags=false",
+             "-c", "push.recurseSubmodules=no",
+             "push", "--porcelain", "--no-verify", "--",
              "origin", $"HEAD:refs/heads/{proposal.BranchName}"],
             accessToken, RemotePushTimeout, cancellationToken).ConfigureAwait(false);
         if (push.ExitCode != 0)

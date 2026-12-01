@@ -140,3 +140,25 @@ A 401 blocks discovery pending token validation/reconnection; 403 is reported as
 ## Security boundary
 
 The Client ID is public application metadata; no GitHub App Client Secret is requested or stored in this native desktop flow. Device codes and tokens are never written to operational logs or SQLite, and the one-time user code is shown only while authorization is in progress. Token bundles stay in Windows Credential Manager. Provider-account entitlement and billing remain Unknown and cannot authorize AI inference.
+
+
+## Approval-controlled local commit push
+
+The Providers page can prepare a push proposal from a local commit in an application-managed detached worktree. This is a separate write capability from pull-request creation and requires **Contents: write** on the GitHub App. The user must configure that permission in GitHub and approve the installation permission change; the application never changes App permissions itself.
+
+- The worktree must be registered under the selected repository, detached, and clean (no tracked modifications, untracked files, or ignored files).
+- The commit already exists locally. This feature does not create commits, stage files, amend commits, switch branches, or modify the index.
+- The user specifies exactly one destination branch. Branch names are validated before any remote operation.
+- Preparation performs a fresh GitHub token-lifecycle/identity validation, verifies that both origin fetch and push URLs exactly match the canonical selected GitHub repository, reads the current local commit and subject, and reads the destination branch tip with git ls-remote.
+- The approval summary binds the repository, worktree ID, commit SHA and subject, destination branch, canonical remote URL, and observed remote branch SHA. Approval expires after 15 minutes.
+- The Approval Center requires an explicit confirmation. The app atomically consumes the exact approval before revalidating the GitHub identity and selected repository.
+- Immediately before pushing, the app repeats the preflight and refuses to write if the worktree state, HEAD, repository, remote URL, or observed destination branch tip changed.
+- The only write command is a fixed Git push to HEAD:refs/heads/BRANCH, with per-command configuration forcing remote.origin.mirror=false, push.followTags=false, and push.recurseSubmodules=no, plus --porcelain and --no-verify. It targets one branch and contains no force option, branch wildcard, tag push, mirror, delete, or user-supplied command. Git's normal fast-forward rules reject non-fast-forward updates.
+- The GitHub App user token is passed to the Git runner through transient process environment configuration, never as an argument, remote URL, persisted Git config, SQLite value, or log entry.
+- After a successful push exit code, the app performs a read-only ls-remote check. If that follow-up check is unavailable, the result reports that the push was accepted but the remote tip could not be verified.
+- A failed, canceled, or ambiguous push consumes the approval and is never automatically retried. Inspect the remote branch in GitHub before preparing another approval.
+
+The app does not create a commit, push more than one ref, force-update a branch, push tags, create a pull request, dispatch a workflow, or spend AI/provider credits as part of this action. The GitHub App requires repository **Contents: write**, and the authenticated user must have write access to the repository and permission to update the selected branch. Branch protection and repository rules still apply.
+
+- [Git smart HTTP protocol](https://git-scm.com/docs/gitprotocol-http)
+- [git-push](https://git-scm.com/docs/git-push)
