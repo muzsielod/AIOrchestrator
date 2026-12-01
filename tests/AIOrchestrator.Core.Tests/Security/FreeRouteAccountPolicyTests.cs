@@ -139,7 +139,7 @@ public sealed class FreeRouteAccountPolicyTests
         int remaining,
         QuotaConfidence confidence = QuotaConfidence.Verified) =>
         new(account.AccountId, account.ProviderId, "sample-model", remaining, confidence,
-            Now.AddMinutes(-1), Now.AddHours(1), "https://provider.example/api/quota");
+            Now.AddMinutes(-1), Now.AddHours(1), "https://provider.example/api/quota", true);
 
     private static ModelDescriptor Model(CostClass cost) =>
         new("sample-provider", "sample-model", "Sample model",
