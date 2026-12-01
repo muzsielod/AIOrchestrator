@@ -31,7 +31,6 @@ Quota evidence is a structured observation bound to:
 - Observation timestamp no older than five minutes.
 - An absolute HTTPS evidence-source URI without embedded user information.
 - An explicit provider-adapter assertion that the quota endpoint is officially documented.
-- An explicit provider-adapter assertion that the quota endpoint is officially documented.
 
 The routing candidate's quota value and confidence must match the bound evidence. The provider adapter must set the documented-source assertion only for the provider's official quota endpoint; HTTPS alone is not proof of provenance. The provider adapter must set the documented-source assertion only for the provider's official quota endpoint; HTTPS alone is not proof of provenance. Missing, estimated, exhausted, stale, future-dated, mismatched, undocumented, or malformed evidence is never classified as free. A positive quota observation from another account or model cannot be reused.
 
