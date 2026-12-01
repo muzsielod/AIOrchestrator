@@ -231,6 +231,7 @@ public sealed class ProviderFailoverExecutionTests
         }
 
         public string ProviderId { get; } = providerId;
+        public bool IsLocalEndpoint => true;
         public int InvocationCount { get; private set; }
         public string? LastModelId { get; private set; }
         public IReadOnlyList<ProviderAuthOption> SupportedAuthentication => [];
