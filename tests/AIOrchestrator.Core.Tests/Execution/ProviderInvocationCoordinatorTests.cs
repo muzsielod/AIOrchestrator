@@ -28,6 +28,28 @@ public sealed class ProviderInvocationCoordinatorTests
     }
 
     [Fact]
+    public async Task CloudAdapterCannotUseCallerSuppliedLocalOriginToBypassAccountChecks()
+    {
+        var provider = new StubProvider(CostClass.FreeVerified);
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var coordinator = new ProviderInvocationCoordinator(registry, new InMemoryApprovalService());
+        var candidate = Candidate(
+            CostClass.FreeVerified, EntitlementState.Free, BillingState.NoBillingMethod) with
+        {
+            Origin = ProviderCandidateOrigin.LocalEndpoint,
+            Account = null
+        };
+        var route = new RoutingDecision("provider", "model", [], "claimed local route", false);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            CollectAsync(coordinator.StreamAsync(
+                route, candidate, UsagePolicyMode.FreeOnly, Request(), null, CancellationToken.None)));
+
+        Assert.False(provider.WasInvoked);
+    }
+
+    [Fact]
     public async Task PaidRoute_InvokesOnlyAfterExactApprovalAndLiveCredentialCheck()
     {
         var provider = new StubProvider();
