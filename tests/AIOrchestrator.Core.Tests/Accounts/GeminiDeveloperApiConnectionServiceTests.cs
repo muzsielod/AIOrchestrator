@@ -44,12 +44,23 @@ public sealed class GeminiDeveloperApiConnectionServiceTests
         Assert.DoesNotContain(apiKey, request.RequestUri.ToString());
         Assert.Equal(apiKey, request.Headers.GetValues("x-goog-api-key").Single());
 
-        var inferenceHandler = new CatalogHandler(HttpStatusCode.OK, CatalogJson);
+        var inferenceHandler = new CatalogHandler(HttpStatusCode.OK,
+            """{"candidates":[{"content":{"parts":[{"text":"hello from Gemini"}]}}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":4}}""");
         using var provider = new GeminiDeveloperApiProvider(
             _ => Task.FromResult<string?>(apiKey), inferenceHandler);
-        var requestModel = new ProviderRequest(result.Models[0].ModelId, "", "hello", [], 128);
-        Assert.Throws<NotSupportedException>(() => provider.StreamAsync(requestModel, CancellationToken.None));
-        Assert.Null(inferenceHandler.LastRequest);
+        var requestModel = new ProviderRequest(result.Models[0].ModelId, "system", "hello", [], 128);
+        var chunks = new List<string>();
+        await foreach (var chunk in provider.StreamAsync(requestModel, CancellationToken.None))
+            chunks.Add(chunk);
+
+        Assert.Equal(["hello from Gemini"], chunks);
+        Assert.Equal(HttpMethod.Post, inferenceHandler.LastRequest!.Method);
+        Assert.Equal("/v1beta/models/gemini-3.8-flash:generateContent", inferenceHandler.LastRequest.RequestUri!.AbsolutePath);
+        Assert.Equal(apiKey, inferenceHandler.LastRequest.Headers.GetValues("x-goog-api-key").Single());
+        var requestBody = await inferenceHandler.LastRequest.Content!.ReadAsStringAsync();
+        Assert.Contains("system", requestBody);
+        Assert.Contains("hello", requestBody);
+        Assert.DoesNotContain(apiKey, requestBody);
     }
 
     [Fact]
