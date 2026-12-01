@@ -1,3 +1,4 @@
+using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Core.Routing;
 using Xunit;
@@ -48,16 +49,8 @@ public sealed class DefaultProviderRouterTests
     [Fact]
     public void Select_AllowsLimitedFreeTierOnlyWithVerifiedRemainingQuota()
     {
-        var available = Candidate("limited", CostClass.FreeTierWithLimits) with
-        {
-            RemainingQuota = 5,
-            QuotaConfidence = QuotaConfidence.Verified
-        };
-        var uncertain = Candidate("uncertain", CostClass.FreeTierWithLimits) with
-        {
-            RemainingQuota = 5,
-            QuotaConfidence = QuotaConfidence.Estimated
-        };
+        var available = WithQuota(Candidate("limited", CostClass.FreeTierWithLimits), 5, QuotaConfidence.Verified);
+        var uncertain = WithQuota(Candidate("uncertain", CostClass.FreeTierWithLimits), 5, QuotaConfidence.Estimated);
 
         var result = _router.Select(
             Requirements(),
@@ -134,18 +127,73 @@ public sealed class DefaultProviderRouterTests
         Assert.Null(result.SelectedProviderId);
     }
 
+    [Fact]
+    public void Select_RejectsCloudFreeVerifiedModelWhenAccountEntitlementIsUnknown()
+    {
+        var cloudCandidate = Candidate("cloud-provider", CostClass.FreeVerified);
+        var candidate = cloudCandidate with
+        {
+            Origin = ProviderCandidateOrigin.ConnectedAccount,
+            Account = Account("cloud-provider", EntitlementState.Unknown, BillingState.Unknown)
+        };
+
+        var result = _router.Select(Requirements(), [candidate], UsagePolicyMode.FreeOnly);
+
+        Assert.Null(result.SelectedProviderId);
+        Assert.Single(result.RejectedCandidates);
+    }
+
     private static TaskRequirements Requirements(bool needsImages = false) =>
         new(needsImages, false, false, 100, "test");
 
-    private static ProviderCandidate Candidate(string providerId, CostClass costClass) =>
-        new(
+    private static ProviderCandidate Candidate(string providerId, CostClass costClass)
+    {
+        var origin = costClass == CostClass.FreeVerified
+            ? ProviderCandidateOrigin.LocalEndpoint
+            : ProviderCandidateOrigin.ConnectedAccount;
+        var account = origin == ProviderCandidateOrigin.ConnectedAccount
+            ? Account(providerId,
+                costClass == CostClass.Paid ? EntitlementState.Paid :
+                    costClass == CostClass.Unknown ? EntitlementState.Unknown : EntitlementState.Free,
+                costClass == CostClass.Paid ? BillingState.PayAsYouGo :
+                    costClass == CostClass.Unknown ? BillingState.Unknown : BillingState.NoBillingMethod)
+            : null;
+
+        return new ProviderCandidate(
             Model(providerId, costClass),
             ProviderHealth.Available,
             true,
             true,
             true,
             null,
-            QuotaConfidence.Unknown);
+            QuotaConfidence.Unknown)
+        {
+            Origin = origin,
+            Account = account
+        };
+    }
+
+    private static ProviderCandidate WithQuota(ProviderCandidate candidate, int remaining, QuotaConfidence confidence)
+    {
+        var evidence = new ProviderQuotaEvidence(
+            candidate.Account!.AccountId, candidate.Model.ProviderId, candidate.Model.ModelId,
+            remaining, confidence, DateTimeOffset.UtcNow.AddMinutes(-1),
+            DateTimeOffset.UtcNow.AddHours(1), "https://provider.example/api/quota");
+        return candidate with
+        {
+            RemainingQuota = remaining,
+            QuotaConfidence = confidence,
+            QuotaEvidence = evidence
+        };
+    }
+
+    private static ProviderAccount Account(string providerId, EntitlementState entitlement, BillingState billing)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new ProviderAccount(Guid.NewGuid(), providerId, "Test account",
+            ProviderAuthKind.ApiKey, ProviderConnectionState.Connected,
+            entitlement, billing, "vault-ref-123", now.AddDays(-1), now, now.AddMinutes(-1));
+    }
 
     private static ModelDescriptor Model(
         string providerId,
