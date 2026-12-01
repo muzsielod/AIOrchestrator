@@ -120,6 +120,46 @@ public sealed class ProviderInvocationCoordinatorTests
     }
 
     [Fact]
+    public async Task ReclassifiedCloudModelCannotUseStaleFreeVerifiedRoutingPlan()
+    {
+        var provider = new StubProvider(CostClass.Paid);
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var candidate = Candidate(
+            CostClass.FreeVerified, EntitlementState.Free, BillingState.NoBillingMethod);
+        var accounts = new FakeAccountStore([candidate.Account!]);
+        var coordinator = new ProviderInvocationCoordinator(
+            registry, new InMemoryApprovalService(), accounts, new FixedCredentialProbe(true));
+        var freeRoute = new RoutingDecision("provider", "model", [], "previously free", false);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            CollectAsync(coordinator.StreamAsync(
+                freeRoute, candidate, UsagePolicyMode.FreeOnly, Request(), null, CancellationToken.None)));
+
+        Assert.False(provider.WasInvoked);
+    }
+
+    [Fact]
+    public async Task ModelRemovedFromCurrentCatalogCannotUseStaleRoutingPlan()
+    {
+        var provider = new StubProvider(CostClass.FreeVerified) { ModelAvailable = false };
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var candidate = Candidate(
+            CostClass.FreeVerified, EntitlementState.Free, BillingState.NoBillingMethod);
+        var accounts = new FakeAccountStore([candidate.Account!]);
+        var coordinator = new ProviderInvocationCoordinator(
+            registry, new InMemoryApprovalService(), accounts, new FixedCredentialProbe(true));
+        var freeRoute = new RoutingDecision("provider", "model", [], "previously free", false);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            CollectAsync(coordinator.StreamAsync(
+                freeRoute, candidate, UsagePolicyMode.FreeOnly, Request(), null, CancellationToken.None)));
+
+        Assert.False(provider.WasInvoked);
+    }
+
+    [Fact]
     public async Task PaidRoute_RejectsApprovalForDifferentTarget()
     {
         var provider = new StubProvider();
@@ -179,12 +219,15 @@ public sealed class ProviderInvocationCoordinatorTests
     private static ProviderRequest Request(string model = "model") =>
         new(model, "system", "prompt", [], 100);
 
-    private static ProviderCandidate Candidate(CostClass costClass)
+    private static ProviderCandidate Candidate(
+        CostClass costClass,
+        EntitlementState entitlement = EntitlementState.Paid,
+        BillingState billing = BillingState.PayAsYouGo)
     {
         var now = DateTimeOffset.UtcNow;
         var account = new ProviderAccount(Guid.NewGuid(), "provider", "Test account",
             ProviderAuthKind.ApiKey, ProviderConnectionState.Connected,
-            EntitlementState.Paid, BillingState.PayAsYouGo,
+            entitlement, billing,
             "vault-ref-123", now.AddDays(-1), now, now.AddMinutes(-1));
         return new ProviderCandidate(
             new ModelDescriptor("provider", "model", "Test model",
@@ -244,14 +287,24 @@ public sealed class ProviderInvocationCoordinatorTests
         }
     }
 
-    private sealed class StubProvider : IAiProvider
+    private sealed class StubProvider(CostClass costClass = CostClass.Paid) : IAiProvider
     {
         public bool WasInvoked { get; private set; }
+        public bool ModelAvailable { get; set; } = true;
         public string ProviderId => "provider";
         public IReadOnlyList<ProviderAuthOption> SupportedAuthentication => [];
 
-        public Task<IReadOnlyList<ModelDescriptor>> GetModelsAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ModelDescriptor>>([]);
+        public Task<IReadOnlyList<ModelDescriptor>> GetModelsAsync(CancellationToken cancellationToken)
+        {
+            IReadOnlyList<ModelDescriptor> models = ModelAvailable
+                ?
+                [
+                    new ModelDescriptor("provider", "model", "Test model",
+                        new ModelCapabilities(true, true, true, true, true, true, 10_000), costClass)
+                ]
+                : [];
+            return Task.FromResult(models);
+        }
 
         public Task<ProviderStatus> CheckHealthAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new ProviderStatus(ProviderHealth.Available, DateTimeOffset.UtcNow, null));
