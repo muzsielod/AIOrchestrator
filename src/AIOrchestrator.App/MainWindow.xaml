@@ -114,6 +114,31 @@
                                             Content="Send" Click="OnChatSendClick"
                                             VerticalAlignment="Bottom" />
                                 </Grid>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="16">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="Collaborative local roles" FontSize="20" FontWeight="SemiBold" />
+                                        <TextBlock Text="Run Planner → Implementer → Reviewer → Tester in sequence on the selected verified-free local model. Roles share bounded prior outputs, but cannot edit files, run commands/tests, use tools, push, or trigger workflows. Results stay in memory only." TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBox x:Name="CollaborativeAgentTaskBox"
+                                                 Header="Task for the four roles"
+                                                 AcceptsReturn="True" TextWrapping="Wrap"
+                                                 MinHeight="90" MaxHeight="180"
+                                                 PlaceholderText="Describe the feature, problem, or code change to plan and review..." />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button x:Name="RunCollaborativeAgentsButton"
+                                                    Content="Run four roles"
+                                                    Click="OnRunCollaborativeAgentsClick" />
+                                            <Button x:Name="CancelCollaborativeAgentsButton"
+                                                    Content="Cancel"
+                                                    Click="OnCancelCollaborativeAgentsClick"
+                                                    IsEnabled="False" />
+                                            <TextBlock x:Name="CollaborativeAgentStatusText"
+                                                       Text="Ready · local FreeOnly execution"
+                                                       VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <StackPanel x:Name="CollaborativeAgentResults" Spacing="8" />
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
 
                             <StackPanel x:Name="ApprovalsPanel" Spacing="16" Visibility="Collapsed">

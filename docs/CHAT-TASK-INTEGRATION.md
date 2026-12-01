@@ -37,3 +37,19 @@ Prompts and transcripts are sent only to the local Ollama endpoint in this miles
 The transcript is session-only. Completed replay results remain protected at rest, but a result-retention and deletion interface is not yet included. A replay that returns another wait envelope is shown as a suggestion in the result viewer; unattended follow-up waits are not scheduled automatically and require a new, explicit user interaction.
 
 No cloud API, paid model, Copilot credit, trial, overage, or paid fallback is enabled by this feature.
+
+
+## Collaborative local roles
+
+The Chat & tasks page includes a sequential four-role run on the currently selected verified-free local Ollama model:
+
+1. **Planner** decomposes the task into steps, dependencies, acceptance criteria, and risks.
+2. **Implementer** produces a concrete design and proposed implementation outline or snippets; it does not edit repository files.
+3. **Reviewer** independently critiques the preceding outputs for correctness, security, privacy, cost, failure handling, and maintainability.
+4. **Tester** proposes unit/integration/edge-case validation and acceptance criteria; it does not execute commands or tests.
+
+All four roles use the exact same selected local model through the normal LocalTaskExecutionService with FreeOnly routing. No cloud provider, paid model, automatic fallback, or external agent API is used. Each role is a separate model invocation with a fixed maximum of 1,536 output tokens. The run is limited to four roles, an 8,000-character task, 8,000 characters per role, and 28,000 total output characters. The user can cancel between or during roles; a failed or canceled role stops later roles, and no automatic retry occurs.
+
+Each role receives the original task plus bounded previous role outputs as untrusted data. The in-memory result includes a session ID, sequence, role, model, and start/completion timestamps. Outputs are shown incrementally and are not written to SQLite or operational logs. The session is ephemeral and disappears when the app closes.
+
+This is a proposal/review workflow, not an autonomous coding agent: roles cannot call tools, edit files, run tests, push commits, create pull requests, dispatch workflows, or approve actions. Any suggested command or test remains a recommendation for the user to inspect and explicitly run through the separate bounded test runner. Ollama inference still consumes local hardware, electricity, and storage; no cloud or API charges are incurred by this feature.

@@ -58,10 +58,10 @@
 - [x] Approval-controlled Actions workflow dispatch (Actions: write; one-use approval, one workflow/ref, no inputs, explicit billing warning; PR #33).
 
 ## Phase 5 — Collaborative agents
-- Planner, implementer, reviewer and tester roles.
-- Bounded iterations and budgets.
-- Shared project context.
-- Agent trace and cancellation.
+- [x] Planner, implementer, reviewer and tester roles with explicit non-executing responsibilities.
+- [x] Bounded four-role sequence and per-role/overall token and output budgets; local FreeOnly route only.
+- [ ] Shared project context beyond the task and bounded prior role outputs.
+- [x] Ephemeral per-role trace and user cancellation; no automatic retries or later-role execution after cancellation.
 
 ## Phase 6 — Release hardening
 - Security and permission review.
