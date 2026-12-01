@@ -74,7 +74,7 @@ public sealed class DeepSeekApiConnectionServiceTests
         Assert.Equal(1_048_576, result.Models[0].ContextWindow);
         Assert.Equal(393_216, result.Models[0].MaximumOutputTokens);
         Assert.Equal(new[] { "text", "image" }, result.Models[0].InputModalities);
-        Assert.Equal(["text"], result.Models[0].OutputModalities);
+        Assert.Equal(new[] { "text" }, result.Models[0].OutputModalities);
         Assert.Equal("deepseek-v4-pro", result.Models[1].ModelId);
         Assert.Equal(DeepSeekApiConnectionService.ProviderId, result.Account.ProviderId);
         Assert.Equal(ProviderAuthKind.ApiKey, result.Account.AuthenticationKind);
