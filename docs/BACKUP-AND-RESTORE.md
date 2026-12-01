@@ -32,6 +32,8 @@ The destination must be outside the live data directory. An incomplete temporary
 
 A per-user data-directory lock prevents a second AI Orchestrator process from opening the same data root while backup/restore is active. If an interrupted restore is detected on a later startup, the journal and rollback snapshot are used to restore the previous database and checkpoint directory. A malformed journal or missing rollback file fails closed and is left for manual recovery; do not delete the journal or rollback directory in that situation. The journal records a RolledBack state before rollback artifacts are removed, so a cleanup interruption does not trigger a second rollback with already-deleted files.
 
+The Windows integration suite creates actual DPAPI-encrypted fixture checkpoints under the CI runner's current Windows user and verifies normal staged restore. It also simulates an interrupted Applying journal and verifies that startup restores the pre-restore database and checkpoint directory before opening SQLite. These tests run under the same Windows identity that created the protected checkpoint fixtures; they do not prove cross-user or cross-machine portability.
+
 Restore replaces the full application database and checkpoint directory. Data created after the backup is not merged and will be lost from the live database after the restore is applied. The restore archive itself is retained at the user's chosen location.
 
 ## What is not included

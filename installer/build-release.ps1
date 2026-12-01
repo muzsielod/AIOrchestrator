@@ -26,9 +26,18 @@ New-Item -ItemType Directory -Path $publishDirectory -Force | Out-Null
 New-Item -ItemType Directory -Path $installerDirectory -Force | Out-Null
 
 Write-Host "Publishing self-contained win-x64 application version $Version..."
-& dotnet publish $project --configuration Release --runtime win-x64 --self-contained true --output $publishDirectory -p:WindowsAppSDKSelfContained=true
-if ($LASTEXITCODE -ne 0) {
-    throw "dotnet publish failed with exit code $LASTEXITCODE."
+$retryScript = Join-Path $PSScriptRoot '..\eng\Invoke-DotnetWithTransientCopilotDownloadRetry.ps1'
+$publishArguments = @(
+    'publish', $project,
+    '--configuration', 'Release',
+    '--runtime', 'win-x64',
+    '--self-contained', 'true',
+    '--output', $publishDirectory,
+    '-p:WindowsAppSDKSelfContained=true'
+)
+$publishExitCode = & $retryScript -Arguments $publishArguments
+if ($publishExitCode -ne 0) {
+    throw "dotnet publish failed with exit code $publishExitCode after transient-download retry handling."
 }
 
 $applicationExecutable = Join-Path $publishDirectory 'AIOrchestrator.App.exe'

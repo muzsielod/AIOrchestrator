@@ -21,8 +21,11 @@ jobs:
           dotnet-version: 10.0.x
       - name: Restore
         run: dotnet restore AIOrchestrator.sln
-      - name: Build
-        run: dotnet build AIOrchestrator.sln --configuration Release --no-restore
+      - name: Build (retry transient Copilot CLI checksum URL expiry only)
+        shell: pwsh
+        run: |
+          $exitCode = & ./eng/Invoke-DotnetWithTransientCopilotDownloadRetry.ps1 -Arguments @('build', 'AIOrchestrator.sln', '--configuration', 'Release', '--no-restore')
+          if ($exitCode -ne 0) { exit $exitCode }
       - name: Test
         run: dotnet test AIOrchestrator.sln --configuration Release --no-build --logger "trx;LogFileName=core-tests.trx"
 
@@ -37,10 +40,22 @@ jobs:
           dotnet-version: 10.0.x
       - name: Restore
         run: dotnet restore AIOrchestrator.sln
-      - name: Build
-        run: dotnet build AIOrchestrator.sln --configuration Release --no-restore
+      - name: Build (retry transient Copilot CLI checksum URL expiry only)
+        shell: pwsh
+        run: |
+          $exitCode = & .\eng\Invoke-DotnetWithTransientCopilotDownloadRetry.ps1 -Arguments @('build', 'AIOrchestrator.sln', '--configuration', 'Release', '--no-restore')
+          if ($exitCode -ne 0) { exit $exitCode }
       - name: Test
         run: dotnet test AIOrchestrator.sln --configuration Release --no-build --logger "trx;LogFileName=windows-tests.trx"
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+      - name: Build self-contained Windows release and compile installer
+        shell: pwsh
+        run: .\installer\build-release.ps1 -Version 0.1.0
+      - name: Verify per-user install, in-place upgrade, and uninstall
+        shell: pwsh
+        run: .\installer\test-install-lifecycle.ps1
 
   build-winui-desktop:
     runs-on: windows-latest
@@ -53,5 +68,8 @@ jobs:
           dotnet-version: 10.0.x
       - name: Restore WinUI desktop project
         run: dotnet restore src/AIOrchestrator.App/AIOrchestrator.App.csproj -p:Platform=x64
-      - name: Build WinUI desktop project
-        run: dotnet build src/AIOrchestrator.App/AIOrchestrator.App.csproj --configuration Release -p:Platform=x64 --no-restore
+      - name: Build WinUI desktop project (retry transient Copilot CLI checksum URL expiry only)
+        shell: pwsh
+        run: |
+          $exitCode = & .\eng\Invoke-DotnetWithTransientCopilotDownloadRetry.ps1 -Arguments @('build', 'src/AIOrchestrator.App/AIOrchestrator.App.csproj', '--configuration', 'Release', '-p:Platform=x64', '--no-restore')
+          if ($exitCode -ne 0) { exit $exitCode }
