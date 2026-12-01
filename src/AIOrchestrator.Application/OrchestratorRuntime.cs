@@ -37,6 +37,7 @@ public sealed class OrchestratorRuntime : IDisposable
         WaitResumeBackgroundWorker? waitResumeWorker, ProviderRegistry providers, OllamaLocalProvider ollama,
         LocalProviderCatalogService localCatalog, LocalTaskExecutionService localTasks,
         ChatTaskService chatTasks, GeminiDeveloperApiConnectionService geminiDeveloperApiConnection,
+        OpenAiApiConnectionService openAiApiConnection,
         GoogleCloudBillingConnectionService googleCloudBillingConnection,
         GoogleCloudOAuthDesktopClient googleCloudOAuth, GoogleCloudProjectBillingReader googleCloudBillingReader,
         JsonlOperationalLogger operationalLogger,
@@ -76,6 +77,7 @@ public sealed class OrchestratorRuntime : IDisposable
         CollaborativeAgents = new CollaborativeAgentService(new LocalCollaborativeAgentModelExecutor(chatTasks, localTasks));
         GeminiDeveloperApiConnection = geminiDeveloperApiConnection;
         GeminiInference = new GeminiApprovedInferenceService(geminiDeveloperApiConnection, approvals);
+        OpenAiApiConnection = openAiApiConnection;
         GoogleCloudBillingConnection = googleCloudBillingConnection;
         _googleCloudOAuth = googleCloudOAuth;
         _googleCloudBillingReader = googleCloudBillingReader;
@@ -124,6 +126,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public CollaborativeAgentService CollaborativeAgents { get; }
     public GeminiDeveloperApiConnectionService GeminiDeveloperApiConnection { get; }
     public GeminiApprovedInferenceService GeminiInference { get; }
+    public OpenAiApiConnectionService OpenAiApiConnection { get; }
     public GoogleCloudBillingConnectionService GoogleCloudBillingConnection { get; }
     public IOperationalLogger OperationalLogger { get; }
     public GitHubCopilotQuotaReader CopilotQuota { get; } = new();
@@ -179,6 +182,7 @@ public sealed class OrchestratorRuntime : IDisposable
             var localTasks = new LocalTaskExecutionService(localCatalog, router, invocations, operationalLogger);
             var chatTasks = new ChatTaskService(localCatalog, localTasks);
             var geminiDeveloperApiConnection = new GeminiDeveloperApiConnectionService(accounts, secrets);
+            var openAiApiConnection = new OpenAiApiConnectionService(accounts, secrets);
             var googleCloudOAuth = new GoogleCloudOAuthDesktopClient();
             var googleCloudBillingReader = new GoogleCloudProjectBillingReader();
             var googleCloudBillingConnection = new GoogleCloudBillingConnectionService(
@@ -221,7 +225,7 @@ public sealed class OrchestratorRuntime : IDisposable
             var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
                 new SqliteAuditEventStore(database), database, localDataBackups, waitingTasks, checkpoints, resumeExecutions,
                 resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
-                geminiDeveloperApiConnection, googleCloudBillingConnection, googleCloudOAuth,
+                geminiDeveloperApiConnection, openAiApiConnection, googleCloudBillingConnection, googleCloudOAuth,
                 googleCloudBillingReader, operationalLogger, copilotConnection,
                 githubAppConnection, githubAppDeviceFlow, githubAppRepositoryClient, githubRepositorySelectionStore,
                 gitCommandRunner, dotnetTestRunner, Path.Combine(root, "Workspaces", "GitHub"));

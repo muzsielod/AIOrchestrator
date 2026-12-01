@@ -275,6 +275,37 @@
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
+                                        <TextBlock Text="OpenAI API" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect a project API key. The key is stored in Windows Credential Manager and validated only with the read-only GET /v1/models endpoint. This does not send prompts or use an inference endpoint."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="API billing is separate from ChatGPT"
+                                                 Message="A ChatGPT Free subscription does not provide API usage. API entitlement and billing remain Unknown. This milestone only lists model metadata; it does not generate text, add credits, configure billing, or enable automatic recharge. Model availability does not prove free access, capability, or price." />
+                                        <HyperlinkButton Content="Create or manage an OpenAI project API key"
+                                                        NavigateUri="https://platform.openai.com/api-keys"
+                                                        HorizontalAlignment="Left" />
+                                        <PasswordBox x:Name="OpenAiApiKeyBox"
+                                                     PlaceholderText="Paste your OpenAI project API key"
+                                                     MaxLength="2048" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectOpenAiButton"
+                                                    Content="Connect and list models"
+                                                    Click="OnOpenAiConnectClick" />
+                                            <Button x:Name="DisconnectOpenAiButton"
+                                                    Content="Disconnect"
+                                                    Click="OnOpenAiDisconnectClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="OpenAiConnectionStatus"
+                                                   Text="Not connected"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Read-only model catalog" FontWeight="SemiBold" />
+                                        <StackPanel x:Name="OpenAiModelItems" Spacing="6" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
                                         <TextBlock Text="GitHub App account" FontSize="19"
                                                    FontWeight="SemiBold" />
                                         <TextBlock Text="Connect using GitHub's official device authorization flow, then discover installations and explicitly choose a repository. Discovery is read-only and lists only repositories accessible to this user and GitHub App installation."

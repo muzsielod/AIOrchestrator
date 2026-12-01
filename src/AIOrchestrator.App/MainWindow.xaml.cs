@@ -93,6 +93,7 @@ public sealed partial class MainWindow : Window
         if (tag == "waits") _ = RefreshWaitsAsync();
         if (tag == "audit") _ = RefreshAuditAsync();
         if (tag == "backup") RefreshBackupPanelState();
+        if (tag == "providers") _ = RefreshOpenAiProviderAsync();
         if (tag == "providers") _ = RefreshGeminiProviderAsync();
         if (tag == "providers") _ = RefreshGitHubAppAccountAsync();
         if (tag == "providers") _ = RefreshGoogleCloudBillingAccountAsync();
@@ -163,6 +164,12 @@ public sealed partial class MainWindow : Window
 
     private async void OnRefreshChatModelsClick(object sender, RoutedEventArgs e) =>
         await RefreshChatModelsAsync();
+
+    private async void OnOpenAiConnectClick(object sender, RoutedEventArgs e) =>
+        await ConnectOpenAiAsync();
+
+    private async void OnOpenAiDisconnectClick(object sender, RoutedEventArgs e) =>
+        await DisconnectOpenAiAsync();
 
     private async void OnGeminiConnectClick(object sender, RoutedEventArgs e) =>
         await ConnectGeminiAsync();
@@ -939,6 +946,134 @@ public sealed partial class MainWindow : Window
         finally
         {
             PrepareGeminiInferenceButton.IsEnabled = GeminiInferenceModelPicker.Items.Count > 0;
+        }
+    }
+
+    private async Task ConnectOpenAiAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        var apiKey = OpenAiApiKeyBox.Password;
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            ShowError("OpenAI API key required", "Paste a project API key created in the OpenAI Platform.");
+            return;
+        }
+
+        ConnectOpenAiButton.IsEnabled = false;
+        OpenAiConnectionStatus.Text = "Validating the key with a read-only GET /v1/models request. No prompt or inference request will be sent…";
+        try
+        {
+            var result = await _runtime.OpenAiApiConnection.ConnectAsync(apiKey, CancellationToken.None);
+            OpenAiConnectionStatus.Text =
+                "Connected. The model catalog is read-only; API entitlement, billing, model capabilities and pricing remain Unknown. No inference has been sent.";
+            DisconnectOpenAiButton.IsEnabled = true;
+            DisplayOpenAiModels(result.Models);
+        }
+        catch (Exception exception)
+        {
+            OpenAiConnectionStatus.Text = "The key was not connected. No model inference was sent.";
+            ShowError("OpenAI API connection failed", exception.Message);
+        }
+        finally
+        {
+            OpenAiApiKeyBox.Password = string.Empty;
+            ConnectOpenAiButton.IsEnabled = true;
+        }
+    }
+
+    private async Task RefreshOpenAiProviderAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        try
+        {
+            var account = await _runtime.OpenAiApiConnection.GetConnectedAccountAsync(CancellationToken.None);
+            if (account is null)
+            {
+                OpenAiConnectionStatus.Text = "Not connected";
+                DisconnectOpenAiButton.IsEnabled = false;
+                OpenAiModelItems.Children.Clear();
+                return;
+            }
+
+            DisconnectOpenAiButton.IsEnabled = true;
+            var models = await _runtime.OpenAiApiConnection.GetModelsAsync(CancellationToken.None);
+            OpenAiConnectionStatus.Text =
+                "Credential stored. The catalog is informational only; entitlement, billing, capabilities and pricing remain Unknown.";
+            DisplayOpenAiModels(models);
+        }
+        catch (Exception exception)
+        {
+            OpenAiConnectionStatus.Text = "Could not refresh the read-only model catalog. No inference request was sent.";
+            ShowError("Could not refresh OpenAI model catalog", exception.Message);
+        }
+    }
+
+    private void DisplayOpenAiModels(IReadOnlyList<OpenAiApiModel> models)
+    {
+        OpenAiModelItems.Children.Clear();
+        if (models.Count == 0)
+        {
+            OpenAiModelItems.Children.Add(new TextBlock
+            {
+                Text = "The API returned no model entries for this key.",
+                Opacity = 0.7,
+                TextWrapping = TextWrapping.Wrap
+            });
+            return;
+        }
+
+        foreach (var model in models)
+        {
+            var details = string.IsNullOrWhiteSpace(model.OwnedBy)
+                ? "owner not reported"
+                : $"owner: {model.OwnedBy}";
+            if (!string.IsNullOrWhiteSpace(model.ShutdownDate))
+                details += $" · shutdown date: {model.ShutdownDate}";
+
+            OpenAiModelItems.Children.Add(new TextBlock
+            {
+                Text = $"{model.ModelId} · {details} · capabilities/pricing: Unknown",
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.8
+            });
+        }
+    }
+
+    private async Task DisconnectOpenAiAsync()
+    {
+        if (_runtime is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Disconnect OpenAI API?",
+            Content = "The locally saved API key will be deleted from Windows Credential Manager and its account metadata removed. This does not revoke the key on the OpenAI Platform.",
+            PrimaryButtonText = "Disconnect",
+            CloseButtonText = "Keep connected",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        DisconnectOpenAiButton.IsEnabled = false;
+        try
+        {
+            await _runtime.OpenAiApiConnection.DisconnectAsync(CancellationToken.None);
+            OpenAiConnectionStatus.Text = "Not connected";
+            OpenAiModelItems.Children.Clear();
+        }
+        catch (Exception exception)
+        {
+            DisconnectOpenAiButton.IsEnabled = true;
+            ShowError("Could not disconnect OpenAI API", exception.Message);
         }
     }
 
