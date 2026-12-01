@@ -24,8 +24,9 @@
 - [x] Google Gemini Developer API key connection and read-only model discovery; keys stored in Windows Credential Manager.
 - [x] Optional Google Cloud Desktop OAuth PKCE connection and read-only project billing diagnostic; project/key binding and free quota remain unverified.
 - [ ] Gemini inference after project entitlement, billing state, and positive free quota can be verified reliably.
-- [ ] Additional cloud API adapters: OpenAI, Anthropic and DeepSeek.
-- [x] Initial provider connection UI for the read-only Gemini account flow.
+- [x] OpenAI project API-key connection and read-only GET /v1/models discovery; no generation/routing, pricing, or free entitlement is inferred (PR #42).
+- [ ] Additional cloud API adapters: Anthropic and DeepSeek.
+- [x] Provider connection UI for read-only Gemini and OpenAI API model-catalog account flows.
 - [x] Unified local chat/task UI with bounded in-memory transcript and strict structured response protocol.
 - [x] Local text attachment ingestion policy and untrusted-content framing.
 - [x] WinUI local file picker, attachment preview, removal, and protected-checkpoint disclosure.
