@@ -226,11 +226,11 @@
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
                                                  Title="Read-only GitHub repository access"
-                                                 Message="Before each request, the app validates identity with GET /user. It uses installation/repository metadata endpoints and GET /repos/{owner}/{repo}/contents/{path} for browsing only. No write, clone, push, PR, issue, or workflow endpoint is enabled." />
+                                                 Message="Before GitHub API and clone requests, the app validates identity with GET /user. Browsing and local HTTPS clone are read-only; clone uses Git Contents: read. Worktrees are created and removed only on this PC. No remote write, push, PR, issue, or workflow endpoint is enabled." />
                                         <HyperlinkButton Content="Create a GitHub App"
                                                         NavigateUri="https://github.com/settings/apps/new"
                                                         HorizontalAlignment="Left" />
-                                        <TextBlock Text="Enable Device Flow and grant Metadata: read for installation/repository discovery. Grant Contents: read only if you want to preview repository files. No write permissions are needed. Results are limited to repositories both the user and installation can access."
+                                        <TextBlock Text="Enable Device Flow and grant Metadata: read for installation/repository discovery. Grant Contents: read for file preview and local HTTPS clone. No write permissions are needed. Results are limited to repositories both the user and installation can access."
                                                    TextWrapping="Wrap" Opacity="0.75" />
                                         <TextBox x:Name="GitHubAppClientIdBox"
                                                  PlaceholderText="GitHub App client ID" />
@@ -323,6 +323,40 @@
                                                         FontFamily="Consolas"
                                                         IsTextSelectionEnabled="True" />
                                          </ScrollViewer>
+
+                                          <TextBlock Text="Local Git workspace" FontSize="17" FontWeight="SemiBold" />
+                                          <TextBlock Text="Clone a local snapshot of the selected repository, then create disposable detached worktrees for isolated changes. No files are pushed or committed by this feature."
+                                                     TextWrapping="Wrap" Opacity="0.8" />
+                                          <StackPanel Orientation="Horizontal" Spacing="8">
+                                              <Button x:Name="CloneGitHubRepositoryButton"
+                                                      Content="Clone repository locally"
+                                                      Click="OnCloneGitHubRepositoryClick"
+                                                      IsEnabled="False" />
+                                              <Button x:Name="CancelGitHubLocalCloneButton"
+                                                      Content="Cancel clone"
+                                                      Click="OnCancelGitHubLocalCloneClick"
+                                                      IsEnabled="False" />
+                                              <Button x:Name="CreateGitHubWorktreeButton"
+                                                      Content="Create disposable worktree"
+                                                      Click="OnCreateGitHubWorktreeClick"
+                                                      IsEnabled="False" />
+                                              <Button x:Name="RefreshGitHubWorktreesButton"
+                                                      Content="Refresh worktrees"
+                                                      Click="OnRefreshGitHubWorktreesClick"
+                                                      IsEnabled="False" />
+                                          </StackPanel>
+                                          <TextBlock x:Name="GitHubLocalWorkspaceStatusText"
+                                                     Text="Select a repository to manage its local Git workspace."
+                                                     TextWrapping="Wrap" />
+                                          <ListView x:Name="GitHubLocalWorktreesList"
+                                                    Height="180"
+                                                    SelectionMode="Single"
+                                                    SelectionChanged="OnGitHubLocalWorktreeSelectionChanged" />
+                                          <Button x:Name="RemoveGitHubWorktreeButton"
+                                                  Content="Remove selected clean worktree"
+                                                  Click="OnRemoveGitHubWorktreeClick"
+                                                  HorizontalAlignment="Left"
+                                                  IsEnabled="False" />
 </StackPanel>
                                 </Border>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"

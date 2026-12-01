@@ -31,6 +31,11 @@ SQLite stores provider metadata and secret references, model capability snapshot
 
 Credentials remain in Windows Credential Manager or DPAPI-protected storage.
 
+## Local Git workspace boundary
+The Application layer validates the explicitly selected repository and manages a local bare clone plus detached Git worktrees. Infrastructure runs the Git CLI without a shell, with a bounded timeout and output limits. For HTTPS clone, the validated GitHub App user token is supplied only as a transient HTTP Authorization header in the Git child-process environment; it is not part of arguments, the remote URL, or persisted Git configuration. The runner disables ambient credential helpers, system/global Git configuration, prompts, hooks, and trace output. No push or other remote write command is exposed in this milestone.
+
+Local repository data lives below the user's AI Orchestrator workspace directory. SQLite stores only repository selection metadata; source files and Git objects stay in the local filesystem.
+
 ## Initial domain contracts
 IAiProvider, IProviderRegistry, IProviderRouter, ICostPolicy, ICredentialStore, IApprovalService, ITaskOrchestrator, IGitHubService and IWorkspaceExecutor.
 

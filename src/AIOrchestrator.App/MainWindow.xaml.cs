@@ -25,6 +25,8 @@ public sealed partial class MainWindow : Window
     private OrchestratorRuntime? _runtime;
     private bool _chatBusy;
     private CancellationTokenSource? _githubConnectionCancellation;
+    private CancellationTokenSource? _githubWorkspaceCancellation;
+    private bool _isClosing;
     private GitHubAppRepository? _selectedGitHubRepository;
     private string _githubCurrentPath = string.Empty;
     private bool _loadingGitHubDirectory;
@@ -59,7 +61,9 @@ public sealed partial class MainWindow : Window
 
     private async void OnClosed(object sender, WindowEventArgs args)
     {
+        _isClosing = true;
         _githubConnectionCancellation?.Cancel();
+        _githubWorkspaceCancellation?.Cancel();
         if (_runtime is not null)
             await _runtime.DisposeAsync();
     }
@@ -158,11 +162,17 @@ public sealed partial class MainWindow : Window
     private async void OnGeminiDisconnectClick(object sender, RoutedEventArgs e) =>
         await DisconnectGeminiAsync();
 
-    private async void OnGitHubAppConnectClick(object sender, RoutedEventArgs e) =>
+    private async void OnGitHubAppConnectClick(object sender, RoutedEventArgs e)
+    {
         await ConnectGitHubAppAsync();
+        await RefreshGitHubLocalWorkspaceAsync();
+    }
 
-    private async void OnGitHubAppDisconnectClick(object sender, RoutedEventArgs e) =>
+    private async void OnGitHubAppDisconnectClick(object sender, RoutedEventArgs e)
+    {
         await DisconnectGitHubAppAsync();
+        await RefreshGitHubLocalWorkspaceAsync();
+    }
 
     private async void OnGitHubAppValidateClick(object sender, RoutedEventArgs e) =>
         await ValidateGitHubAppAsync();
@@ -193,6 +203,28 @@ public sealed partial class MainWindow : Window
 
     private async void OnClearGitHubRepositorySelectionClick(object sender, RoutedEventArgs e) =>
         await ClearGitHubRepositorySelectionAsync();
+
+    private async void OnCloneGitHubRepositoryClick(object sender, RoutedEventArgs e) =>
+        await CloneGitHubRepositoryAsync();
+
+    private void OnCancelGitHubLocalCloneClick(object sender, RoutedEventArgs e) =>
+        _githubWorkspaceCancellation?.Cancel();
+
+    private async void OnCreateGitHubWorktreeClick(object sender, RoutedEventArgs e) =>
+        await CreateGitHubWorktreeAsync();
+
+    private async void OnRefreshGitHubWorktreesClick(object sender, RoutedEventArgs e) =>
+        await RefreshGitHubLocalWorkspaceAsync();
+
+    private async void OnRemoveGitHubWorktreeClick(object sender, RoutedEventArgs e) =>
+        await RemoveGitHubWorktreeAsync();
+
+    private void OnGitHubLocalWorktreeSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        RemoveGitHubWorktreeButton.IsEnabled =
+            (GitHubLocalWorktreesList.SelectedItem as ListViewItem)?.Tag is GitHubDisposableWorktreeInfo worktree &&
+            worktree.IsDetached && !worktree.IsDirty;
+    }
 
     private async void OnGitHubRepositoryBrowserUpClick(object sender, RoutedEventArgs e)
     {
@@ -236,6 +268,7 @@ public sealed partial class MainWindow : Window
                 "Only repository metadata is stored locally; no source files have been read.";
             OpenGitHubRepositoryBrowserButton.IsEnabled = true;
             ClearGitHubRepositorySelectionButton.IsEnabled = true;
+            await RefreshGitHubLocalWorkspaceAsync();
         }
         catch (Exception exception)
         {
@@ -260,6 +293,7 @@ public sealed partial class MainWindow : Window
                 GitHubRepositoryDiscoveryStatus.Text = "No repository selected.";
                 OpenGitHubRepositoryBrowserButton.IsEnabled = false;
                 ClearGitHubRepositorySelectionButton.IsEnabled = false;
+                await RefreshGitHubLocalWorkspaceAsync();
                 return;
             }
 
@@ -277,6 +311,7 @@ public sealed partial class MainWindow : Window
             var canBrowse = account?.ConnectionState == ProviderConnectionState.Connected;
             OpenGitHubRepositoryBrowserButton.IsEnabled = canBrowse;
             ClearGitHubRepositorySelectionButton.IsEnabled = true;
+            await RefreshGitHubLocalWorkspaceAsync();
         }
         catch (Exception exception)
         {
@@ -302,10 +337,194 @@ public sealed partial class MainWindow : Window
             OpenGitHubRepositoryBrowserButton.IsEnabled = false;
             ClearGitHubRepositorySelectionButton.IsEnabled = false;
             GitHubRepositoryBrowserUpButton.IsEnabled = false;
+            await RefreshGitHubLocalWorkspaceAsync();
         }
         catch (Exception exception)
         {
             ShowError("Could not clear repository selection", exception.Message);
+        }
+    }
+
+    private async Task RefreshGitHubLocalWorkspaceAsync()
+    {
+        if (_runtime is null) return;
+
+        try
+        {
+            var selection = await _runtime.GitHubRepositories.GetSelectedRepositoryAsync(CancellationToken.None);
+            if (selection is null)
+            {
+                GitHubLocalWorkspaceStatusText.Text =
+                    "No repository selected. Clearing a selection does not delete any existing local clone or worktrees.";
+                GitHubLocalWorktreesList.Items.Clear();
+                CloneGitHubRepositoryButton.IsEnabled = false;
+                CreateGitHubWorktreeButton.IsEnabled = false;
+                RefreshGitHubWorktreesButton.IsEnabled = false;
+                RemoveGitHubWorktreeButton.IsEnabled = false;
+                return;
+            }
+
+            var workspace = await _runtime.GitHubLocalWorkspaces.GetSelectedWorkspaceAsync(CancellationToken.None);
+            var account = await _runtime.GitHubAppConnection.GetConnectedAccountAsync(CancellationToken.None);
+            var canClone = account?.ConnectionState == ProviderConnectionState.Connected;
+
+            if (workspace is null)
+            {
+                GitHubLocalWorkspaceStatusText.Text = canClone
+                    ? $"'{selection.FullName}' has not been cloned locally. Git for Windows is required."
+                    : $"'{selection.FullName}' has not been cloned locally. Reconnect the GitHub App account to clone it.";
+                GitHubLocalWorktreesList.Items.Clear();
+                CloneGitHubRepositoryButton.IsEnabled = canClone;
+                CreateGitHubWorktreeButton.IsEnabled = false;
+                RefreshGitHubWorktreesButton.IsEnabled = false;
+                RemoveGitHubWorktreeButton.IsEnabled = false;
+                return;
+            }
+
+            GitHubLocalWorkspaceStatusText.Text =
+                $"Local bare clone: {workspace.BareRepositoryPath}\n" +
+                $"HEAD: {workspace.HeadCommit ?? "empty repository"} · Remote access is not needed to use existing local worktrees.";
+            CloneGitHubRepositoryButton.IsEnabled = false;
+            CreateGitHubWorktreeButton.IsEnabled = !string.IsNullOrWhiteSpace(workspace.HeadCommit);
+            RefreshGitHubWorktreesButton.IsEnabled = true;
+            await PopulateGitHubLocalWorktreesAsync();
+        }
+        catch (FileNotFoundException)
+        {
+            GitHubLocalWorkspaceStatusText.Text =
+                "Git was not found. Install Git for Windows, restart AI Orchestrator, then refresh this section.";
+            CloneGitHubRepositoryButton.IsEnabled = false;
+            CreateGitHubWorktreeButton.IsEnabled = false;
+            RefreshGitHubWorktreesButton.IsEnabled = false;
+            RemoveGitHubWorktreeButton.IsEnabled = false;
+        }
+        catch (Exception exception)
+        {
+            GitHubLocalWorkspaceStatusText.Text = "The local Git workspace could not be inspected.";
+            CloneGitHubRepositoryButton.IsEnabled = false;
+            CreateGitHubWorktreeButton.IsEnabled = false;
+            RefreshGitHubWorktreesButton.IsEnabled = false;
+            RemoveGitHubWorktreeButton.IsEnabled = false;
+            ShowError("Could not inspect local Git workspace", exception.Message);
+        }
+    }
+
+    private async Task PopulateGitHubLocalWorktreesAsync()
+    {
+        if (_runtime is null) return;
+        var worktrees = await _runtime.GitHubLocalWorkspaces.ListDisposableWorktreesAsync(CancellationToken.None);
+        GitHubLocalWorktreesList.Items.Clear();
+        foreach (var worktree in worktrees)
+        {
+            var shortCommit = worktree.CommitSha.Length > 12
+                ? worktree.CommitSha[..12]
+                : worktree.CommitSha;
+            var state = !worktree.IsDetached
+                ? "attached to branch · removal blocked"
+                : worktree.IsDirty ? "modified / untracked / ignored" : "clean";
+            GitHubLocalWorktreesList.Items.Add(new ListViewItem
+            {
+                Content = $"{worktree.Id} · {shortCommit} · {state}\n{worktree.Path}",
+                Tag = worktree
+            });
+        }
+        if (worktrees.Count == 0)
+            GitHubLocalWorkspaceStatusText.Text += "\nNo disposable worktrees yet.";
+        else
+            GitHubLocalWorkspaceStatusText.Text += $"\n{worktrees.Count} disposable worktree(s).";
+        RemoveGitHubWorktreeButton.IsEnabled =
+            (GitHubLocalWorktreesList.SelectedItem as ListViewItem)?.Tag is GitHubDisposableWorktreeInfo selected &&
+            selected.IsDetached && !selected.IsDirty;
+    }
+
+    private async Task CloneGitHubRepositoryAsync()
+    {
+        if (_runtime is null) return;
+        using var cancellation = new CancellationTokenSource();
+        _githubWorkspaceCancellation?.Cancel();
+        _githubWorkspaceCancellation = cancellation;
+        CloneGitHubRepositoryButton.IsEnabled = false;
+        CancelGitHubLocalCloneButton.IsEnabled = true;
+        GitHubLocalWorkspaceStatusText.Text = "Validating GitHub identity, then cloning the selected repository with read-only HTTPS access…";
+        try
+        {
+            var workspace = await _runtime.GitHubLocalWorkspaces.CloneSelectedRepositoryAsync(cancellation.Token);
+            GitHubLocalWorkspaceStatusText.Text = $"Local clone created at {workspace.BareRepositoryPath}";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            GitHubLocalWorkspaceStatusText.Text =
+                "Clone canceled. The incomplete staging directory was cleaned up where possible; no remote changes were made.";
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not clone GitHub repository", exception.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_githubWorkspaceCancellation, cancellation))
+                _githubWorkspaceCancellation = null;
+            CancelGitHubLocalCloneButton.IsEnabled = false;
+            if (!_isClosing)
+                await RefreshGitHubLocalWorkspaceAsync();
+        }
+    }
+
+    private async Task CreateGitHubWorktreeAsync()
+    {
+        if (_runtime is null) return;
+        CreateGitHubWorktreeButton.IsEnabled = false;
+        try
+        {
+            var worktree = await _runtime.GitHubLocalWorkspaces.CreateDisposableWorktreeAsync(CancellationToken.None);
+            GitHubLocalWorkspaceStatusText.Text = $"Created detached worktree at {worktree.Path}";
+            await RefreshGitHubLocalWorkspaceAsync();
+            var created = GitHubLocalWorktreesList.Items
+                .OfType<ListViewItem>()
+                .FirstOrDefault(item => (item.Tag as GitHubDisposableWorktreeInfo)?.Id == worktree.Id);
+            if (created is not null) GitHubLocalWorktreesList.SelectedItem = created;
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not create disposable worktree", exception.Message);
+            await RefreshGitHubLocalWorkspaceAsync();
+        }
+    }
+
+    private async Task RemoveGitHubWorktreeAsync()
+    {
+        if (_runtime is null ||
+            (GitHubLocalWorktreesList.SelectedItem as ListViewItem)?.Tag is not GitHubDisposableWorktreeInfo worktree)
+            return;
+
+        if (worktree.IsDirty)
+        {
+            ShowError("Worktree is not clean",
+                "Modified, untracked, or ignored files are present. Review or move them before removal.");
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Remove this local worktree?",
+            Content = $"This removes only the clean local worktree directory:\n{worktree.Path}\n\nThe bare clone and remote GitHub repository are not changed.",
+            PrimaryButtonText = "Remove worktree",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        RemoveGitHubWorktreeButton.IsEnabled = false;
+        try
+        {
+            await _runtime.GitHubLocalWorkspaces.RemoveDisposableWorktreeAsync(worktree.Id, CancellationToken.None);
+            await RefreshGitHubLocalWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not remove local worktree", exception.Message);
+            await RefreshGitHubLocalWorkspaceAsync();
         }
     }
 
