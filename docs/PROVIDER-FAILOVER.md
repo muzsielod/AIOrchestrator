@@ -4,7 +4,9 @@
 
 The runtime can execute a ranked routing plan's automatic candidates. The router remains the authority for candidate eligibility and billing classification; the invocation coordinator rechecks each candidate immediately before dispatch.
 
-Only routes that the billing evaluator classified as AllowedFree appear in the automatic list. Paid, unknown-cost, estimated-quota, exhausted-quota, disabled, unhealthy, or credential-unavailable candidates are not automatic fallbacks.
+Only routes that the billing evaluator classified as AllowedFree appear in the automatic list. A cloud candidate must be bound to its exact connected account, have a fresh account validation, and pass the same account/entitlement/billing checks at the last-mile invocation gate. Limited free-tier models additionally require fresh positive quota evidence bound to the exact account, provider, and model. Paid, unknown-cost, estimated-quota, exhausted-quota, stale-evidence, disabled, unhealthy, or credential-unavailable candidates are not automatic fallbacks.
+
+Local endpoints are explicitly identified as local candidates and remain separate from cloud-account evidence.
 
 ## Dispatch classification
 
@@ -29,8 +31,8 @@ The chat layer converts this into a host-owned wait suggestion. The application 
 
 The shared failover mechanism is adapter-agnostic, but the current desktop runtime registers Ollama as its generic inference provider. OpenAI, Anthropic and DeepSeek connections provide read-only model discovery or diagnostics, not generic inference adapters. Gemini generation remains outside this router, one-use approval-gated, and Unknown cost.
 
-Consequently, no cloud provider is automatically eligible today. A future cloud adapter must implement IAiProvider, bind the correct credential/account, expose truthful capabilities and cost/quota evidence, and use the dispatch classification above. Until a route is positively verified free, it remains outside automatic failover. This feature does not change billing settings, create credits, infer free entitlement, or bypass Gemini approval.
+Consequently, no cloud provider is automatically eligible today. A future cloud adapter must implement IAiProvider, bind the correct credential/account, expose truthful capabilities and cost/quota evidence, establish free entitlement and safe billing state, and use the dispatch classification above. Until a route is positively verified free, it remains outside automatic failover. This feature does not change billing settings, create credits, infer free entitlement, or bypass Gemini/OpenAI approval.
 
 ## Test coverage
 
-Mocked tests cover proven pre-dispatch fallback, ambiguous post-dispatch stop, HTTP 429 deferral, no fallback after partial output, unclassified-failure stop, and exclusion of paid/unknown candidates.
+Mocked tests cover proven pre-dispatch fallback, ambiguous post-dispatch stop, HTTP 429 deferral, no fallback after partial output, unclassified-failure stop, and exclusion of paid/unknown candidates. Account and quota policy tests exercise only deterministic in-memory evidence.
