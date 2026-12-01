@@ -181,24 +181,28 @@ public sealed class GitHubAppRepositoryClientTests
     [Fact]
     public async Task DispatchesOneWorkflowRefUsingActionsEndpointAndNoInputs()
     {
-        HttpRequestMessage? captured = null;
+        HttpMethod? capturedMethod = null;
+        string? capturedPath = null;
+        string? capturedToken = null;
+        string? capturedBody = null;
         using var client = new GitHubAppRepositoryClient(new StubHandler(request =>
         {
-            captured = request;
+            capturedMethod = request.Method;
+            capturedPath = request.RequestUri!.AbsolutePath;
+            capturedToken = request.Headers.Authorization?.Parameter;
+            capturedBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
             return new HttpResponseMessage(HttpStatusCode.NoContent);
         }));
 
         await client.DispatchWorkflowAsync("valid-token", "example-org/project",
             ".github/workflows/ci.yml", "feature/dispatch", CancellationToken.None);
 
-        Assert.NotNull(captured);
-        Assert.Equal(HttpMethod.Post, captured!.Method);
-        Assert.Equal("/repos/example-org/project/actions/workflows/ci.yml/dispatches", captured.RequestUri!.AbsolutePath);
-        Assert.Equal("valid-token", captured.Headers.Authorization!.Parameter);
-        using var body = System.Text.Json.JsonDocument.Parse(
-            await captured.Content!.ReadAsStringAsync());
+        Assert.Equal(HttpMethod.Post, capturedMethod);
+        Assert.Equal("/repos/example-org/project/actions/workflows/ci.yml/dispatches", capturedPath);
+        Assert.Equal("valid-token", capturedToken);
+        using var body = System.Text.Json.JsonDocument.Parse(capturedBody!);
         Assert.Equal("feature/dispatch", body.RootElement.GetProperty("ref").GetString());
-        Assert.Equal(1, body.RootElement.EnumerateObject().Count());
+        Assert.Single(body.RootElement.EnumerateObject());
     }
 
     [Fact]

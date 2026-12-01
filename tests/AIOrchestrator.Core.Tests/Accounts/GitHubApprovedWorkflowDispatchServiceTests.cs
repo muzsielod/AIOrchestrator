@@ -81,7 +81,7 @@ public sealed class GitHubApprovedWorkflowDispatchServiceTests
     [Fact]
     public async Task TokenValidationFailureConsumesApprovalWithoutDispatch()
     {
-        var context = new FakeContext { FailTokenValidationOnCall = 2 };
+        var context = new FakeContext { FailTokenValidationOnCall = 1 };
         var approvals = new InMemoryApprovalService();
         var writes = 0;
         using var client = new GitHubAppRepositoryClient(new StubHandler(_ =>
