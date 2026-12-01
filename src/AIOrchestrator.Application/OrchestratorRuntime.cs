@@ -72,6 +72,7 @@ public sealed class OrchestratorRuntime : IDisposable
         OperationalLogger = operationalLogger;
         LocalTasks = localTasks;
         ChatTasks = chatTasks;
+        CollaborativeAgents = new CollaborativeAgentService(new LocalCollaborativeAgentModelExecutor(chatTasks, localTasks));
         GeminiDeveloperApiConnection = geminiDeveloperApiConnection;
         GoogleCloudBillingConnection = googleCloudBillingConnection;
         _googleCloudOAuth = googleCloudOAuth;
@@ -117,6 +118,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public GitHubApprovedWorkflowDispatchService GitHubWorkflowDispatches { get; }
     public LocalTaskExecutionService LocalTasks { get; }
     public ChatTaskService ChatTasks { get; }
+    public CollaborativeAgentService CollaborativeAgents { get; }
     public GeminiDeveloperApiConnectionService GeminiDeveloperApiConnection { get; }
     public GoogleCloudBillingConnectionService GoogleCloudBillingConnection { get; }
     public IOperationalLogger OperationalLogger { get; }

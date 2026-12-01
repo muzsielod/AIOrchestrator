@@ -24,6 +24,7 @@ public sealed partial class MainWindow : Window
     private readonly List<ChatFileAttachment> _chatAttachments = [];
     private OrchestratorRuntime? _runtime;
     private bool _chatBusy;
+    private CancellationTokenSource? _collaborationCancellation;
     private CancellationTokenSource? _githubConnectionCancellation;
     private CancellationTokenSource? _githubWorkspaceCancellation;
     private CancellationTokenSource? _githubTestCancellation;
@@ -63,6 +64,7 @@ public sealed partial class MainWindow : Window
     private async void OnClosed(object sender, WindowEventArgs args)
     {
         _isClosing = true;
+        _collaborationCancellation?.Cancel();
         _githubConnectionCancellation?.Cancel();
         _githubWorkspaceCancellation?.Cancel();
         _githubTestCancellation?.Cancel();
@@ -1551,6 +1553,104 @@ public sealed partial class MainWindow : Window
             CloseButtonText = "Close"
         };
         await dialog.ShowAsync();
+    }
+
+
+    private async void OnRunCollaborativeAgentsClick(object sender, RoutedEventArgs e) =>
+        await RunCollaborativeAgentsAsync();
+
+    private void OnCancelCollaborativeAgentsClick(object sender, RoutedEventArgs e) =>
+        _collaborationCancellation?.Cancel();
+
+    private async Task RunCollaborativeAgentsAsync()
+    {
+        if (_runtime is null || _chatBusy || _collaborationCancellation is not null)
+            return;
+
+        var modelId = (ChatModelSelector.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+        var task = CollaborativeAgentTaskBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(modelId))
+        {
+            ShowError("Select a local model", "Choose an installed verified-free Ollama model before starting collaboration.");
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(task) || task.Length > 8_000)
+        {
+            ShowError("Collaboration task is invalid", "Enter a task of 1 to 8,000 characters.");
+            return;
+        }
+
+        _chatBusy = true;
+        _collaborationCancellation = new CancellationTokenSource();
+        var cancellationToken = _collaborationCancellation.Token;
+        CollaborativeAgentResults.Children.Clear();
+        CollaborativeAgentStatusText.Text = "Starting Planner on the selected local model…";
+        RunCollaborativeAgentsButton.IsEnabled = false;
+        CancelCollaborativeAgentsButton.IsEnabled = true;
+        ChatSendButton.IsEnabled = false;
+        ChatAttachFilesButton.IsEnabled = false;
+        ChatModelSelector.IsEnabled = false;
+        CollaborativeAgentTaskBox.IsEnabled = false;
+
+        try
+        {
+            var completed = 0;
+            await foreach (var turn in _runtime.CollaborativeAgents.RunAsync(
+                modelId, task, cancellationToken).WithCancellation(cancellationToken))
+            {
+                AddCollaborativeAgentTurn(turn);
+                completed++;
+                CollaborativeAgentStatusText.Text = completed < 4
+                    ? $"Completed {turn.Role}. Starting the next role…"
+                    : "All four roles completed · local FreeOnly execution.";
+            }
+            CollaborativeAgentTaskBox.Text = string.Empty;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            CollaborativeAgentStatusText.Text = "Collaboration cancelled. Completed role outputs remain visible in this session.";
+        }
+        catch (Exception exception)
+        {
+            CollaborativeAgentStatusText.Text = "Collaboration stopped. No later roles were started.";
+            ShowError("Collaborative roles failed", exception.Message);
+        }
+        finally
+        {
+            _collaborationCancellation.Dispose();
+            _collaborationCancellation = null;
+            _chatBusy = false;
+            RunCollaborativeAgentsButton.IsEnabled = true;
+            CancelCollaborativeAgentsButton.IsEnabled = false;
+            ChatSendButton.IsEnabled = true;
+            ChatAttachFilesButton.IsEnabled = true;
+            ChatModelSelector.IsEnabled = true;
+            CollaborativeAgentTaskBox.IsEnabled = true;
+        }
+    }
+
+    private void AddCollaborativeAgentTurn(CollaborativeAgentTurn turn)
+    {
+        var content = new StackPanel { Spacing = 6 };
+        content.Children.Add(new TextBlock
+        {
+            Text = $"{turn.Sequence}. {turn.Role} · {turn.ModelId}",
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = turn.Output,
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true
+        });
+        CollaborativeAgentResults.Children.Add(new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(255, 38, 41, 48)),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(14),
+            Child = content
+        });
     }
 
     private async void OnChatSendClick(object sender, RoutedEventArgs e) =>
