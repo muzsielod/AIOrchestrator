@@ -19,6 +19,9 @@ public sealed record GitHubRepositoryContentEntry(
 public sealed record GitHubRepositoryFile(
     string Name, string Path, string Sha, long Size, string TextContent);
 
+public sealed record GitHubPullRequestCreationResult(
+    int Number, string HtmlUrl, string Title, string HeadBranch, string BaseBranch);
+
 /// <summary>Read-only GitHub App installation and repository discovery using a user access token.</summary>
 public sealed class GitHubAppRepositoryClient : IDisposable
 {
@@ -46,6 +49,111 @@ public sealed class GitHubAppRepositoryClient : IDisposable
         return GetPageAsync(accessToken,
             $"/user/installations/{installationId}/repositories?per_page=100&page={page}",
             "repositories", ParseRepository, cancellationToken);
+    }
+
+    /// <summary>
+    /// Creates a pull request in the explicitly selected repository. This is the only
+    /// remote write in this milestone and must be preceded by an exact one-use approval.
+    /// </summary>
+    public async Task<GitHubPullRequestCreationResult> CreatePullRequestAsync(
+        string accessToken,
+        string repositoryFullName,
+        string title,
+        string headBranch,
+        string baseBranch,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(accessToken) || accessToken.Length > 4096 ||
+            accessToken.Any(ch => ch < '!' || ch > '~'))
+            throw new InvalidDataException("The GitHub access token is invalid.");
+        if (string.IsNullOrWhiteSpace(repositoryFullName) || repositoryFullName.Length > 300)
+            throw new ArgumentException("Repository full name is invalid.", nameof(repositoryFullName));
+        var repositoryParts = repositoryFullName.Split('/');
+        if (repositoryParts.Length != 2 || repositoryParts.Any(part =>
+                string.IsNullOrWhiteSpace(part) || part.Length > 100 ||
+                !part.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.')))
+            throw new ArgumentException("Repository full name must be a valid owner/repository identifier.", nameof(repositoryFullName));
+        if (string.IsNullOrWhiteSpace(title) || title.Length > 256 || title.Any(char.IsControl))
+            throw new ArgumentException("Pull request title is invalid.", nameof(title));
+        ValidateBranchName(headBranch, nameof(headBranch));
+        ValidateBranchName(baseBranch, nameof(baseBranch));
+
+        var path = $"/repos/{Uri.EscapeDataString(repositoryParts[0])}/{Uri.EscapeDataString(repositoryParts[1])}/pulls";
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("https://api.github.com" + path));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        request.Content = new StringContent(
+            JsonSerializer.Serialize(new { title, head = headBranch, @base = baseBranch }),
+            Encoding.UTF8, "application/json");
+
+        using var response = await _http.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        var body = await ReadBoundedAsync(response, cancellationToken, 128 * 1024).ConfigureAwait(false);
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+            throw new GitHubRepositoryUnauthorizedException();
+        if (response.StatusCode == HttpStatusCode.Forbidden)
+        {
+            if (response.Headers.RetryAfter is not null ||
+                (response.Headers.TryGetValues("X-RateLimit-Remaining", out var remaining) &&
+                 remaining.Any(value => value == "0")))
+                throw new HttpRequestException("GitHub rate-limited the pull request request. The one-use approval was consumed; inspect the repository before requesting another attempt.");
+            throw new GitHubRepositoryWritePermissionException();
+        }
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            throw new GitHubRepositoryNotFoundException();
+        if (response.StatusCode == HttpStatusCode.UnprocessableEntity)
+            throw new GitHubPullRequestValidationException();
+        if ((int)response.StatusCode == 429 || (int)response.StatusCode >= 500)
+            throw new HttpRequestException($"GitHub pull request creation is temporarily unavailable (HTTP {(int)response.StatusCode}). The one-use approval was consumed; inspect the repository before requesting another attempt.");
+        if (response.StatusCode != HttpStatusCode.Created)
+            throw new InvalidOperationException($"GitHub pull request creation failed (HTTP {(int)response.StatusCode}).");
+
+        using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 16 });
+        var root = document.RootElement;
+        if (!root.TryGetProperty("number", out var numberValue) ||
+            !numberValue.TryGetInt32(out var number) || number <= 0)
+            throw new InvalidDataException("GitHub returned an invalid pull request number.");
+        var htmlUrl = RequiredString(root, "html_url", 2048);
+        if (!Uri.TryCreate(htmlUrl, UriKind.Absolute, out var uri))
+            throw new InvalidDataException("GitHub returned an invalid pull request URL.");
+        var expectedPath = $"/{repositoryParts[0]}/{repositoryParts[1]}/pull/{number}";
+        if (uri.Scheme != Uri.UriSchemeHttps ||
+            !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) ||
+            uri.UserInfo.Length != 0 || !string.Equals(uri.AbsolutePath, expectedPath, StringComparison.Ordinal))
+            throw new InvalidDataException("GitHub returned an unexpected pull request URL.");
+
+        var returnedTitle = RequiredString(root, "title", 256);
+        var head = root.TryGetProperty("head", out var headValue) &&
+            headValue.ValueKind == JsonValueKind.Object
+            ? RequiredString(headValue, "ref", 255)
+            : throw new InvalidDataException("GitHub returned no pull request head branch.");
+        var baseRef = root.TryGetProperty("base", out var baseValue) &&
+            baseValue.ValueKind == JsonValueKind.Object
+            ? RequiredString(baseValue, "ref", 255)
+            : throw new InvalidDataException("GitHub returned no pull request base branch.");
+
+        if (!string.Equals(returnedTitle, title, StringComparison.Ordinal) ||
+            !string.Equals(head, headBranch, StringComparison.Ordinal) ||
+            !string.Equals(baseRef, baseBranch, StringComparison.Ordinal))
+            throw new InvalidDataException("GitHub returned pull request metadata that did not match the approved request.");
+
+        return new GitHubPullRequestCreationResult(number, uri.AbsoluteUri, returnedTitle, head, baseRef);
+    }
+
+    private static void ValidateBranchName(string? branchName, string parameterName)
+    {
+        if (string.IsNullOrWhiteSpace(branchName) || branchName.Length > 255 ||
+            branchName.StartsWith("-", StringComparison.Ordinal) ||
+            branchName.EndsWith("/", StringComparison.Ordinal) ||
+            branchName.EndsWith(".", StringComparison.Ordinal) ||
+            branchName.Contains("..", StringComparison.Ordinal) ||
+            branchName.Contains("//", StringComparison.Ordinal) ||
+            branchName.Contains("@{", StringComparison.Ordinal) ||
+            branchName.Split('/').Any(part => string.IsNullOrEmpty(part) ||
+                part.StartsWith(".", StringComparison.Ordinal) ||
+                part.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)) ||
+            branchName.Any(ch => !(char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.' or '/')))
+            throw new ArgumentException("Branch name is invalid or contains unsupported characters.", parameterName);
     }
 
     private async Task<IReadOnlyList<T>> GetPageAsync<T>(
@@ -298,7 +406,7 @@ public sealed class GitHubAppRepositoryClient : IDisposable
                 var count = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
                 if (count == 0) break;
                 if (output.Length + count > maximumBytes)
-                    throw new InvalidDataException("GitHub returned an oversized discovery response.");
+                    throw new InvalidDataException("GitHub returned an oversized response.");
                 await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
             }
             return Encoding.UTF8.GetString(output.ToArray());
@@ -320,4 +428,16 @@ public sealed class GitHubRepositoryAccessException : Exception
 public sealed class GitHubRepositoryNotFoundException : Exception
 {
     public GitHubRepositoryNotFoundException() : base("The GitHub installation or repository list was not found or is no longer accessible.") { }
+}
+
+public sealed class GitHubRepositoryWritePermissionException : Exception
+{
+    public GitHubRepositoryWritePermissionException()
+        : base("GitHub denied the pull request write. The one-use approval was consumed. Verify the authenticated user has write access to the source repository and that the GitHub App has Pull requests: write; approve any installation permission change in GitHub, then request a new approval.") { }
+}
+
+public sealed class GitHubPullRequestValidationException : Exception
+{
+    public GitHubPullRequestValidationException()
+        : base("GitHub rejected the pull request details. Check that the source and base branches exist and that an equivalent open pull request does not already exist. The one-use approval was consumed; inspect the repository before requesting another attempt.") { }
 }

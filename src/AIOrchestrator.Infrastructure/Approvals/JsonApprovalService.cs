@@ -106,6 +106,30 @@ public sealed class JsonApprovalService : IApprovalService
         }, cancellationToken);
     }
 
+    public Task<bool> TryConsumeApprovedAsync(
+        Guid actionId,
+        string actionHash,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (actionId == Guid.Empty || string.IsNullOrWhiteSpace(actionHash))
+            return Task.FromResult(false);
+        return WithLockAsync(records =>
+        {
+            if (!records.TryGetValue(actionId, out var current) ||
+                current.State != ApprovalState.Approved ||
+                !string.Equals(current.ActionHash, actionHash, StringComparison.Ordinal))
+                return (false, false);
+            if (current.ExpiresAt <= _timeProvider.GetUtcNow())
+            {
+                records[actionId] = current with { State = ApprovalState.Expired };
+                return (false, true);
+            }
+            records[actionId] = current with { State = ApprovalState.Executed };
+            return (true, true);
+        }, cancellationToken);
+    }
+
     public async Task<ApprovalRecord> DecideAsync(Guid actionId, ApprovalState decision, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -212,6 +236,8 @@ public sealed class JsonApprovalService : IApprovalService
                 record.DecidedAt < record.ExpiresAt,
             ApprovalState.Expired => record.DecidedAt is null ||
                 (record.DecidedAt >= record.RequestedAt && record.DecidedAt < record.ExpiresAt),
+            ApprovalState.Executed => record.DecidedAt is not null &&
+                record.DecidedAt >= record.RequestedAt && record.DecidedAt < record.ExpiresAt,
             _ => false
         });
 

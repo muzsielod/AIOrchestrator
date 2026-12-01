@@ -8,6 +8,65 @@ namespace AIOrchestrator.Core.Tests.Accounts;
 public sealed class GitHubAppRepositoryClientTests
 {
     [Fact]
+    public async Task CreatesPullRequestOnlyThroughTheExpectedAuthenticatedWriteEndpoint()
+    {
+        HttpMethod? capturedMethod = null;
+        Uri? capturedUri = null;
+        string? capturedToken = null;
+        string? capturedBody = null;
+        using var client = new GitHubAppRepositoryClient(new StubHandler(request =>
+        {
+            capturedMethod = request.Method;
+            capturedUri = request.RequestUri;
+            capturedToken = request.Headers.Authorization?.Parameter;
+            capturedBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return Json(HttpStatusCode.Created, """
+                {
+                  "number": 42,
+                  "html_url": "https://github.com/example-org/project/pull/42",
+                  "title": "Add feature",
+                  "head": { "ref": "feature/approved" },
+                  "base": { "ref": "main" }
+                }
+                """);
+        }));
+
+        var result = await client.CreatePullRequestAsync(
+            "valid-token", "example-org/project", "Add feature",
+            "feature/approved", "main", CancellationToken.None);
+
+        Assert.Equal(42, result.Number);
+        Assert.Equal("https://github.com/example-org/project/pull/42", result.HtmlUrl);
+        Assert.Equal(HttpMethod.Post, capturedMethod);
+        Assert.Equal("/repos/example-org/project/pulls", capturedUri!.AbsolutePath);
+        Assert.Equal("valid-token", capturedToken);
+        using var body = System.Text.Json.JsonDocument.Parse(capturedBody!);
+        Assert.Equal("Add feature", body.RootElement.GetProperty("title").GetString());
+        Assert.Equal("feature/approved", body.RootElement.GetProperty("head").GetString());
+        Assert.Equal("main", body.RootElement.GetProperty("base").GetString());
+    }
+
+    [Fact]
+    public async Task PullRequestWriteRequiresExplicitGitHubAppPermission()
+    {
+        using var client = new GitHubAppRepositoryClient(new StubHandler(_ =>
+            Json(HttpStatusCode.Forbidden, """{"message":"Resource not accessible by integration"}""")));
+        await Assert.ThrowsAsync<GitHubRepositoryWritePermissionException>(() =>
+            client.CreatePullRequestAsync("valid-token", "example-org/project", "Add feature",
+                "feature/approved", "main", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task InvalidPullRequestBranchIsRejectedBeforeNetworkRequest()
+    {
+        using var client = new GitHubAppRepositoryClient(new StubHandler(_ =>
+            throw new InvalidOperationException("Network must not be called.")));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.CreatePullRequestAsync("valid-token", "example-org/project", "Add feature",
+                "--upload-pack", "main", CancellationToken.None));
+    }
+
+    [Fact]
     public async Task ListsOnlyInstallationsAccessibleToUserTokenAndParsesReadPermissions()
     {
         HttpRequestMessage? captured = null;

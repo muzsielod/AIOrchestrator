@@ -121,6 +121,63 @@ public sealed class SqliteApprovalService : IApprovalService
         return approved;
     }
 
+    public async Task<bool> TryConsumeApprovedAsync(
+        Guid actionId,
+        string actionHash,
+        CancellationToken cancellationToken)
+    {
+        if (actionId == Guid.Empty || string.IsNullOrWhiteSpace(actionHash) ||
+            actionHash.Length != 64 || !actionHash.All(Uri.IsHexDigit))
+            return false;
+        await using var connection = await _database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var now = _timeProvider.GetUtcNow();
+        await using (var expire = connection.CreateCommand())
+        {
+            expire.Transaction = (SqliteTransaction)transaction;
+            expire.CommandText = """
+                UPDATE approval_records SET state = $expired
+                WHERE action_id = $id AND action_hash = $hash
+                  AND state = $approved AND expires_at <= $now;
+                """;
+            expire.Parameters.AddWithValue("$expired", (int)ApprovalState.Expired);
+            expire.Parameters.AddWithValue("$id", actionId.ToString("D"));
+            expire.Parameters.AddWithValue("$hash", actionHash);
+            expire.Parameters.AddWithValue("$approved", (int)ApprovalState.Approved);
+            expire.Parameters.AddWithValue("$now", Format(now));
+            if (await expire.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1)
+            {
+                await SqliteAuditEventStore.InsertAsync(connection, (SqliteTransaction)transaction,
+                    "ApprovalExpired", "Approval", actionId.ToString("D"),
+                    "Approved action expired before execution.", cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return false;
+            }
+        }
+        int consumed;
+        await using (var update = connection.CreateCommand())
+        {
+            update.Transaction = (SqliteTransaction)transaction;
+            update.CommandText = """
+                UPDATE approval_records SET state = $executed
+                WHERE action_id = $id AND action_hash = $hash
+                  AND state = $approved AND expires_at > $now;
+                """;
+            update.Parameters.AddWithValue("$executed", (int)ApprovalState.Executed);
+            update.Parameters.AddWithValue("$id", actionId.ToString("D"));
+            update.Parameters.AddWithValue("$hash", actionHash);
+            update.Parameters.AddWithValue("$approved", (int)ApprovalState.Approved);
+            update.Parameters.AddWithValue("$now", Format(now));
+            consumed = await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        if (consumed == 1)
+            await SqliteAuditEventStore.InsertAsync(connection, (SqliteTransaction)transaction,
+                "ApprovalExecuted", "Approval", actionId.ToString("D"),
+                "Approved action was consumed for one execution attempt.", cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return consumed == 1;
+    }
+
     public async Task<ApprovalRecord> DecideAsync(Guid actionId, ApprovalState decision, CancellationToken cancellationToken)
     {
         if (decision is not (ApprovalState.Approved or ApprovalState.Rejected))
@@ -185,7 +242,7 @@ public sealed class SqliteApprovalService : IApprovalService
                 !Enum.IsDefined(record.ActionKind.Value) || !Enum.IsDefined(record.State) ||
                 string.IsNullOrWhiteSpace(record.Target) || string.IsNullOrWhiteSpace(record.Summary) ||
                 record.RequestedAt is null || record.RequestedAt > record.ExpiresAt ||
-                (record.State is ApprovalState.Approved or ApprovalState.Rejected &&
+                (record.State is ApprovalState.Approved or ApprovalState.Rejected or ApprovalState.Executed &&
                  (record.DecidedAt is null || record.DecidedAt < record.RequestedAt || record.DecidedAt >= record.ExpiresAt)))
                 throw new InvalidDataException("Legacy approval data contains an invalid record; import was stopped.");
 
@@ -217,6 +274,12 @@ public sealed class SqliteApprovalService : IApprovalService
                     await SqliteAuditEventStore.InsertHistoricalAsync(connection, (SqliteTransaction)transaction,
                         eventType, "Approval", record.ActionId.ToString("D"), summary,
                         record.DecidedAt.Value, cancellationToken).ConfigureAwait(false);
+                }
+                else if (record.State == ApprovalState.Executed)
+                {
+                    await SqliteAuditEventStore.InsertHistoricalAsync(connection, (SqliteTransaction)transaction,
+                        "ApprovalExecuted", "Approval", record.ActionId.ToString("D"),
+                        "Imported previously executed approval.", record.DecidedAt!.Value, cancellationToken).ConfigureAwait(false);
                 }
                 else if (record.State == ApprovalState.Expired)
                 {

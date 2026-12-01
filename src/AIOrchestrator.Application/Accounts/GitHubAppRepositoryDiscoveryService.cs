@@ -9,7 +9,7 @@ namespace AIOrchestrator.Application.Accounts;
 /// Lists only installations and repositories the connected user token can access.
 /// Every discovery page is preceded by a fresh GET /user token-lifecycle validation.
 /// </summary>
-public sealed class GitHubAppRepositoryDiscoveryService : IGitHubRepositoryCloneContext
+public sealed class GitHubAppRepositoryDiscoveryService : IGitHubRepositoryCloneContext, IGitHubPullRequestContext
 {
     private const int MaximumPages = 20;
     private readonly IProviderAccountStore _accounts;
@@ -96,6 +96,10 @@ public sealed class GitHubAppRepositoryDiscoveryService : IGitHubRepositoryClone
     /// HTTPS clone. Callers must keep it in memory only and never persist or log it.
     /// </summary>
     public Task<string> GetValidatedAccessTokenForGitCloneAsync(CancellationToken cancellationToken) =>
+        GetValidatedAccessTokenAsync(cancellationToken);
+
+    /// <summary>Validates identity and returns the transient token for one approved remote write.</summary>
+    public Task<string> GetValidatedAccessTokenForRepositoryWriteAsync(CancellationToken cancellationToken) =>
         GetValidatedAccessTokenAsync(cancellationToken);
 
     public async Task<GitHubRepositorySelection> SelectRepositoryAsync(

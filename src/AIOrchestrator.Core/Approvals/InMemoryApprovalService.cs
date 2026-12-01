@@ -74,6 +74,28 @@ public sealed class InMemoryApprovalService : IApprovalService
         return Task.FromResult(valid);
     }
 
+    public Task<bool> TryConsumeApprovedAsync(
+        Guid actionId,
+        string actionHash,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (actionId == Guid.Empty || string.IsNullOrWhiteSpace(actionHash))
+            return Task.FromResult(false);
+        while (true)
+        {
+            if (!_records.TryGetValue(actionId, out var current) ||
+                current.State != ApprovalState.Approved ||
+                !string.Equals(current.ActionHash, actionHash, StringComparison.Ordinal))
+                return Task.FromResult(false);
+            var next = current.ExpiresAt <= _timeProvider.GetUtcNow()
+                ? current with { State = ApprovalState.Expired }
+                : current with { State = ApprovalState.Executed };
+            if (_records.TryUpdate(actionId, next, current))
+                return Task.FromResult(next.State == ApprovalState.Executed);
+        }
+    }
+
     public Task<ApprovalRecord> DecideAsync(
         Guid actionId,
         ApprovalState decision,
