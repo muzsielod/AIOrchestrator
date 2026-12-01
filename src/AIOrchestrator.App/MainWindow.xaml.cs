@@ -926,6 +926,52 @@ public sealed partial class MainWindow : Window
     private async void OnPrepareGeminiInferenceClick(object sender, RoutedEventArgs e) =>
         await PrepareGeminiInferenceAsync();
 
+    private async void OnPrepareOpenAiInferenceClick(object sender, RoutedEventArgs e) =>
+        await PrepareOpenAiInferenceAsync();
+
+    private async Task PrepareOpenAiInferenceAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        var selected = OpenAiInferenceModelPicker.SelectedItem as ComboBoxItem;
+        var modelId = selected?.Tag?.ToString();
+        var prompt = OpenAiInferencePromptBox.Text;
+        if (string.IsNullOrWhiteSpace(modelId) || string.IsNullOrWhiteSpace(prompt))
+        {
+            ShowError("OpenAI request incomplete", "Select an OpenAI model and enter a prompt.");
+            return;
+        }
+
+        PrepareOpenAiInferenceButton.IsEnabled = false;
+        OpenAiInferenceStatusText.Text =
+            "Preparing an approval for this exact prompt. No OpenAI inference request has been sent.";
+        OpenAiInferenceOutputText.Text = string.Empty;
+        try
+        {
+            var approval = await _runtime.OpenAiInference.RequestApprovalAsync(
+                modelId, string.Empty, prompt, 1024, false,
+                UsagePolicyMode.AskBeforePaid, CancellationToken.None);
+            OpenAiInferenceStatusText.Text =
+                $"One-use approval {approval.ActionId} prepared. Request digest: {approval.ActionHash}. " +
+                "Open Approval Center and explicitly approve it to send one Responses API request.";
+            SelectNavigationItem("approvals");
+            await RefreshApprovalsAsync();
+        }
+        catch (Exception exception)
+        {
+            OpenAiInferenceStatusText.Text = "No OpenAI inference request was sent.";
+            ShowError("Could not prepare OpenAI approval", exception.Message);
+        }
+        finally
+        {
+            PrepareOpenAiInferenceButton.IsEnabled = OpenAiInferenceModelPicker.Items.Count > 0;
+        }
+    }
+
     private async Task PrepareGeminiInferenceAsync()
     {
         if (_runtime is null)
@@ -1341,6 +1387,8 @@ public sealed partial class MainWindow : Window
                 OpenAiConnectionStatus.Text = "Not connected";
                 DisconnectOpenAiButton.IsEnabled = false;
                 OpenAiModelItems.Children.Clear();
+                OpenAiInferenceModelPicker.Items.Clear();
+                PrepareOpenAiInferenceButton.IsEnabled = false;
                 return;
             }
 
@@ -1360,6 +1408,8 @@ public sealed partial class MainWindow : Window
     private void DisplayOpenAiModels(IReadOnlyList<OpenAiApiModel> models)
     {
         OpenAiModelItems.Children.Clear();
+        OpenAiInferenceModelPicker.Items.Clear();
+        PrepareOpenAiInferenceButton.IsEnabled = false;
         if (models.Count == 0)
         {
             OpenAiModelItems.Children.Add(new TextBlock
@@ -1373,6 +1423,12 @@ public sealed partial class MainWindow : Window
 
         foreach (var model in models)
         {
+            OpenAiInferenceModelPicker.Items.Add(new ComboBoxItem
+            {
+                Content = model.ModelId + " · Cost/Capability Unknown",
+                Tag = model.ModelId
+            });
+
             var details = string.IsNullOrWhiteSpace(model.OwnedBy)
                 ? "owner not reported"
                 : $"owner: {model.OwnedBy}";
@@ -1387,6 +1443,12 @@ public sealed partial class MainWindow : Window
                 TextWrapping = TextWrapping.Wrap,
                 Opacity = 0.8
             });
+        }
+
+        if (OpenAiInferenceModelPicker.Items.Count > 0)
+        {
+            OpenAiInferenceModelPicker.SelectedIndex = 0;
+            PrepareOpenAiInferenceButton.IsEnabled = true;
         }
     }
 
@@ -1410,6 +1472,10 @@ public sealed partial class MainWindow : Window
             await _runtime.OpenAiApiConnection.DisconnectAsync(CancellationToken.None);
             OpenAiConnectionStatus.Text = "Not connected";
             OpenAiModelItems.Children.Clear();
+            OpenAiInferenceModelPicker.Items.Clear();
+            PrepareOpenAiInferenceButton.IsEnabled = false;
+            OpenAiInferenceStatusText.Text = "Not connected";
+            OpenAiInferenceOutputText.Text = string.Empty;
         }
         catch (Exception exception)
         {
@@ -2697,11 +2763,13 @@ public sealed partial class MainWindow : Window
         var isWorkflowDispatch = pendingRecord.ActionKind == ProposedActionKind.DispatchWorkflow;
         var isGeminiInference = pendingRecord.ActionKind == ProposedActionKind.PaidProviderCall &&
             pendingRecord.Target?.StartsWith("google-gemini-api/", StringComparison.Ordinal) == true;
+        var isOpenAiInference = pendingRecord.ActionKind == ProposedActionKind.PaidProviderCall &&
+            pendingRecord.Target?.StartsWith("openai-api/", StringComparison.Ordinal) == true;
         var dialog = new ContentDialog
         {
             XamlRoot = RootNavigation.XamlRoot,
             Title = approve
-                ? isPullRequest ? "Create this pull request?" : isPushCommit ? "Push this local commit?" : isWorkflowDispatch ? "Dispatch this workflow?" : isGeminiInference ? "Send this Gemini request?" : "Approve this exact action?"
+                ? isPullRequest ? "Create this pull request?" : isPushCommit ? "Push this local commit?" : isWorkflowDispatch ? "Dispatch this workflow?" : isGeminiInference ? "Send this Gemini request?" : isOpenAiInference ? "Send this OpenAI API request?" : "Approve this exact action?"
                 : "Reject this action?",
             Content = approve
                 ? isPullRequest
@@ -2719,6 +2787,11 @@ public sealed partial class MainWindow : Window
                             ? (pendingRecord.Summary ?? "Gemini request") + Environment.NewLine + Environment.NewLine +
                               "This sends one request to the Gemini Developer API and may incur charges. Billing and free quota are Unknown. " +
                               "Google's data-use terms may apply to submitted prompts. The approval is one-use; there is no automatic retry or failover."
+                        : isOpenAiInference
+                            ? (pendingRecord.Summary ?? "OpenAI API request") + Environment.NewLine + Environment.NewLine +
+                              "This sends one request to the OpenAI Responses API and may incur API charges. ChatGPT subscription billing is separate. " +
+                              "Entitlement, billing, credits, quota, model capability, and price are Unknown. The exact one-use approval is consumed before dispatch. " +
+                              "No tools, files, background processing, server-side response storage, automatic retry, or provider failover is enabled."
                         : isWorkflowDispatch
                             ? GitHubApprovedWorkflowDispatchService.FormatApprovalSummary(pendingRecord) + Environment.NewLine + Environment.NewLine +
                               $"Repository: {pendingRecord.Target}" + Environment.NewLine +
@@ -2769,6 +2842,18 @@ public sealed partial class MainWindow : Window
                     StatusBar.Message = "One request was sent to the Gemini Developer API. Cost and quota remain Unknown.";
                     StatusBar.IsOpen = true;
                 }
+                else if (decision.ActionKind == ProposedActionKind.PaidProviderCall &&
+                    decision.Target?.StartsWith("openai-api/", StringComparison.Ordinal) == true)
+                {
+                    var response = await _runtime.OpenAiInference.ExecuteApprovedAsync(decision, CancellationToken.None);
+                    OpenAiInferenceOutputText.Text = response;
+                    OpenAiInferenceStatusText.Text =
+                        "One approved OpenAI Responses API request completed. No automatic retry or failover was attempted.";
+                    StatusBar.Severity = InfoBarSeverity.Success;
+                    StatusBar.Title = "OpenAI response received";
+                    StatusBar.Message = "One request was sent to the OpenAI API. Cost, quota, and entitlement remain Unknown.";
+                    StatusBar.IsOpen = true;
+                }
                 else if (decision.ActionKind == ProposedActionKind.DispatchWorkflow)
                 {
                     await _runtime.GitHubWorkflowDispatches.ExecuteApprovedAsync(decision, CancellationToken.None);
@@ -2799,7 +2884,8 @@ public sealed partial class MainWindow : Window
         {
             ShowError(isPullRequest ? "Could not create pull request" :
                 isPushCommit ? "Could not complete approved commit push" :
-                isWorkflowDispatch ? "Could not dispatch GitHub workflow" : "Could not record decision", exception.Message);
+                isWorkflowDispatch ? "Could not dispatch GitHub workflow" :
+                isOpenAiInference ? "Could not execute approved OpenAI request" : "Could not record decision", exception.Message);
         }
     }
 

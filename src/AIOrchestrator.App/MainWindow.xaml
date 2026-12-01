@@ -48,7 +48,7 @@
                                            FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
                                          Title="Protected by default"
-                                         Message="Chat inference uses installed local Ollama models only. Gemini model discovery is read-only. Gemini text generation requires a separate one-use approval and may incur charges." />
+                                         Message="Automatic chat/task routing uses installed local Ollama models only. Gemini and OpenAI API text generation require separate one-use approvals and may incur charges." />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="8">
@@ -276,11 +276,11 @@
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="OpenAI API" FontSize="19" FontWeight="SemiBold" />
-                                        <TextBlock Text="Connect a project API key. The key is stored in Windows Credential Manager and validated only with the read-only GET /v1/models endpoint. This does not send prompts or use an inference endpoint."
+                                        <TextBlock Text="Connect a project API key. The key is stored in Windows Credential Manager and validated with read-only GET /v1/models. Optional text generation is isolated behind a one-use approval and a single Responses API request; it is not part of automatic chat routing."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
                                                  Title="API billing is separate from ChatGPT"
-                                                 Message="A ChatGPT Free subscription does not provide API usage. API entitlement and billing remain Unknown. This milestone only lists model metadata; it does not generate text, add credits, configure billing, or enable automatic recharge. Model availability does not prove free access, capability, or price." />
+                                                 Message="ChatGPT and API billing are separate. API entitlement, billing, credits, and quota remain Unknown. Generation is never automatic: each request requires a one-use approval and may incur charges. The app does not add credits, configure billing, or enable automatic recharge. Model availability does not prove free access, text capability, or price." />
                                         <HyperlinkButton Content="Create or manage an OpenAI project API key"
                                                         NavigateUri="https://platform.openai.com/api-keys"
                                                         HorizontalAlignment="Left" />
@@ -301,6 +301,28 @@
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <TextBlock Text="Read-only model catalog" FontWeight="SemiBold" />
                                         <StackPanel x:Name="OpenAiModelItems" Spacing="6" />
+                                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+                                        <TextBlock Text="One-use approved text generation" FontWeight="SemiBold" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="This OpenAI API request may incur charges"
+                                                 Message="ChatGPT subscription billing is separate from API billing. Entitlement, billing, credits, and quota remain Unknown. Model-list metadata does not prove text capability or price. Each request sends one Responses API call only after a separate approval; there is no retry or automatic failover." />
+                                        <ComboBox x:Name="OpenAiInferenceModelPicker"
+                                                  PlaceholderText="Select an OpenAI model" />
+                                        <TextBox x:Name="OpenAiInferencePromptBox"
+                                                 PlaceholderText="Enter a prompt to send only after approval"
+                                                 AcceptsReturn="True" TextWrapping="Wrap"
+                                                 MinHeight="100" MaxLength="65536" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="PrepareOpenAiInferenceButton"
+                                                    Content="Prepare one-use approval"
+                                                    Click="OnPrepareOpenAiInferenceClick"
+                                                    IsEnabled="False" />
+                                            <Button Content="Open approval center"
+                                                    Click="OnOpenApprovalsClick" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="OpenAiInferenceStatusText" TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock x:Name="OpenAiInferenceOutputText" TextWrapping="Wrap"
+                                                   IsTextSelectionEnabled="True" />
                                     </StackPanel>
                                 </Border>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
