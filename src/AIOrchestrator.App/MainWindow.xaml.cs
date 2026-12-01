@@ -1591,12 +1591,13 @@ public sealed partial class MainWindow : Window
         ChatAttachFilesButton.IsEnabled = false;
         ChatModelSelector.IsEnabled = false;
         CollaborativeAgentTaskBox.IsEnabled = false;
+        CollaborativeAgentContextBox.IsEnabled = false;
 
         try
         {
             var completed = 0;
             await foreach (var turn in _runtime.CollaborativeAgents.RunAsync(
-                modelId, task, cancellationToken).WithCancellation(cancellationToken))
+                modelId, task, cancellationToken, CollaborativeAgentContextBox.Text).WithCancellation(cancellationToken))
             {
                 AddCollaborativeAgentTurn(turn);
                 completed++;
@@ -1626,6 +1627,7 @@ public sealed partial class MainWindow : Window
             ChatAttachFilesButton.IsEnabled = true;
             ChatModelSelector.IsEnabled = true;
             CollaborativeAgentTaskBox.IsEnabled = true;
+            CollaborativeAgentContextBox.IsEnabled = true;
         }
     }
 

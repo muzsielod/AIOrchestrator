@@ -124,6 +124,11 @@
                                                  AcceptsReturn="True" TextWrapping="Wrap"
                                                  MinHeight="90" MaxHeight="180"
                                                  PlaceholderText="Describe the feature, problem, or code change to plan and review..." />
+                                        <TextBox x:Name="CollaborativeAgentContextBox"
+                                                 Header="Shared project context (optional · up to 4,000 characters)"
+                                                 AcceptsReturn="True" TextWrapping="Wrap"
+                                                 MinHeight="70" MaxHeight="140"
+                                                 PlaceholderText="Paste relevant architecture, constraints, file excerpts, or project conventions. Do not include secrets." />
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <Button x:Name="RunCollaborativeAgentsButton"
                                                     Content="Run four roles"
