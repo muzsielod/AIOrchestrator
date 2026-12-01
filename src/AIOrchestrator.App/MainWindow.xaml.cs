@@ -1037,6 +1037,8 @@ public sealed partial class MainWindow : Window
             var details = string.IsNullOrWhiteSpace(model.OwnedBy)
                 ? "owner not reported"
                 : $"owner: {model.OwnedBy}";
+            if (model.CreatedAtUnixSeconds is long createdAt)
+                details += $" · created (Unix): {createdAt}";
             if (!string.IsNullOrWhiteSpace(model.ShutdownDate))
                 details += $" · shutdown date: {model.ShutdownDate}";
 

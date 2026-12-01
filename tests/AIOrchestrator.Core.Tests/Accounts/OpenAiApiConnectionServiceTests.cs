@@ -14,14 +14,14 @@ public sealed class OpenAiApiConnectionServiceTests
           "object": "list",
           "data": [
             {
-              "id": "gpt-6.2-astra",
+              "id": "model-zeta",
               "object": "model",
               "created": 1790000000,
               "owned_by": "openai",
               "shutdown_date": null
             },
             {
-              "id": "ft:custom-model",
+              "id": "custom-model-alpha",
               "object": "model",
               "created": 1780000000,
               "owned_by": "project-owner"
@@ -42,8 +42,8 @@ public sealed class OpenAiApiConnectionServiceTests
         var result = await service.ConnectAsync(apiKey, CancellationToken.None);
 
         Assert.Equal(2, result.Models.Count);
-        Assert.Equal("ft:custom-model", result.Models[0].ModelId);
-        Assert.Equal("gpt-6.2-astra", result.Models[1].ModelId);
+        Assert.Equal("custom-model-alpha", result.Models[0].ModelId);
+        Assert.Equal("model-zeta", result.Models[1].ModelId);
         Assert.Equal("openai", result.Models[1].OwnedBy);
         Assert.Equal(OpenAiApiConnectionService.ProviderId, result.Account.ProviderId);
         Assert.Equal(ProviderAuthKind.ApiKey, result.Account.AuthenticationKind);
