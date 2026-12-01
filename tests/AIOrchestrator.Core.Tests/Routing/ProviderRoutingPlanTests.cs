@@ -1,3 +1,4 @@
+using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Core.Routing;
 using Xunit;
@@ -55,11 +56,8 @@ public sealed class ProviderRoutingPlanTests
     [Fact]
     public void AskBeforePaid_PrioritizesVerifiedFreeTierQuotaBeforePaidProposals()
     {
-        var verifiedFreeTier = Candidate("free-tier", "model", CostClass.FreeTierWithLimits) with
-        {
-            RemainingQuota = 3,
-            QuotaConfidence = QuotaConfidence.Verified
-        };
+        var verifiedFreeTier = WithQuota(Candidate("free-tier", "model", CostClass.FreeTierWithLimits), 3,
+            QuotaConfidence.Verified);
         var paid = Candidate("paid", "model", CostClass.Paid);
 
         var plan = _router.Plan(
@@ -77,16 +75,10 @@ public sealed class ProviderRoutingPlanTests
     [Fact]
     public void FreeOnly_RejectsFreeTierWithoutVerifiedPositiveQuota()
     {
-        var estimatedQuota = Candidate("estimated-tier", "model", CostClass.FreeTierWithLimits) with
-        {
-            RemainingQuota = 50,
-            QuotaConfidence = QuotaConfidence.Estimated
-        };
-        var exhaustedQuota = Candidate("exhausted-tier", "model", CostClass.FreeTierWithLimits) with
-        {
-            RemainingQuota = 0,
-            QuotaConfidence = QuotaConfidence.Verified
-        };
+        var estimatedQuota = WithQuota(Candidate("estimated-tier", "model", CostClass.FreeTierWithLimits), 50,
+            QuotaConfidence.Estimated);
+        var exhaustedQuota = WithQuota(Candidate("exhausted-tier", "model", CostClass.FreeTierWithLimits), 0,
+            QuotaConfidence.Verified);
 
         var plan = _router.Plan(
             Requirements(),
@@ -96,22 +88,16 @@ public sealed class ProviderRoutingPlanTests
         Assert.Empty(plan.AutomaticFallbackCandidates);
         Assert.Empty(plan.ApprovalRequiredCandidates);
         Assert.Equal(2, plan.RejectedCandidates.Count);
-        Assert.Contains(plan.RejectedCandidates, reason => reason.Contains("cannot be verified", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(plan.RejectedCandidates, reason => reason.Contains("estimated or unknown", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
     public void AutomaticFallbacks_AreOrderedByVerifiedFreeQuotaThenStableProviderId()
     {
-        var largerQuota = Candidate("provider-b", "model", CostClass.FreeTierWithLimits) with
-        {
-            RemainingQuota = 20,
-            QuotaConfidence = QuotaConfidence.Verified
-        };
-        var smallerQuota = Candidate("provider-a", "model", CostClass.FreeTierWithLimits) with
-        {
-            RemainingQuota = 5,
-            QuotaConfidence = QuotaConfidence.Verified
-        };
+        var largerQuota = WithQuota(Candidate("provider-b", "model", CostClass.FreeTierWithLimits), 20,
+            QuotaConfidence.Verified);
+        var smallerQuota = WithQuota(Candidate("provider-a", "model", CostClass.FreeTierWithLimits), 5,
+            QuotaConfidence.Verified);
 
         var plan = _router.Plan(
             Requirements(),
@@ -194,11 +180,20 @@ public sealed class ProviderRoutingPlanTests
     private static TaskRequirements Requirements() =>
         new(false, false, false, 100, "test");
 
-    private static ProviderCandidate Candidate(
-        string providerId,
-        string modelId,
-        CostClass costClass) =>
-        new(
+    private static ProviderCandidate Candidate(string providerId, string modelId, CostClass costClass)
+    {
+        var origin = costClass == CostClass.FreeVerified
+            ? ProviderCandidateOrigin.LocalEndpoint
+            : ProviderCandidateOrigin.ConnectedAccount;
+        var account = origin == ProviderCandidateOrigin.ConnectedAccount
+            ? Account(providerId,
+                costClass == CostClass.Paid ? EntitlementState.Paid :
+                    costClass == CostClass.Unknown ? EntitlementState.Unknown : EntitlementState.Free,
+                costClass == CostClass.Paid ? BillingState.PayAsYouGo :
+                    costClass == CostClass.Unknown ? BillingState.Unknown : BillingState.NoBillingMethod)
+            : null;
+
+        return new ProviderCandidate(
             new ModelDescriptor(
                 providerId,
                 modelId,
@@ -210,5 +205,32 @@ public sealed class ProviderRoutingPlanTests
             UserEnabled: true,
             CapabilityFit: true,
             RemainingQuota: null,
-            QuotaConfidence: QuotaConfidence.Unknown);
+            QuotaConfidence: QuotaConfidence.Unknown)
+        {
+            Origin = origin,
+            Account = account
+        };
+    }
+
+    private static ProviderCandidate WithQuota(ProviderCandidate candidate, int remaining, QuotaConfidence confidence)
+    {
+        var evidence = new ProviderQuotaEvidence(
+            candidate.Account!.AccountId, candidate.Model.ProviderId, candidate.Model.ModelId,
+            remaining, confidence, DateTimeOffset.UtcNow.AddMinutes(-1),
+            DateTimeOffset.UtcNow.AddHours(1), "https://provider.example/api/quota", true);
+        return candidate with
+        {
+            RemainingQuota = remaining,
+            QuotaConfidence = confidence,
+            QuotaEvidence = evidence
+        };
+    }
+
+    private static ProviderAccount Account(string providerId, EntitlementState entitlement, BillingState billing)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new ProviderAccount(Guid.NewGuid(), providerId, "Test account",
+            ProviderAuthKind.ApiKey, ProviderConnectionState.Connected,
+            entitlement, billing, "vault-ref-123", now.AddDays(-1), now, now.AddMinutes(-1));
+    }
 }

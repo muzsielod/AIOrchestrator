@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using AIOrchestrator.Application.Execution;
 using AIOrchestrator.Application.Providers;
+using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Core.Providers;
@@ -139,11 +140,36 @@ public sealed class ProviderFailoverExecutionTests
 
     private static ProviderRequest Request() => new("model-a", "", "prompt", [], 64);
 
-    private static ProviderCandidate Candidate(string providerId, string modelId, CostClass costClass) =>
-        new(new ModelDescriptor(providerId, modelId, modelId,
+    private static ProviderCandidate Candidate(string providerId, string modelId, CostClass costClass)
+    {
+        if (costClass == CostClass.FreeVerified)
+        {
+            return new ProviderCandidate(
+                new ModelDescriptor(providerId, modelId, modelId,
+                    new ModelCapabilities(true, true, true, false, false, false, 8_000), costClass),
+                ProviderHealth.Available, CredentialAvailable: true, UserEnabled: true,
+                CapabilityFit: true, RemainingQuota: null, QuotaConfidence.Unknown)
+            {
+                Origin = ProviderCandidateOrigin.LocalEndpoint
+            };
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var entitlement = costClass == CostClass.Paid ? EntitlementState.Paid : EntitlementState.Unknown;
+        var billing = costClass == CostClass.Paid ? BillingState.PayAsYouGo : BillingState.Unknown;
+        var account = new ProviderAccount(Guid.NewGuid(), providerId, "Test account",
+            ProviderAuthKind.ApiKey, ProviderConnectionState.Connected,
+            entitlement, billing, "vault-ref-123", now.AddDays(-1), now, now.AddMinutes(-1));
+        return new ProviderCandidate(
+            new ModelDescriptor(providerId, modelId, modelId,
                 new ModelCapabilities(true, true, true, false, false, false, 8_000), costClass),
             ProviderHealth.Available, CredentialAvailable: true, UserEnabled: true,
-            CapabilityFit: true, RemainingQuota: null, QuotaConfidence.Unknown);
+            CapabilityFit: true, RemainingQuota: null, QuotaConfidence.Unknown)
+        {
+            Origin = ProviderCandidateOrigin.ConnectedAccount,
+            Account = account
+        };
+    }
 
     private static ProviderInvocationException Failure(
         string providerId,
@@ -205,6 +231,7 @@ public sealed class ProviderFailoverExecutionTests
         }
 
         public string ProviderId { get; } = providerId;
+        public bool IsLocalEndpoint => true;
         public int InvocationCount { get; private set; }
         public string? LastModelId { get; private set; }
         public IReadOnlyList<ProviderAuthOption> SupportedAuthentication => [];

@@ -29,6 +29,8 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
 
     public string ProviderId => "ollama-local";
 
+    public bool IsLocalEndpoint => true;
+
     public IReadOnlyList<ProviderAuthOption> SupportedAuthentication { get; } =
     [
         new ProviderAuthOption(ProviderAuthKind.LocalEndpoint, "Local Ollama endpoint", true,

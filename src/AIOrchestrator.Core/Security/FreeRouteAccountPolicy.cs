@@ -17,6 +17,12 @@ public enum AccountEligibilityFailure
     BillingStateUnknown,
     BillingBlocked,
     FreeAllowanceUnavailable,
+    FreeQuotaEvidenceMissing,
+    FreeQuotaEvidenceAccountMismatch,
+    FreeQuotaEvidenceRouteMismatch,
+    FreeQuotaEvidenceSourceInvalid,
+    FreeQuotaEvidenceStale,
+    FreeQuotaEvidenceFutureDated,
     FreeQuotaUnverified,
     FreeQuotaExhausted,
     ModelCostUnknownOrPaid
@@ -29,19 +35,59 @@ public sealed record AccountEligibilityDecision(
 
 /// <summary>
 /// Fails closed when account identity, connection, entitlement, validation freshness,
-/// or free quota cannot be positively established. Model pricing and account entitlement
-/// are evaluated separately; OAuth authentication alone never proves free entitlement.
+/// or model-specific free quota cannot be positively established. Account identity and
+/// model pricing are evaluated separately; OAuth authentication alone never proves free entitlement.
 /// </summary>
 public sealed class FreeRouteAccountPolicy
 {
     public static readonly TimeSpan DefaultValidationAge = TimeSpan.FromHours(24);
-    private readonly TimeSpan _maximumValidationAge;
+    public static readonly TimeSpan DefaultQuotaEvidenceAge = TimeSpan.FromMinutes(5);
 
-    public FreeRouteAccountPolicy(TimeSpan? maximumValidationAge = null)
+    private readonly TimeSpan _maximumValidationAge;
+    private readonly TimeSpan _maximumQuotaEvidenceAge;
+
+    public FreeRouteAccountPolicy(
+        TimeSpan? maximumValidationAge = null,
+        TimeSpan? maximumQuotaEvidenceAge = null)
     {
         _maximumValidationAge = maximumValidationAge ?? DefaultValidationAge;
+        _maximumQuotaEvidenceAge = maximumQuotaEvidenceAge ?? DefaultQuotaEvidenceAge;
         if (_maximumValidationAge <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(maximumValidationAge));
+        if (_maximumQuotaEvidenceAge <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(maximumQuotaEvidenceAge));
+    }
+
+    /// <summary>
+    /// Checks the provider/account binding and authentication freshness for any connected route.
+    /// Paid routes still require their separate approval; this method does not authorize usage.
+    /// </summary>
+    public AccountEligibilityDecision ValidateConnectedAccount(
+        ProviderAccount account,
+        string expectedProviderId,
+        bool credentialAvailable,
+        DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedProviderId);
+
+        if (!string.Equals(account.ProviderId, expectedProviderId, StringComparison.OrdinalIgnoreCase))
+            return Deny(AccountEligibilityFailure.ProviderMismatch,
+                "Connected account does not belong to the requested provider.");
+        if (account.ConnectionState != ProviderConnectionState.Connected)
+            return Deny(AccountEligibilityFailure.NotConnected, "Provider account is not connected.");
+        if (!credentialAvailable)
+            return Deny(AccountEligibilityFailure.CredentialUnavailable,
+                "No credential is available from the OS-backed secret store.");
+        if (account.LastValidatedAt is null)
+            return Deny(AccountEligibilityFailure.AccountNotValidated,
+                "Provider account has not been validated.");
+        var validationAge = now - account.LastValidatedAt.Value;
+        if (validationAge < TimeSpan.Zero || validationAge > _maximumValidationAge)
+            return Deny(AccountEligibilityFailure.AccountValidationExpired,
+                "Provider account validation is stale or has a future timestamp.");
+
+        return Allow("Connected provider account and credential are current.");
     }
 
     public AccountEligibilityDecision Evaluate(
@@ -49,32 +95,35 @@ public sealed class FreeRouteAccountPolicy
         string expectedProviderId,
         bool credentialAvailable,
         ModelDescriptor model,
-        int? remainingQuota,
-        QuotaConfidence quotaConfidence,
+        ProviderQuotaEvidence? quotaEvidence,
         DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(account);
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedProviderId);
         ArgumentNullException.ThrowIfNull(model);
 
-        if (!string.Equals(account.ProviderId, expectedProviderId, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(model.ProviderId, expectedProviderId, StringComparison.OrdinalIgnoreCase))
-            return Deny(AccountEligibilityFailure.ProviderMismatch, "Account and model must match the requested provider.");
-        if (account.ConnectionState != ProviderConnectionState.Connected)
-            return Deny(AccountEligibilityFailure.NotConnected, "Provider account is not connected.");
-        if (!credentialAvailable)
-            return Deny(AccountEligibilityFailure.CredentialUnavailable, "No credential is available from the OS-backed secret store.");
-        if (account.LastValidatedAt is null)
-            return Deny(AccountEligibilityFailure.AccountNotValidated, "Provider account has not been validated.");
-        var validationAge = now - account.LastValidatedAt.Value;
-        if (validationAge < TimeSpan.Zero || validationAge > _maximumValidationAge)
-            return Deny(AccountEligibilityFailure.AccountValidationExpired, "Provider account validation is stale or has a future timestamp.");
+        var accountCheck = ValidateConnectedAccount(account, expectedProviderId, credentialAvailable, now);
+        if (!accountCheck.IsEligible)
+            return accountCheck;
+
+        if (!string.Equals(model.ProviderId, expectedProviderId, StringComparison.OrdinalIgnoreCase))
+            return Deny(AccountEligibilityFailure.ProviderMismatch,
+                "Account and model must match the requested provider.");
+        if (!Enum.IsDefined(account.Entitlement))
+            return Deny(AccountEligibilityFailure.EntitlementUnknown,
+                "Provider entitlement has an unrecognized value and cannot be verified.");
         if (account.Entitlement == EntitlementState.Unknown)
-            return Deny(AccountEligibilityFailure.EntitlementUnknown, "Provider entitlement is unknown; free use cannot be verified.");
+            return Deny(AccountEligibilityFailure.EntitlementUnknown,
+                "Provider entitlement is unknown; free use cannot be verified.");
         if (account.Entitlement == EntitlementState.Paid)
-            return Deny(AccountEligibilityFailure.PaidEntitlement, "Paid subscription entitlement is not eligible for the free-only route.");
+            return Deny(AccountEligibilityFailure.PaidEntitlement,
+                "Paid subscription entitlement is not eligible for the free-only route.");
         if (account.Entitlement == EntitlementState.Trial)
-            return Deny(AccountEligibilityFailure.TrialEntitlement, "Trial entitlement is not eligible; no trial will be activated or consumed.");
+            return Deny(AccountEligibilityFailure.TrialEntitlement,
+                "Trial entitlement is not eligible for the free-only route.");
+        if (!Enum.IsDefined(account.Billing))
+            return Deny(AccountEligibilityFailure.BillingStateUnknown,
+                "Billing state has an unrecognized value and cannot be verified.");
         if (account.Billing == BillingState.Unknown)
             return Deny(AccountEligibilityFailure.BillingStateUnknown, "Billing state is unknown.");
         if (account.Billing == BillingState.Blocked)
@@ -83,18 +132,55 @@ public sealed class FreeRouteAccountPolicy
         switch (model.CostClass)
         {
             case CostClass.FreeVerified:
-                return Allow("Model is positively classified as verified free and the account has a verified free entitlement.");
+                return Allow(
+                    "Model is positively classified as verified free and the connected account has a verified free entitlement.");
+
             case CostClass.FreeTierWithLimits:
                 if (account.Billing == BillingState.PayAsYouGo)
                     return Deny(AccountEligibilityFailure.FreeAllowanceUnavailable,
-                        "Pay-as-you-go billing is enabled; a free-tier route is not assumed safe.");
+                        "Pay-as-you-go billing is enabled; a limited free-tier route is not assumed safe.");
                 if (account.Billing is not (BillingState.FreeAllowance or BillingState.NoBillingMethod or BillingState.SpendingDisabled))
-                    return Deny(AccountEligibilityFailure.FreeAllowanceUnavailable, "No safe free billing state is established.");
-                if (quotaConfidence != QuotaConfidence.Verified)
-                    return Deny(AccountEligibilityFailure.FreeQuotaUnverified, "Free-tier quota is not verified.");
-                if (remainingQuota is not > 0)
-                    return Deny(AccountEligibilityFailure.FreeQuotaExhausted, "Verified free-tier quota is exhausted or unavailable.");
-                return Allow("Verified free-tier quota is available for this account.");
+                    return Deny(AccountEligibilityFailure.FreeAllowanceUnavailable,
+                        "No safe free billing state is established.");
+
+                if (quotaEvidence is null)
+                    return Deny(AccountEligibilityFailure.FreeQuotaEvidenceMissing,
+                        "No model-specific quota observation is available.");
+                if (quotaEvidence.AccountId != account.AccountId)
+                    return Deny(AccountEligibilityFailure.FreeQuotaEvidenceAccountMismatch,
+                        "Quota evidence belongs to a different provider account.");
+                if (!string.Equals(quotaEvidence.ProviderId, expectedProviderId, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(quotaEvidence.ModelId, model.ModelId, StringComparison.Ordinal))
+                    return Deny(AccountEligibilityFailure.FreeQuotaEvidenceRouteMismatch,
+                        "Quota evidence is not bound to the exact provider and model.");
+                if (!quotaEvidence.IsOfficiallyDocumented ||
+                    !Uri.TryCreate(quotaEvidence.EvidenceUri, UriKind.Absolute, out var sourceUri) ||
+                    sourceUri.Scheme != Uri.UriSchemeHttps ||
+                    !string.IsNullOrEmpty(sourceUri.UserInfo) ||
+                    quotaEvidence.EvidenceUri.Length > 2048 ||
+                    quotaEvidence.EvidenceUri.Any(char.IsControl))
+                    return Deny(AccountEligibilityFailure.FreeQuotaEvidenceSourceInvalid,
+                        "Quota evidence must identify an official HTTPS source.");
+                if (quotaEvidence.ResetsAt is DateTimeOffset resetsAt &&
+                    (resetsAt <= now || resetsAt < quotaEvidence.ObservedAt))
+                    return Deny(AccountEligibilityFailure.FreeQuotaEvidenceStale,
+                        "The quota observation has passed or contains an inconsistent reset timestamp.");
+                var quotaAge = now - quotaEvidence.ObservedAt;
+                if (quotaAge < TimeSpan.Zero)
+                    return Deny(AccountEligibilityFailure.FreeQuotaEvidenceFutureDated,
+                        "Quota evidence has a future observation timestamp.");
+                if (quotaAge > _maximumQuotaEvidenceAge)
+                    return Deny(AccountEligibilityFailure.FreeQuotaEvidenceStale,
+                        "Quota evidence is older than the permitted freshness window.");
+                if (quotaEvidence.Confidence != QuotaConfidence.Verified)
+                    return Deny(AccountEligibilityFailure.FreeQuotaUnverified,
+                        "Free-tier quota is estimated or unknown.");
+                if (quotaEvidence.RemainingQuota is not > 0)
+                    return Deny(AccountEligibilityFailure.FreeQuotaExhausted,
+                        "Verified free-tier quota is exhausted or unavailable.");
+
+                return Allow("A fresh, account-bound, model-specific verified free-tier quota is available.");
+
             default:
                 return Deny(AccountEligibilityFailure.ModelCostUnknownOrPaid,
                     "Paid or unknown-cost models are not eligible for free-only execution.");

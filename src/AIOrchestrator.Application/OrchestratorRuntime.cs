@@ -68,7 +68,7 @@ public sealed class OrchestratorRuntime : IDisposable
         WaitResumeWorker = waitResumeWorker;
         Providers = providers;
         Router = new DefaultProviderRouter();
-        InvocationCoordinator = new ProviderInvocationCoordinator(providers, approvals);
+        InvocationCoordinator = new ProviderInvocationCoordinator(providers, approvals, accounts, new SecretStoreProviderCredentialAvailabilityProbe(secrets));
         Ollama = ollama;
         LocalCatalog = localCatalog;
         GitHubCopilotAccountConnection = githubCopilotAccountConnection;
@@ -186,7 +186,7 @@ public sealed class OrchestratorRuntime : IDisposable
             providers.Register(ollama);
             var localCatalog = new LocalProviderCatalogService(ollama, enableLocalOllama);
             var router = new DefaultProviderRouter();
-            var invocations = new ProviderInvocationCoordinator(providers, approvals);
+            var invocations = new ProviderInvocationCoordinator(providers, approvals, accounts, new SecretStoreProviderCredentialAvailabilityProbe(secrets));
             var localTasks = new LocalTaskExecutionService(localCatalog, router, invocations, operationalLogger);
             var chatTasks = new ChatTaskService(localCatalog, localTasks);
             var geminiDeveloperApiConnection = new GeminiDeveloperApiConnectionService(accounts, secrets);

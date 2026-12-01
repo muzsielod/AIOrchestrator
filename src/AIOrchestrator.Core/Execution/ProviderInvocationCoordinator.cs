@@ -1,19 +1,27 @@
+using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Core.Routing;
+using AIOrchestrator.Core.Security;
 
 namespace AIOrchestrator.Core.Execution;
 
 /// <summary>
-/// Last-mile execution gate. Re-evaluates candidate eligibility and billing policy
-/// immediately before invocation instead of trusting a caller-supplied approval flag.
+/// Last-mile execution gate. Re-reads connected account state and probes the exact credential
+/// before re-evaluating billing eligibility. A missing account/credential probe fails closed.
 /// </summary>
 public sealed class ProviderInvocationCoordinator
 {
     private readonly ProviderRegistry _providers;
     private readonly IApprovalService _approvals;
+    private readonly IProviderAccountStore? _accounts;
+    private readonly IProviderCredentialAvailabilityProbe? _credentialAvailability;
     private readonly BillingPolicyEvaluator _billingPolicy;
 
+    /// <summary>
+    /// Local-only/test constructor. Connected-account candidates are denied because no live
+    /// account store or credential probe is configured.
+    /// </summary>
     public ProviderInvocationCoordinator(
         ProviderRegistry providers,
         IApprovalService approvals,
@@ -21,6 +29,24 @@ public sealed class ProviderInvocationCoordinator
     {
         _providers = providers ?? throw new ArgumentNullException(nameof(providers));
         _approvals = approvals ?? throw new ArgumentNullException(nameof(approvals));
+        _billingPolicy = billingPolicy ?? new BillingPolicyEvaluator();
+    }
+
+    /// <summary>
+    /// Production constructor. Connected provider routes are re-read from the account store
+    /// and their current credential is checked immediately before provider invocation.
+    /// </summary>
+    public ProviderInvocationCoordinator(
+        ProviderRegistry providers,
+        IApprovalService approvals,
+        IProviderAccountStore accounts,
+        IProviderCredentialAvailabilityProbe credentialAvailability,
+        BillingPolicyEvaluator? billingPolicy = null)
+    {
+        _providers = providers ?? throw new ArgumentNullException(nameof(providers));
+        _approvals = approvals ?? throw new ArgumentNullException(nameof(approvals));
+        _accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
+        _credentialAvailability = credentialAvailability ?? throw new ArgumentNullException(nameof(credentialAvailability));
         _billingPolicy = billingPolicy ?? new BillingPolicyEvaluator();
     }
 
@@ -116,9 +142,48 @@ public sealed class ProviderInvocationCoordinator
             !string.Equals(request.ModelId, route.SelectedModelId, StringComparison.Ordinal))
             throw new InvalidOperationException("Route, candidate, and request model/provider must match exactly.");
 
+        if (!_providers.TryGet(route.SelectedProviderId, out var provider) || provider is null)
+            throw new InvalidOperationException("Selected provider is not registered.");
+
+        if (candidate.Origin == ProviderCandidateOrigin.ConnectedAccount)
+            candidate = await RevalidateConnectedAccountAsync(candidate, provider, cancellationToken)
+                .ConfigureAwait(false);
+
         if (!candidate.UserEnabled || !candidate.CredentialAvailable ||
             candidate.Health != ProviderHealth.Available || !candidate.CapabilityFit)
             throw new InvalidOperationException("Provider candidate is no longer eligible for invocation.");
+
+        var candidateIsLocal = candidate.Origin == ProviderCandidateOrigin.LocalEndpoint;
+        if (candidateIsLocal != provider.IsLocalEndpoint)
+            throw new UnauthorizedAccessException(
+                "Provider adapter execution origin does not match the candidate's local/cloud account boundary.");
+
+        // Do current, read-only provider probes after account and credential revalidation.
+        var liveStatus = await provider.CheckHealthAsync(cancellationToken).ConfigureAwait(false);
+        if (liveStatus.Health != ProviderHealth.Available)
+            throw new UnauthorizedAccessException(
+                $"Provider invocation denied because current provider health is {liveStatus.Health}.");
+
+        candidate = candidate with { Health = liveStatus.Health };
+        if (candidate.Origin == ProviderCandidateOrigin.ConnectedAccount)
+        {
+            // Model listing is metadata-only. Re-evaluate the exact model's current cost class
+            // and capabilities so a stale routing plan cannot retain a former FreeVerified label.
+            var liveModels = await provider.GetModelsAsync(cancellationToken).ConfigureAwait(false);
+            var liveModel = liveModels.FirstOrDefault(model =>
+                string.Equals(model.ProviderId, route.SelectedProviderId, StringComparison.Ordinal) &&
+                string.Equals(model.ModelId, route.SelectedModelId, StringComparison.Ordinal));
+            if (liveModel is null)
+                throw new UnauthorizedAccessException(
+                    "The selected connected-provider model is no longer present in the current model catalog.");
+
+            if (!liveModel.Capabilities.TextInput || !liveModel.Capabilities.TextOutput ||
+                HasCapabilityRegression(candidate.Model.Capabilities, liveModel.Capabilities))
+                throw new UnauthorizedAccessException(
+                    "The selected connected-provider model's current capabilities no longer satisfy its approved routing descriptor.");
+
+            candidate = candidate with { Model = liveModel };
+        }
 
         var billing = _billingPolicy.Evaluate(candidate, policy);
         if (billing.Disposition == BillingDisposition.Denied)
@@ -139,13 +204,84 @@ public sealed class ProviderInvocationCoordinator
             }
         }
 
-        if (!_providers.TryGet(route.SelectedProviderId, out var provider) || provider is null)
-            throw new InvalidOperationException("Selected provider is not registered.");
-
         await foreach (var chunk in provider.StreamAsync(request, cancellationToken)
             .WithCancellation(cancellationToken).ConfigureAwait(false))
         {
             yield return chunk;
         }
+    }
+
+    private static bool HasCapabilityRegression(
+        ModelCapabilities planned,
+        ModelCapabilities current) =>
+        (planned.ImageInput && !current.ImageInput) ||
+        (planned.FileInput && !current.FileInput) ||
+        (planned.ToolCalling && !current.ToolCalling) ||
+        (planned.Streaming && !current.Streaming) ||
+        (planned.ContextWindowTokens is int plannedContext &&
+         (current.ContextWindowTokens is not int currentContext || currentContext < plannedContext));
+
+    private async Task<ProviderCandidate> RevalidateConnectedAccountAsync(
+        ProviderCandidate candidate,
+        IAiProvider provider,
+        CancellationToken cancellationToken)
+    {
+        if (_accounts is null || _credentialAvailability is null || candidate.Account is null)
+            throw new UnauthorizedAccessException(
+                "Connected provider invocation is blocked: live account and credential verification are not configured.");
+
+        ProviderAccount? current;
+        try
+        {
+            current = await _accounts.GetAsync(candidate.Account.AccountId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            throw new UnauthorizedAccessException(
+                "Connected provider account state could not be revalidated. No inference request was sent.", exception);
+        }
+
+        if (current is null ||
+            current.AccountId != candidate.Account.AccountId ||
+            !string.Equals(current.ProviderId, candidate.Account.ProviderId, StringComparison.Ordinal) ||
+            current.AuthenticationKind != candidate.Account.AuthenticationKind ||
+            !string.Equals(current.SecretReferenceId, candidate.Account.SecretReferenceId, StringComparison.Ordinal))
+            throw new UnauthorizedAccessException(
+                "The connected provider account or credential reference changed after routing. Refresh the provider catalog and prepare a new request.");
+
+        if (!OfficialAuthenticationPolicy.IsSupported(provider, current.AuthenticationKind))
+            throw new UnauthorizedAccessException(
+                "The provider adapter does not advertise this officially documented authentication method.");
+
+        bool credentialAvailable;
+        try
+        {
+            credentialAvailable = await _credentialAvailability.IsAvailableAsync(current, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            throw new UnauthorizedAccessException(
+                "The connected provider credential could not be revalidated. No inference request was sent.", exception);
+        }
+
+        if (!credentialAvailable)
+            throw new UnauthorizedAccessException(
+                "The connected provider credential is no longer available. No inference request was sent.");
+
+        return candidate with
+        {
+            Account = current,
+            CredentialAvailable = true
+        };
     }
 }
