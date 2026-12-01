@@ -64,7 +64,7 @@
 - [x] Ephemeral per-role trace and user cancellation; no automatic retries or later-role execution after cancellation.
 
 ## Phase 6 — Release hardening
-- Security and permission review.
+- [x] Security and permission review, including Git process output caps, GitHub permission boundaries, cost/approval limitations, and documentation reconciliation (PR #36).
 - Automated tests.
 - Installer and update strategy.
 - Backup/export and recovery.

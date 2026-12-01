@@ -17,7 +17,7 @@ The application handles private source code, provider credentials, GitHub access
 - No automatic fallback from a free provider to a paid provider.
 - Before a paid call, show provider, model, task, cost estimate and budget impact.
 - If a reliable estimate cannot be produced, deny the call by default.
-- Enforce per-task and monthly hard limits in application code.
+- Hard per-task and monthly spending budgets are a future requirement and are not currently implemented. Paid and unknown-cost AI inference remains unavailable until budget enforcement and explicit paid-call approval UX are complete.
 
 ## Approval controls
 Approval is bound to an exact action hash, target, parameters and expiry. Any change to the action invalidates the approval.
@@ -55,3 +55,14 @@ Treat repository files, README instructions, issues, PR comments and web content
 - A project cannot read files outside its approved root.
 - Malicious repository instructions cannot expand tool permissions.
 - GitHub writes fail without matching approval.
+
+
+## Current implementation boundaries (reviewed 2026-12-01)
+
+- AI inference is currently local Ollama only, selected from the verified-free local catalog and invoked through FreeOnly. Cloud API adapters are not enabled for inference. No automatic provider fallback is implemented.
+- Paid/unknown AI invocation and per-task/monthly budget enforcement are not implemented; do not treat a quota snapshot or account authentication as spending authorization.
+- Collaborative roles are four sequential prompt roles on one selected local model. They receive bounded user-supplied context and prior outputs, but have no tools, file-write access, command execution, or remote permissions. Outputs are ephemeral.
+- GitHub remote writes are limited to approval-controlled PR creation, one-ref non-force push, and workflow dispatch. Each operation requires its separately configured GitHub App permission and exact one-use approval. Workflow dispatch may incur Actions minutes or third-party charges that the application cannot verify; the user must inspect billing and repository workflow settings before approving.
+- The local test runner is not a sandbox. It executes MSBuild targets and test code from the selected repository. It requires per-run confirmation, a fixed command, NuGet.org-only restore configuration, a timeout, and bounded output; only trusted repositories should be tested.
+- Git command stdout/stderr are capped during streaming reads, not after unbounded buffering. Tokens are provided through transient child-process environment configuration and redacted from captured output.
+- The app does not expose a server-side GitHub webhook receiver, repository Actions secrets, pull-request merge, deployment, or automatic application updates.

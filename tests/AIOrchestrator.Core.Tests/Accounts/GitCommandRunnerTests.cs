@@ -35,6 +35,37 @@ public sealed class GitCommandRunnerTests
         }
     }
 
+
+    [Fact]
+    public async Task EnforcesOutputLimitWhileDrainingLargeGitOutput()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "AIOrchestratorTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var runner = new GitCommandRunner();
+            var init = await runner.RunAsync(root, ["init"], null,
+                TimeSpan.FromSeconds(15), CancellationToken.None);
+            Assert.Equal(0, init.ExitCode);
+
+            var configPath = Path.Combine(root, ".git", "config");
+            var largeValue = "    large = " + new string('x', 4_000) + Environment.NewLine;
+            await File.AppendAllTextAsync(configPath,
+                Environment.NewLine + "[orchestrator]" + Environment.NewLine +
+                string.Concat(Enumerable.Repeat(largeValue, 300)));
+
+            await Assert.ThrowsAsync<InvalidDataException>(() => runner.RunAsync(
+                root, ["config", "--get-all", "orchestrator.large"], null,
+                TimeSpan.FromSeconds(15), CancellationToken.None));
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
     [Fact]
     public async Task RejectsMissingWorkingDirectoryBeforeStartingProcess()
     {
