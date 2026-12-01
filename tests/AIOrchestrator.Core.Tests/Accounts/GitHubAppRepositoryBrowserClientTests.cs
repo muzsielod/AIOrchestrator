@@ -103,13 +103,13 @@ public sealed class GitHubAppRepositoryBrowserClientTests
     [Fact]
     public async Task EmptyTextFileIsSupported()
     {
-        using var client = new GitHubAppRepositoryClient(_ => Json(HttpStatusCode.OK, """
+        using var client = new GitHubAppRepositoryClient(new StubHandler(_ => Json(HttpStatusCode.OK, """
             {
               "name":"empty.txt","path":"empty.txt","type":"file","size":0,
               "sha":"ffffffffffffffffffffffffffffffffffffffff",
               "encoding":"base64","content":""
             }
-            """));
+            """)));
 
         var file = await client.ReadRepositoryFileAsync(
             "valid-token", "example-org/project", "empty.txt", CancellationToken.None);
