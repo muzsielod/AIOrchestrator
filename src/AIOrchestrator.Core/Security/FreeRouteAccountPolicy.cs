@@ -109,6 +109,9 @@ public sealed class FreeRouteAccountPolicy
         if (!string.Equals(model.ProviderId, expectedProviderId, StringComparison.OrdinalIgnoreCase))
             return Deny(AccountEligibilityFailure.ProviderMismatch,
                 "Account and model must match the requested provider.");
+        if (!Enum.IsDefined(account.Entitlement))
+            return Deny(AccountEligibilityFailure.EntitlementUnknown,
+                "Provider entitlement has an unrecognized value and cannot be verified.");
         if (account.Entitlement == EntitlementState.Unknown)
             return Deny(AccountEligibilityFailure.EntitlementUnknown,
                 "Provider entitlement is unknown; free use cannot be verified.");
@@ -118,6 +121,9 @@ public sealed class FreeRouteAccountPolicy
         if (account.Entitlement == EntitlementState.Trial)
             return Deny(AccountEligibilityFailure.TrialEntitlement,
                 "Trial entitlement is not eligible for the free-only route.");
+        if (!Enum.IsDefined(account.Billing))
+            return Deny(AccountEligibilityFailure.BillingStateUnknown,
+                "Billing state has an unrecognized value and cannot be verified.");
         if (account.Billing == BillingState.Unknown)
             return Deny(AccountEligibilityFailure.BillingStateUnknown, "Billing state is unknown.");
         if (account.Billing == BillingState.Blocked)
@@ -155,6 +161,10 @@ public sealed class FreeRouteAccountPolicy
                     quotaEvidence.EvidenceUri.Any(char.IsControl))
                     return Deny(AccountEligibilityFailure.FreeQuotaEvidenceSourceInvalid,
                         "Quota evidence must identify an official HTTPS source.");
+                if (quotaEvidence.ResetsAt is DateTimeOffset resetsAt &&
+                    (resetsAt <= now || resetsAt < quotaEvidence.ObservedAt))
+                    return Deny(AccountEligibilityFailure.FreeQuotaEvidenceStale,
+                        "The quota observation has passed or contains an inconsistent reset timestamp.");
                 var quotaAge = now - quotaEvidence.ObservedAt;
                 if (quotaAge < TimeSpan.Zero)
                     return Deny(AccountEligibilityFailure.FreeQuotaEvidenceFutureDated,
