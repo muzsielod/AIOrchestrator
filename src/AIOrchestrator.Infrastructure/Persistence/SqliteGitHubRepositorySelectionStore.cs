@@ -43,7 +43,9 @@ public sealed class SqliteGitHubRepositorySelectionStore : IGitHubRepositorySele
             throw new ArgumentException("Default branch is invalid.", nameof(selection));
 
         await using var connection = await _database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
         command.CommandText = """
             INSERT INTO github_repository_selection(
                 selection_id, installation_id, repository_id, full_name, default_branch, is_private, selected_at)
@@ -63,13 +65,28 @@ public sealed class SqliteGitHubRepositorySelectionStore : IGitHubRepositorySele
         command.Parameters.AddWithValue("$private", selection.IsPrivate ? 1 : 0);
         command.Parameters.AddWithValue("$selectedAt", selection.SelectedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await SqliteAuditEventStore.InsertAsync(connection, (SqliteTransaction)transaction,
+            "GitHubRepositorySelected", "GitHubRepository", selection.RepositoryId.ToString(CultureInfo.InvariantCulture),
+            $"Selected {selection.FullName} for GitHub App installation {selection.InstallationId}.",
+            cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task ClearAsync(CancellationToken cancellationToken)
     {
         await using var connection = await _database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM github_repository_selection WHERE selection_id = 1;";
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        int changed;
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = "DELETE FROM github_repository_selection WHERE selection_id = 1;";
+            changed = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        if (changed > 0)
+            await SqliteAuditEventStore.InsertAsync(connection, (SqliteTransaction)transaction,
+                "GitHubRepositorySelectionCleared", "GitHubRepository", "selected",
+                "Cleared the selected GitHub repository.", cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 }
