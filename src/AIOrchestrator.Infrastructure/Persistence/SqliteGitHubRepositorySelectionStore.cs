@@ -36,7 +36,7 @@ public sealed class SqliteGitHubRepositorySelectionStore : IGitHubRepositorySele
         var nameParts = selection.FullName?.Split('/');
         if (string.IsNullOrWhiteSpace(selection.FullName) || selection.FullName.Length > 300 ||
             selection.FullName.Any(char.IsControl) || nameParts is null || nameParts.Length != 2 ||
-            nameParts.Any(string.IsNullOrWhiteSpace))
+            nameParts.Any(part => string.IsNullOrWhiteSpace(part) || part is "." or ".."))
             throw new ArgumentException("Repository full name must be a valid owner/repository value.", nameof(selection));
         if (selection.DefaultBranch is { Length: > 255 } ||
             selection.DefaultBranch?.Any(char.IsControl) == true)
