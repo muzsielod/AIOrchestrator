@@ -225,12 +225,12 @@
                                         <TextBlock Text="Connect using GitHub's official device authorization flow, then discover installations and explicitly choose a repository. Discovery is read-only and lists only repositories accessible to this user and GitHub App installation."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                                 Title="No repository access is enabled yet"
-                                                 Message="Before each discovery page, the app validates identity with GET /user. It then uses GET /user/installations and GET /user/installations/{id}/repositories only. No repository contents are read or modified." />
+                                                 Title="Read-only GitHub repository access"
+                                                 Message="Before each request, the app validates identity with GET /user. It uses installation/repository metadata endpoints and GET /repos/{owner}/{repo}/contents/{path} for browsing only. No write, clone, push, PR, issue, or workflow endpoint is enabled." />
                                         <HyperlinkButton Content="Create a GitHub App"
                                                         NavigateUri="https://github.com/settings/apps/new"
                                                         HorizontalAlignment="Left" />
-                                        <TextBlock Text="Enable Device Flow and grant the GitHub App Metadata: read repository permission. Contents: read is not required for this discovery-only phase. The list is limited to repositories both the user and installation can access."
+                                        <TextBlock Text="Enable Device Flow and grant Metadata: read for installation/repository discovery. Grant Contents: read only if you want to preview repository files. No write permissions are needed. Results are limited to repositories both the user and installation can access."
                                                    TextWrapping="Wrap" Opacity="0.75" />
                                         <TextBox x:Name="GitHubAppClientIdBox"
                                                  PlaceholderText="GitHub App client ID" />
