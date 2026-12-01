@@ -142,6 +142,30 @@ public sealed class ProviderInvocationCoordinatorTests
     }
 
     [Fact]
+    public async Task UndocumentedAuthenticationMethodPreventsProviderInvocation()
+    {
+        var provider = new StubProvider(CostClass.Paid, authenticationDocumented: false);
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var candidate = Candidate(CostClass.Paid);
+        var accounts = new FakeAccountStore([candidate.Account!]);
+        var coordinator = new ProviderInvocationCoordinator(
+            registry, new InMemoryApprovalService(), accounts, new FixedCredentialProbe(true));
+        var action = CreateAction();
+        var approvals = new InMemoryApprovalService();
+        await approvals.RequestApprovalAsync(action, CancellationToken.None);
+        await approvals.DecideAsync(action.Id, ApprovalState.Approved, CancellationToken.None);
+        var approvedCoordinator = new ProviderInvocationCoordinator(
+            registry, approvals, accounts, new FixedCredentialProbe(true));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            CollectAsync(approvedCoordinator.StreamAsync(
+                PaidRoute(), candidate, UsagePolicyMode.AskBeforePaid, Request(), action, CancellationToken.None)));
+
+        Assert.False(provider.WasInvoked);
+    }
+
+    [Fact]
     public async Task ReclassifiedCloudModelCannotUseStaleFreeVerifiedRoutingPlan()
     {
         var provider = new StubProvider(CostClass.Paid);
@@ -309,12 +333,21 @@ public sealed class ProviderInvocationCoordinatorTests
         }
     }
 
-    private sealed class StubProvider(CostClass costClass = CostClass.Paid) : IAiProvider
+    private sealed class StubProvider(
+        CostClass costClass = CostClass.Paid,
+        bool authenticationDocumented = true) : IAiProvider
     {
         public bool WasInvoked { get; private set; }
         public bool ModelAvailable { get; set; } = true;
         public string ProviderId => "provider";
-        public IReadOnlyList<ProviderAuthOption> SupportedAuthentication => [];
+        public IReadOnlyList<ProviderAuthOption> SupportedAuthentication =>
+        [
+            new ProviderAuthOption(
+                ProviderAuthKind.ApiKey,
+                "Test API key",
+                authenticationDocumented,
+                authenticationDocumented ? "https://provider.test/docs/authentication" : null)
+        ];
 
         public Task<IReadOnlyList<ModelDescriptor>> GetModelsAsync(CancellationToken cancellationToken)
         {
