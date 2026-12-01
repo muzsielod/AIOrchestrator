@@ -8,7 +8,7 @@ The core router produces a deterministic routing plan from provider candidates s
 - Approval-required candidates: paid or uncertain-cost routes that may be proposed only under AskBeforePaid; they are not eligible for automatic fallback.
 - Rejected candidates: candidates that fail health, credential, user-enabled, task-capability, account, quota, or policy checks.
 
-LocalEndpoint candidates are explicitly marked as local and do not carry a cloud account. ConnectedAccount candidates must carry the provider account used for the request. The provider account ID and model provider ID are checked by the shared free-route policy.
+LocalEndpoint candidates are explicitly marked as local and do not carry a cloud account. ConnectedAccount candidates must carry the provider account used for the request. The invocation coordinator also compares the candidate origin with the registered IAiProvider adapter's execution-origin declaration; a candidate cannot self-label a cloud adapter as local. The provider account ID and model provider ID are checked by the shared free-route policy.
 
 ## Billing rules
 
