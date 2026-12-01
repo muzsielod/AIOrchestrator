@@ -127,8 +127,8 @@ public sealed class GitCommandRunner : IGitCommandRunner
                 throw new InvalidOperationException("Git could not be started.");
             startInfo.Environment.Remove("GIT_CONFIG_VALUE_2");
 
-            var standardOutputTask = process.StandardOutput.ReadToEndAsync();
-            var standardErrorTask = process.StandardError.ReadToEndAsync();
+            var standardOutputTask = ReadBoundedAsync(process.StandardOutput);
+            var standardErrorTask = ReadBoundedAsync(process.StandardError);
             using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutSource.CancelAfter(timeout);
 
@@ -145,16 +145,18 @@ public sealed class GitCommandRunner : IGitCommandRunner
                 }
                 catch (InvalidOperationException) { }
                 await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                await Task.WhenAll(standardOutputTask, standardErrorTask).ConfigureAwait(false);
                 if (cancellationToken.IsCancellationRequested)
                     throw;
                 throw new TimeoutException("The Git operation exceeded its time limit.");
             }
 
-            var standardOutput = await standardOutputTask.ConfigureAwait(false);
-            var standardError = await standardErrorTask.ConfigureAwait(false);
-            if (standardOutput.Length > MaximumOutputCharacters ||
-                standardError.Length > MaximumOutputCharacters)
+            var standardOutputResult = await standardOutputTask.ConfigureAwait(false);
+            var standardErrorResult = await standardErrorTask.ConfigureAwait(false);
+            if (standardOutputResult.Truncated || standardErrorResult.Truncated)
                 throw new InvalidDataException("Git returned more diagnostic output than the application allows.");
+            var standardOutput = standardOutputResult.Text;
+            var standardError = standardErrorResult.Text;
 
             if (accessToken is not null)
             {
@@ -182,6 +184,37 @@ public sealed class GitCommandRunner : IGitCommandRunner
             catch (UnauthorizedAccessException) { }
         }
     }
+
+    private static async Task<BoundedProcessOutput> ReadBoundedAsync(StreamReader reader)
+    {
+        var builder = new StringBuilder(Math.Min(MaximumOutputCharacters, 16 * 1024));
+        var buffer = new char[8192];
+        var truncated = false;
+        try
+        {
+            while (true)
+            {
+                var read = await reader.ReadAsync(buffer.AsMemory(0, buffer.Length), CancellationToken.None)
+                    .ConfigureAwait(false);
+                if (read == 0) break;
+
+                var remaining = MaximumOutputCharacters - builder.Length;
+                if (remaining > 0)
+                    builder.Append(buffer, 0, Math.Min(read, remaining));
+                if (read > remaining)
+                    truncated = true;
+                // Continue draining after the cap so Git cannot block on a full pipe.
+            }
+
+            return new BoundedProcessOutput(builder.ToString(), truncated);
+        }
+        finally
+        {
+            Array.Clear(buffer);
+        }
+    }
+
+    private sealed record BoundedProcessOutput(string Text, bool Truncated);
 
     private string ResolveGitExecutable()
     {
