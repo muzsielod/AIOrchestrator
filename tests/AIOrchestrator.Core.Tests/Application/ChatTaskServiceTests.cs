@@ -69,7 +69,34 @@ public sealed class ChatTaskServiceTests
         Assert.Null(handler.ChatRequest);
     }
 
-    private sealed class ChatHandler : HttpMessageHandler
+    [Fact]
+    public async Task ProviderRateLimitBecomesUserConfirmableWaitWithRetryAfter()
+    {
+        var handler = new ChatHandler(HttpStatusCode.TooManyRequests, TimeSpan.FromSeconds(42));
+        using var provider = new OllamaLocalProvider(handler);
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var catalog = new LocalProviderCatalogService(provider);
+        var taskExecutor = new LocalTaskExecutionService(
+            catalog,
+            new DefaultProviderRouter(),
+            new ProviderInvocationCoordinator(registry, new InMemoryApprovalService()));
+        var chat = new ChatTaskService(catalog, taskExecutor);
+        var request = chat.CreateRequest("qwen2.5-coder:7b", [], "Continue");
+
+        var response = await chat.ExecuteAsync(request, CancellationToken.None);
+
+        Assert.True(response.IsStructured);
+        Assert.Empty(response.Text);
+        Assert.Equal(WaitReason.ProviderRateLimit, response.WaitReason);
+        Assert.NotNull(response.WaitSuggestion);
+        Assert.Equal(TimeSpan.FromSeconds(42), response.WaitSuggestion.SuggestedDelay);
+        Assert.NotNull(handler.ChatRequest);
+    }
+
+    private sealed class ChatHandler(
+        HttpStatusCode chatStatus = HttpStatusCode.OK,
+        TimeSpan? retryAfter = null) : HttpMessageHandler
     {
         public string? ChatRequest { get; private set; }
 
@@ -93,12 +120,17 @@ public sealed class ChatTaskServiceTests
             if (path == "/api/chat")
             {
                 ChatRequest = await request.Content!.ReadAsStringAsync(cancellationToken);
-                return new HttpResponseMessage(HttpStatusCode.OK)
+                var response = new HttpResponseMessage(chatStatus);
+                if (chatStatus == HttpStatusCode.TooManyRequests)
                 {
-                    Content = new StringContent(
-                        "{\"message\":{\"content\":\"{\\\"type\\\":\\\"message\\\",\\\"text\\\":\\\"Local response\\\"}\"},\"done\":true}\n",
-                        Encoding.UTF8, "application/x-ndjson")
-                };
+                    response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(
+                        retryAfter ?? TimeSpan.FromMinutes(1));
+                    return response;
+                }
+                response.Content = new StringContent(
+                    "{\"message\":{\"content\":\"{\\\"type\\\":\\\"message\\\",\\\"text\\\":\\\"Local response\\\"}\"},\"done\":true}\n",
+                    Encoding.UTF8, "application/x-ndjson");
+                return response;
             }
 
             return new HttpResponseMessage(HttpStatusCode.NotFound);

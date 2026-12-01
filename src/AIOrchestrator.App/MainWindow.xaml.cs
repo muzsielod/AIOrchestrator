@@ -2259,17 +2259,20 @@ public sealed partial class MainWindow : Window
             if (response.WaitSuggestion is not null)
             {
                 var suggestion = response.WaitSuggestion;
-                var display = $"I recommend waiting {suggestion.SuggestedDelay:g} before retrying. {suggestion.Explanation}";
+                var waitReason = response.WaitReason ?? WaitReason.UserRequested;
+                var display = waitReason == WaitReason.ProviderRateLimit
+                    ? $"The provider has rate-limited this request. A retry can be scheduled after {suggestion.SuggestedDelay:g}. {suggestion.Explanation}"
+                    : $"I recommend waiting {suggestion.SuggestedDelay:g} before retrying. {suggestion.Explanation}";
                 AddChatMessage("Assistant · wait suggestion", display);
                 AddTranscriptEntry("assistant", display);
 
                 var accepted = await PresentLlmWaitSuggestionAsync(
                     taskId, requirements, request, UsagePolicyMode.FreeOnly,
-                    WaitReason.UserRequested, suggestion, CancellationToken.None);
+                    waitReason, suggestion, CancellationToken.None);
 
                 var decision = accepted
                     ? "The wait was saved. The app will recheck the selected local model at the scheduled time."
-                    : "No retry was scheduled. The model's suggestion did not trigger an action.";
+                    : "No retry was scheduled. The suggestion did not trigger an action.";
                 AddChatMessage("Orchestrator", decision);
                 AddTranscriptEntry("assistant", decision);
             }

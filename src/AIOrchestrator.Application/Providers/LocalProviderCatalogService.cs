@@ -1,3 +1,4 @@
+using AIOrchestrator.Application.Providers;
 using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Core.Routing;
 using AIOrchestrator.Infrastructure.Providers;
@@ -5,7 +6,7 @@ using AIOrchestrator.Infrastructure.Providers;
 namespace AIOrchestrator.Application.Providers;
 
 /// <summary>Builds routing candidates only from the explicitly configured local Ollama endpoint.</summary>
-public sealed class LocalProviderCatalogService
+public sealed class LocalProviderCatalogService : IProviderCandidateCatalog
 {
     private readonly OllamaLocalProvider _provider;
     private readonly bool _enabled;
