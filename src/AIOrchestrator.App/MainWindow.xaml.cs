@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Globalization;
 using System.Text;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
@@ -94,6 +95,7 @@ public sealed partial class MainWindow : Window
         if (tag == "waits") _ = RefreshWaitsAsync();
         if (tag == "audit") _ = RefreshAuditAsync();
         if (tag == "backup") RefreshBackupPanelState();
+        if (tag == "providers") _ = RefreshDeepSeekProviderAsync();
         if (tag == "providers") _ = RefreshAnthropicProviderAsync();
         if (tag == "providers") _ = RefreshOpenAiProviderAsync();
         if (tag == "providers") _ = RefreshGeminiProviderAsync();
@@ -178,6 +180,15 @@ public sealed partial class MainWindow : Window
 
     private async void OnAnthropicDisconnectClick(object sender, RoutedEventArgs e) =>
         await DisconnectAnthropicAsync();
+
+    private async void OnDeepSeekConnectClick(object sender, RoutedEventArgs e) =>
+        await ConnectDeepSeekAsync();
+
+    private async void OnDeepSeekDisconnectClick(object sender, RoutedEventArgs e) =>
+        await DisconnectDeepSeekAsync();
+
+    private async void OnDeepSeekRefreshBalanceClick(object sender, RoutedEventArgs e) =>
+        await RefreshDeepSeekBalanceAsync();
 
     private async void OnGeminiConnectClick(object sender, RoutedEventArgs e) =>
         await ConnectGeminiAsync();
@@ -954,6 +965,193 @@ public sealed partial class MainWindow : Window
         finally
         {
             PrepareGeminiInferenceButton.IsEnabled = GeminiInferenceModelPicker.Items.Count > 0;
+        }
+    }
+
+    private async Task ConnectDeepSeekAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        var apiKey = DeepSeekApiKeyBox.Password;
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            ShowError("DeepSeek API key required", "Paste an API key created in the DeepSeek Platform.");
+            return;
+        }
+
+        ConnectDeepSeekButton.IsEnabled = false;
+        DeepSeekConnectionStatus.Text = "Validating the key with read-only GET /models. No prompt or inference request will be sent…";
+        try
+        {
+            var result = await _runtime.DeepSeekApiConnection.ConnectAsync(apiKey, CancellationToken.None);
+            DeepSeekConnectionStatus.Text =
+                $"Connected. Discovered {result.Models.Count} model catalog entries. Billing and entitlement remain Unknown. Balance has not been queried.";
+            DisconnectDeepSeekButton.IsEnabled = true;
+            RefreshDeepSeekBalanceButton.IsEnabled = true;
+            DeepSeekBalanceStatusText.Text = "Balance not checked. Use Refresh API balance to make a separate read-only request.";
+            DeepSeekBalanceDetailsText.Text = string.Empty;
+            DisplayDeepSeekModels(result.Models);
+        }
+        catch (Exception exception)
+        {
+            DeepSeekConnectionStatus.Text = "The key was not connected. No model inference was sent.";
+            ShowError("DeepSeek API connection failed", exception.Message);
+        }
+        finally
+        {
+            DeepSeekApiKeyBox.Password = string.Empty;
+            ConnectDeepSeekButton.IsEnabled = true;
+        }
+    }
+
+    private async Task RefreshDeepSeekProviderAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        try
+        {
+            var account = await _runtime.DeepSeekApiConnection.GetConnectedAccountAsync(CancellationToken.None);
+            if (account is null)
+            {
+                DeepSeekConnectionStatus.Text = "Not connected";
+                DisconnectDeepSeekButton.IsEnabled = false;
+                RefreshDeepSeekBalanceButton.IsEnabled = false;
+                DeepSeekModelItems.Children.Clear();
+                DeepSeekBalanceStatusText.Text = "Balance not checked.";
+                DeepSeekBalanceDetailsText.Text = string.Empty;
+                return;
+            }
+
+            DisconnectDeepSeekButton.IsEnabled = true;
+            RefreshDeepSeekBalanceButton.IsEnabled = true;
+            var models = await _runtime.DeepSeekApiConnection.GetModelsAsync(CancellationToken.None);
+            DeepSeekConnectionStatus.Text =
+                $"Credential stored. Refreshed {models.Count} model catalog entries. Billing and entitlement remain Unknown.";
+            DisplayDeepSeekModels(models);
+            if (string.IsNullOrWhiteSpace(DeepSeekBalanceStatusText.Text))
+                DeepSeekBalanceStatusText.Text = "Balance not checked. Use Refresh API balance for a separate diagnostic.";
+        }
+        catch (Exception exception)
+        {
+            DeepSeekConnectionStatus.Text = "Could not refresh the read-only model catalog. No inference request was sent.";
+            ShowError("Could not refresh DeepSeek model catalog", exception.Message);
+        }
+    }
+
+    private void DisplayDeepSeekModels(IReadOnlyList<DeepSeekApiModel> models)
+    {
+        DeepSeekModelItems.Children.Clear();
+        if (models.Count == 0)
+        {
+            DeepSeekModelItems.Children.Add(new TextBlock
+            {
+                Text = "The API returned no model entries for this key.",
+                Opacity = 0.7,
+                TextWrapping = TextWrapping.Wrap
+            });
+            return;
+        }
+
+        foreach (var model in models)
+        {
+            var title = string.IsNullOrWhiteSpace(model.DisplayName)
+                ? model.ModelId
+                : $"{model.DisplayName} ({model.ModelId})";
+            var details = $"owner: {model.OwnedBy}";
+            if (model.ContextWindow is int contextWindow)
+                details += $" · context: {contextWindow:N0} tokens";
+            if (model.MaximumOutputTokens is int maxOutput)
+                details += $" · max output: {maxOutput:N0} tokens";
+            if (model.InputModalities.Count > 0)
+                details += $" · input: {string.Join(", ", model.InputModalities)}";
+            if (model.OutputModalities.Count > 0)
+                details += $" · output: {string.Join(", ", model.OutputModalities)}";
+
+            DeepSeekModelItems.Children.Add(new TextBlock
+            {
+                Text = $"{title} · {details}",
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.8
+            });
+        }
+    }
+
+    private async Task RefreshDeepSeekBalanceAsync()
+    {
+        if (_runtime is null) return;
+
+        RefreshDeepSeekBalanceButton.IsEnabled = false;
+        DeepSeekBalanceStatusText.Text = "Reading current API balance through the read-only balance endpoint…";
+        DeepSeekBalanceDetailsText.Text = string.Empty;
+        try
+        {
+            var balance = await _runtime.DeepSeekApiConnection.GetBalanceAsync(CancellationToken.None);
+            DeepSeekBalanceStatusText.Text =
+                $"Provider-reported balance sufficiency: {(balance.IsAvailable ? "sufficient" : "insufficient")}. This is not a free-entitlement or inference-authorization signal.";
+            if (balance.Balances.Count == 0)
+            {
+                DeepSeekBalanceDetailsText.Text = "The API returned no currency balances.";
+                return;
+            }
+
+            DeepSeekBalanceDetailsText.Text = string.Join(
+                Environment.NewLine,
+                balance.Balances.Select(item =>
+                {
+                    var total = item.TotalBalance.ToString("G29", CultureInfo.InvariantCulture);
+                    var granted = item.GrantedBalance.ToString("G29", CultureInfo.InvariantCulture);
+                    var toppedUp = item.ToppedUpBalance.ToString("G29", CultureInfo.InvariantCulture);
+                    return $"{item.Currency} — total: {total}; granted: {granted}; topped up: {toppedUp}";
+                }));
+        }
+        catch (Exception exception)
+        {
+            DeepSeekBalanceStatusText.Text = "Could not read the balance diagnostic. Billing and entitlement remain Unknown.";
+            DeepSeekBalanceDetailsText.Text = exception.Message;
+        }
+        finally
+        {
+            RefreshDeepSeekBalanceButton.IsEnabled = true;
+        }
+    }
+
+    private async Task DisconnectDeepSeekAsync()
+    {
+        if (_runtime is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Disconnect DeepSeek API?",
+            Content = "The locally saved API key will be deleted from Windows Credential Manager and its account metadata removed. This does not revoke the key on the DeepSeek Platform.",
+            PrimaryButtonText = "Disconnect",
+            CloseButtonText = "Keep connected",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        DisconnectDeepSeekButton.IsEnabled = false;
+        RefreshDeepSeekBalanceButton.IsEnabled = false;
+        try
+        {
+            await _runtime.DeepSeekApiConnection.DisconnectAsync(CancellationToken.None);
+            DeepSeekConnectionStatus.Text = "Not connected";
+            DeepSeekBalanceStatusText.Text = "Balance not checked.";
+            DeepSeekBalanceDetailsText.Text = string.Empty;
+            DeepSeekModelItems.Children.Clear();
+        }
+        catch (Exception exception)
+        {
+            DisconnectDeepSeekButton.IsEnabled = true;
+            RefreshDeepSeekBalanceButton.IsEnabled = true;
+            ShowError("Could not disconnect DeepSeek API", exception.Message);
         }
     }
 

@@ -39,6 +39,7 @@ public sealed class OrchestratorRuntime : IDisposable
         ChatTaskService chatTasks, GeminiDeveloperApiConnectionService geminiDeveloperApiConnection,
         OpenAiApiConnectionService openAiApiConnection,
         AnthropicApiConnectionService anthropicApiConnection,
+        DeepSeekApiConnectionService deepSeekApiConnection,
         GoogleCloudBillingConnectionService googleCloudBillingConnection,
         GoogleCloudOAuthDesktopClient googleCloudOAuth, GoogleCloudProjectBillingReader googleCloudBillingReader,
         JsonlOperationalLogger operationalLogger,
@@ -80,6 +81,7 @@ public sealed class OrchestratorRuntime : IDisposable
         GeminiInference = new GeminiApprovedInferenceService(geminiDeveloperApiConnection, approvals);
         OpenAiApiConnection = openAiApiConnection;
         AnthropicApiConnection = anthropicApiConnection;
+        DeepSeekApiConnection = deepSeekApiConnection;
         GoogleCloudBillingConnection = googleCloudBillingConnection;
         _googleCloudOAuth = googleCloudOAuth;
         _googleCloudBillingReader = googleCloudBillingReader;
@@ -130,6 +132,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public GeminiApprovedInferenceService GeminiInference { get; }
     public OpenAiApiConnectionService OpenAiApiConnection { get; }
     public AnthropicApiConnectionService AnthropicApiConnection { get; }
+    public DeepSeekApiConnectionService DeepSeekApiConnection { get; }
     public GoogleCloudBillingConnectionService GoogleCloudBillingConnection { get; }
     public IOperationalLogger OperationalLogger { get; }
     public GitHubCopilotQuotaReader CopilotQuota { get; } = new();
@@ -187,6 +190,7 @@ public sealed class OrchestratorRuntime : IDisposable
             var geminiDeveloperApiConnection = new GeminiDeveloperApiConnectionService(accounts, secrets);
             var openAiApiConnection = new OpenAiApiConnectionService(accounts, secrets);
             var anthropicApiConnection = new AnthropicApiConnectionService(accounts, secrets);
+            var deepSeekApiConnection = new DeepSeekApiConnectionService(accounts, secrets);
             var googleCloudOAuth = new GoogleCloudOAuthDesktopClient();
             var googleCloudBillingReader = new GoogleCloudProjectBillingReader();
             var googleCloudBillingConnection = new GoogleCloudBillingConnectionService(
@@ -229,7 +233,7 @@ public sealed class OrchestratorRuntime : IDisposable
             var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
                 new SqliteAuditEventStore(database), database, localDataBackups, waitingTasks, checkpoints, resumeExecutions,
                 resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
-                geminiDeveloperApiConnection, openAiApiConnection, anthropicApiConnection, googleCloudBillingConnection, googleCloudOAuth,
+                geminiDeveloperApiConnection, openAiApiConnection, anthropicApiConnection, deepSeekApiConnection, googleCloudBillingConnection, googleCloudOAuth,
                 googleCloudBillingReader, operationalLogger, copilotConnection,
                 githubAppConnection, githubAppDeviceFlow, githubAppRepositoryClient, githubRepositorySelectionStore,
                 gitCommandRunner, dotnetTestRunner, Path.Combine(root, "Workspaces", "GitHub"));
