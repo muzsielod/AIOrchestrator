@@ -4,7 +4,7 @@
 
 Every provider-hosted routing candidate must be bound to the exact connected account used for the request. The router and the last-mile invocation coordinator apply the same billing evaluator; a candidate cannot become an automatic free route solely because its model descriptor says FreeVerified.
 
-Local endpoints are represented separately and do not require a cloud provider account. The current local Ollama catalog is the only runtime producer of LocalEndpoint candidates. A future cloud adapter must use ConnectedAccount and attach its account record.
+Local endpoints are represented separately and do not require a cloud provider account. The current local Ollama catalog is the only runtime producer of LocalEndpoint candidates. A future cloud adapter must use ConnectedAccount and attach its account record. Candidate origin is also checked against the registered IAiProvider adapter: only the trusted local adapter may declare itself local; cloud adapters default to connected-account execution.
 
 ## Free route requirements
 
