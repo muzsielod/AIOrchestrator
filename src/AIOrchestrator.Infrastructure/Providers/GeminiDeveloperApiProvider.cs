@@ -1,4 +1,6 @@
 using System.Net;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AIOrchestrator.Core.Providers;
@@ -6,14 +8,16 @@ using AIOrchestrator.Core.Providers;
 namespace AIOrchestrator.Infrastructure.Providers;
 
 /// <summary>
-/// Read-only Gemini Developer API adapter. This milestone deliberately supports model
-/// discovery and credential validation only; inference is not implemented here.
-/// Every discovered model remains Unknown cost until a separate account/quota verifier exists.
+/// Gemini Developer API adapter. Model discovery is read-only. Text generation is available
+/// to the application layer, which must gate every request with a one-use explicit approval.
+/// All discovered models remain Unknown cost.
 /// </summary>
 public sealed class GeminiDeveloperApiProvider : IAiProvider, IDisposable
 {
     private const string ApiKeyHeader = "x-goog-api-key";
     private const int MaximumCatalogResponseCharacters = 1_000_000;
+    private const int MaximumGenerationResponseCharacters = 1_000_000;
+    private const int MaximumPromptCharacters = 64 * 1024;
     private readonly Func<CancellationToken, Task<string?>> _apiKeyProvider;
     private readonly HttpClient _httpClient;
 
@@ -26,7 +30,7 @@ public sealed class GeminiDeveloperApiProvider : IAiProvider, IDisposable
         _httpClient = new HttpClient(transport, disposeHandler: true)
         {
             BaseAddress = new Uri("https://generativelanguage.googleapis.com/"),
-            Timeout = TimeSpan.FromSeconds(15)
+            Timeout = TimeSpan.FromMinutes(2)
         };
     }
 
@@ -40,10 +44,7 @@ public sealed class GeminiDeveloperApiProvider : IAiProvider, IDisposable
 
     public async Task<IReadOnlyList<ModelDescriptor>> GetModelsAsync(CancellationToken cancellationToken)
     {
-        var apiKey = await _apiKeyProvider(cancellationToken).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(apiKey))
-            throw new UnauthorizedAccessException("No Gemini API key is available from the OS-backed secret store.");
-
+        var apiKey = await GetApiKeyAsync(cancellationToken).ConfigureAwait(false);
         using var request = new HttpRequestMessage(HttpMethod.Get, "v1beta/models?pageSize=100");
         request.Headers.TryAddWithoutValidation(ApiKeyHeader, apiKey);
 
@@ -70,7 +71,7 @@ public sealed class GeminiDeveloperApiProvider : IAiProvider, IDisposable
             throw new InvalidDataException("Gemini returned an invalid model catalog.");
 
         return envelope.Models
-            .Where(model => !string.IsNullOrWhiteSpace(model.Name) &&
+            .Where(model => IsValidModelResourceName(model.Name) &&
                 model.SupportedGenerationMethods?.Contains("generateContent", StringComparer.Ordinal) == true)
             .Select(model => new ModelDescriptor(
                 ProviderId,
@@ -124,13 +125,127 @@ public sealed class GeminiDeveloperApiProvider : IAiProvider, IDisposable
         }
     }
 
-    public IAsyncEnumerable<string> StreamAsync(
+    /// <summary>
+    /// Performs exactly one non-streaming generateContent request. There are deliberately no
+    /// retries: a transport failure can be ambiguous, and repeating it could create another charge.
+    /// Callers must obtain and consume a one-use approval before reaching this method.
+    /// </summary>
+    public async IAsyncEnumerable<string> StreamAsync(
         ProviderRequest request,
-        CancellationToken cancellationToken) =>
-        throw new NotSupportedException(
-            "Gemini inference is disabled until account entitlement, billing state, and free quota can be verified.");
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!IsValidModelResourceName(request.ModelId))
+            throw new ArgumentException("The Gemini model resource name is invalid.", nameof(request));
+        if (string.IsNullOrWhiteSpace(request.UserPrompt) ||
+            request.UserPrompt.Length > MaximumPromptCharacters ||
+            request.SystemPrompt.Length > MaximumPromptCharacters)
+            throw new ArgumentException("The Gemini prompt is empty or exceeds the supported size.", nameof(request));
+        if (request.AttachmentIds.Count != 0)
+            throw new NotSupportedException("Gemini text generation does not accept attachment identifiers in this milestone.");
+        if (request.MaxOutputTokens is not int maximumOutputTokens ||
+            maximumOutputTokens is < 1 or > 8192)
+            throw new ArgumentOutOfRangeException(nameof(request), "Maximum output tokens must be explicitly bounded between 1 and 8192.");
+
+        var apiKey = await GetApiKeyAsync(cancellationToken).ConfigureAwait(false);
+        var body = new
+        {
+            systemInstruction = string.IsNullOrWhiteSpace(request.SystemPrompt)
+                ? null
+                : new { parts = new[] { new { text = request.SystemPrompt } } },
+            contents = new[]
+            {
+                new
+                {
+                    role = "user",
+                    parts = new[] { new { text = request.UserPrompt } }
+                }
+            },
+            generationConfig = new
+            {
+                maxOutputTokens = request.MaxOutputTokens,
+                responseMimeType = request.JsonMode ? "application/json" : null
+            }
+        };
+
+        using var message = new HttpRequestMessage(
+            HttpMethod.Post, $"v1beta/{request.ModelId}:generateContent");
+        message.Headers.TryAddWithoutValidation(ApiKeyHeader, apiKey);
+        message.Content = new StringContent(
+            JsonSerializer.Serialize(body, new JsonSerializerOptions
+            {
+                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+            }),
+            Encoding.UTF8,
+            "application/json");
+
+        using var response = await _httpClient.SendAsync(
+            message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+            throw new GeminiDeveloperApiException(response.StatusCode);
+
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (responseBody.Length > MaximumGenerationResponseCharacters)
+            throw new InvalidDataException("Gemini returned an oversized generation response.");
+
+        string? text;
+        try
+        {
+            using var document = JsonDocument.Parse(responseBody, new JsonDocumentOptions { MaxDepth = 32 });
+            if (!document.RootElement.TryGetProperty("candidates", out var candidates) ||
+                candidates.ValueKind != JsonValueKind.Array || candidates.GetArrayLength() == 0)
+                throw new InvalidDataException("Gemini returned no generation candidate.");
+
+            var output = new StringBuilder();
+            foreach (var candidate in candidates.EnumerateArray().Take(1))
+            {
+                if (!candidate.TryGetProperty("content", out var content) ||
+                    !content.TryGetProperty("parts", out var parts) ||
+                    parts.ValueKind != JsonValueKind.Array)
+                    continue;
+
+                foreach (var part in parts.EnumerateArray())
+                {
+                    if (part.TryGetProperty("text", out var textPart) &&
+                        textPart.ValueKind == JsonValueKind.String)
+                    {
+                        var chunk = textPart.GetString();
+                        if (!string.IsNullOrEmpty(chunk))
+                            output.Append(chunk);
+                    }
+                }
+            }
+
+            text = output.ToString();
+        }
+        catch (JsonException)
+        {
+            throw new InvalidDataException("Gemini returned an invalid generation response.");
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+            throw new InvalidDataException("Gemini returned no text output for the approved request.");
+
+        cancellationToken.ThrowIfCancellationRequested();
+        yield return text;
+    }
 
     public void Dispose() => _httpClient.Dispose();
+
+    private async Task<string> GetApiKeyAsync(CancellationToken cancellationToken)
+    {
+        var apiKey = await _apiKeyProvider(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(apiKey))
+            throw new UnauthorizedAccessException("No Gemini API key is available from the OS-backed secret store.");
+        return apiKey;
+    }
+
+    private static bool IsValidModelResourceName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) &&
+        name.StartsWith("models/", StringComparison.Ordinal) &&
+        name.Length is > 7 and <= 256 &&
+        name.Skip(7).All(character =>
+            character is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '.' or '_' or '-');
 
     private sealed record ModelsEnvelope(
         [property: JsonPropertyName("models")] List<ModelEntry>? Models);
@@ -152,9 +267,9 @@ public sealed class GeminiDeveloperApiException : Exception
     private static string CreateSafeMessage(HttpStatusCode statusCode) => statusCode switch
     {
         HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-            "Gemini rejected the API key or the key does not have permission to list models.",
+            "Gemini rejected the API key or the key does not have permission for this operation.",
         HttpStatusCode.TooManyRequests =>
-            "Gemini model discovery is rate limited. Check the project's active limits in Google AI Studio.",
-        _ => $"Gemini model discovery failed with HTTP {(int)statusCode}."
+            "Gemini API request is rate limited. Check the project's active limits in Google AI Studio.",
+        _ => $"Gemini API request failed with HTTP {(int)statusCode}."
     };
 }

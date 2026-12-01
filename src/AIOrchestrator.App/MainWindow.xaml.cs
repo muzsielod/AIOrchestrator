@@ -897,6 +897,51 @@ public sealed partial class MainWindow : Window
     private async void OnInspectGoogleCloudBillingClick(object sender, RoutedEventArgs e) =>
         await InspectGoogleCloudBillingAsync();
 
+    private async void OnPrepareGeminiInferenceClick(object sender, RoutedEventArgs e) =>
+        await PrepareGeminiInferenceAsync();
+
+    private async Task PrepareGeminiInferenceAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        var selected = GeminiInferenceModelPicker.SelectedItem as ComboBoxItem;
+        var modelId = selected?.Tag?.ToString();
+        var prompt = GeminiInferencePromptBox.Text;
+        if (string.IsNullOrWhiteSpace(modelId) || string.IsNullOrWhiteSpace(prompt))
+        {
+            ShowError("Gemini request incomplete", "Select a Gemini model and enter a prompt.");
+            return;
+        }
+
+        PrepareGeminiInferenceButton.IsEnabled = false;
+        GeminiInferenceStatusText.Text = "Preparing an approval for this exact prompt. No inference request has been sent.";
+        GeminiInferenceOutputText.Text = string.Empty;
+        try
+        {
+            var approval = await _runtime.GeminiInference.RequestApprovalAsync(
+                modelId, string.Empty, prompt, 1024, false,
+                UsagePolicyMode.AskBeforePaid, CancellationToken.None);
+            GeminiInferenceStatusText.Text =
+                $"One-use approval {approval.ActionId} prepared. Request digest: {approval.ActionHash}. " +
+                "Open Approval Center and explicitly approve it to send one request.";
+            SelectNavigationItem("approvals");
+            await RefreshApprovalsAsync();
+        }
+        catch (Exception exception)
+        {
+            GeminiInferenceStatusText.Text = "No Gemini inference request was sent.";
+            ShowError("Could not prepare Gemini approval", exception.Message);
+        }
+        finally
+        {
+            PrepareGeminiInferenceButton.IsEnabled = GeminiInferenceModelPicker.Items.Count > 0;
+        }
+    }
+
     private async Task ConnectGeminiAsync()
     {
         if (_runtime is null)
@@ -919,7 +964,7 @@ public sealed partial class MainWindow : Window
             var result = await _runtime.GeminiDeveloperApiConnection.ConnectAsync(
                 apiKey, CancellationToken.None);
             GeminiConnectionStatus.Text =
-                "Connected for model discovery. Entitlement: Unknown · Billing: Unknown · inference remains disabled.";
+                "Connected. Entitlement: Unknown · Billing: Unknown · text generation requires one-use approval.";
             DisconnectGeminiButton.IsEnabled = true;
             DisplayGeminiModels(result.Models);
         }
@@ -952,13 +997,15 @@ public sealed partial class MainWindow : Window
                 GeminiConnectionStatus.Text = "Not connected";
                 DisconnectGeminiButton.IsEnabled = false;
                 GeminiModelItems.Children.Clear();
+                GeminiInferenceModelPicker.Items.Clear();
+                PrepareGeminiInferenceButton.IsEnabled = false;
                 return;
             }
 
             DisconnectGeminiButton.IsEnabled = true;
             var models = await _runtime.GeminiDeveloperApiConnection.GetModelsAsync(CancellationToken.None);
             GeminiConnectionStatus.Text =
-                "Credential stored and validated. Entitlement: Unknown · Billing: Unknown · inference remains disabled.";
+                "Credential stored and validated. Entitlement: Unknown · Billing: Unknown · text generation requires one-use approval.";
             DisplayGeminiModels(models);
         }
         catch (Exception exception)
@@ -972,6 +1019,8 @@ public sealed partial class MainWindow : Window
     private void DisplayGeminiModels(IReadOnlyList<ModelDescriptor> models)
     {
         GeminiModelItems.Children.Clear();
+        GeminiInferenceModelPicker.Items.Clear();
+        PrepareGeminiInferenceButton.IsEnabled = false;
         if (models.Count == 0)
         {
             GeminiModelItems.Children.Add(new TextBlock
@@ -985,12 +1034,23 @@ public sealed partial class MainWindow : Window
 
         foreach (var model in models)
         {
+            GeminiInferenceModelPicker.Items.Add(new ComboBoxItem
+            {
+                Content = $"{model.DisplayName} · Cost Unknown",
+                Tag = model.ModelId
+            });
             GeminiModelItems.Children.Add(new TextBlock
             {
-                Text = $"{model.DisplayName} · {model.ModelId} · Cost: Unknown (blocked)",
+                Text = $"{model.DisplayName} · {model.ModelId} · Cost: Unknown (approval required)",
                 TextWrapping = TextWrapping.Wrap,
                 Opacity = 0.8
             });
+        }
+
+        if (GeminiInferenceModelPicker.Items.Count > 0)
+        {
+            GeminiInferenceModelPicker.SelectedIndex = 0;
+            PrepareGeminiInferenceButton.IsEnabled = true;
         }
     }
 
@@ -1014,6 +1074,8 @@ public sealed partial class MainWindow : Window
             await _runtime.GeminiDeveloperApiConnection.DisconnectAsync(CancellationToken.None);
             GeminiConnectionStatus.Text = "Not connected";
             GeminiModelItems.Children.Clear();
+            GeminiInferenceModelPicker.Items.Clear();
+            PrepareGeminiInferenceButton.IsEnabled = false;
         }
         catch (Exception exception)
         {
@@ -2154,11 +2216,13 @@ public sealed partial class MainWindow : Window
         var isPullRequest = pendingRecord.ActionKind == ProposedActionKind.CreatePullRequest;
         var isPushCommit = pendingRecord.ActionKind == ProposedActionKind.PushCommit;
         var isWorkflowDispatch = pendingRecord.ActionKind == ProposedActionKind.DispatchWorkflow;
+        var isGeminiInference = pendingRecord.ActionKind == ProposedActionKind.PaidProviderCall &&
+            pendingRecord.Target?.StartsWith("google-gemini-api/", StringComparison.Ordinal) == true;
         var dialog = new ContentDialog
         {
             XamlRoot = RootNavigation.XamlRoot,
             Title = approve
-                ? isPullRequest ? "Create this pull request?" : isPushCommit ? "Push this local commit?" : isWorkflowDispatch ? "Dispatch this workflow?" : "Approve this exact action?"
+                ? isPullRequest ? "Create this pull request?" : isPushCommit ? "Push this local commit?" : isWorkflowDispatch ? "Dispatch this workflow?" : isGeminiInference ? "Send this Gemini request?" : "Approve this exact action?"
                 : "Reject this action?",
             Content = approve
                 ? isPullRequest
@@ -2172,6 +2236,10 @@ public sealed partial class MainWindow : Window
                           "Approving consumes this one-use authorization and attempts one non-force push to exactly one branch. " +
                           "It requires Contents: write. No branch deletion, tags, force update, or workflow dispatch is included. " +
                           "If the result is unclear, inspect the remote branch before requesting another attempt."
+                        : isGeminiInference
+                            ? (pendingRecord.Summary ?? "Gemini request") + Environment.NewLine + Environment.NewLine +
+                              "This sends one request to the Gemini Developer API and may incur charges. Billing and free quota are Unknown. " +
+                              "Google's data-use terms may apply to submitted prompts. The approval is one-use; there is no automatic retry or failover."
                         : isWorkflowDispatch
                             ? GitHubApprovedWorkflowDispatchService.FormatApprovalSummary(pendingRecord) + Environment.NewLine + Environment.NewLine +
                               $"Repository: {pendingRecord.Target}" + Environment.NewLine +
@@ -2209,6 +2277,17 @@ public sealed partial class MainWindow : Window
                         (pushed.RemoteHeadVerified
                             ? " · remote branch now points to the approved commit"
                             : $" · observed remote tip: {pushed.RemoteHeadAfterPush ?? "unavailable"}; inspect GitHub before another push");
+                    StatusBar.IsOpen = true;
+                }
+                else if (decision.ActionKind == ProposedActionKind.PaidProviderCall &&
+                    decision.Target?.StartsWith("google-gemini-api/", StringComparison.Ordinal) == true)
+                {
+                    var response = await _runtime.GeminiInference.ExecuteApprovedAsync(decision, CancellationToken.None);
+                    GeminiInferenceOutputText.Text = response;
+                    GeminiInferenceStatusText.Text = "One approved Gemini request completed. No automatic retry was attempted.";
+                    StatusBar.Severity = InfoBarSeverity.Success;
+                    StatusBar.Title = "Gemini response received";
+                    StatusBar.Message = "One request was sent to the Gemini Developer API. Cost and quota remain Unknown.";
                     StatusBar.IsOpen = true;
                 }
                 else if (decision.ActionKind == ProposedActionKind.DispatchWorkflow)

@@ -44,12 +44,22 @@ public sealed class GeminiDeveloperApiConnectionServiceTests
         Assert.DoesNotContain(apiKey, request.RequestUri.ToString());
         Assert.Equal(apiKey, request.Headers.GetValues("x-goog-api-key").Single());
 
-        var inferenceHandler = new CatalogHandler(HttpStatusCode.OK, CatalogJson);
+        var inferenceHandler = new CatalogHandler(HttpStatusCode.OK,
+            """{"candidates":[{"content":{"parts":[{"text":"hello from Gemini"}]}}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":4}}""");
         using var provider = new GeminiDeveloperApiProvider(
             _ => Task.FromResult<string?>(apiKey), inferenceHandler);
-        var requestModel = new ProviderRequest(result.Models[0].ModelId, "", "hello", [], 128);
-        Assert.Throws<NotSupportedException>(() => provider.StreamAsync(requestModel, CancellationToken.None));
-        Assert.Null(inferenceHandler.LastRequest);
+        var requestModel = new ProviderRequest(result.Models[0].ModelId, "system", "hello", [], 128);
+        var chunks = new List<string>();
+        await foreach (var chunk in provider.StreamAsync(requestModel, CancellationToken.None))
+            chunks.Add(chunk);
+
+        Assert.Equal(["hello from Gemini"], chunks);
+        Assert.Equal(HttpMethod.Post, inferenceHandler.LastRequest!.Method);
+        Assert.Equal("/v1beta/models/gemini-3.8-flash:generateContent", inferenceHandler.LastRequest.RequestUri!.AbsolutePath);
+        Assert.Equal(apiKey, inferenceHandler.LastRequest.Headers.GetValues("x-goog-api-key").Single());
+        Assert.Contains("system", inferenceHandler.LastRequestBody);
+        Assert.Contains("hello", inferenceHandler.LastRequestBody);
+        Assert.DoesNotContain(apiKey, inferenceHandler.LastRequestBody);
     }
 
     [Fact]
@@ -125,15 +135,19 @@ public sealed class GeminiDeveloperApiConnectionServiceTests
     private sealed class CatalogHandler(HttpStatusCode status, string body) : HttpMessageHandler
     {
         public HttpRequestMessage? LastRequest { get; private set; }
+        public string LastRequestBody { get; private set; } = string.Empty;
 
-        protected override Task<HttpResponseMessage> SendAsync(
+        protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
             LastRequest = request;
-            return Task.FromResult(new HttpResponseMessage(status)
+            LastRequestBody = request.Content is null
+                ? string.Empty
+                : await request.Content.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(status)
             {
                 Content = new StringContent(body)
-            });
+            };
         }
     }
 
