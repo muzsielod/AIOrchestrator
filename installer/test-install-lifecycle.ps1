@@ -79,10 +79,10 @@ Set-Content -LiteralPath $canaryPath -Value 'must-survive-upgrade-and-uninstall'
 
 try {
     Write-Host 'Installing version 0.1.0 per-user...'
+    $installedByTest = $true
     Invoke-Installer -Path $baseInstaller -Arguments @(
         '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/TASKS=desktopicon'
     )
-    $installedByTest = $true
     Assert-Exists (Join-Path $installDirectory 'AIOrchestrator.App.exe') 'Installed executable'
     Assert-Exists (Join-Path $installDirectory 'unins000.exe') 'Per-user uninstaller'
     Assert-Exists $startMenuShortcut 'Start Menu shortcut'
