@@ -39,7 +39,7 @@ The application never changes GitHub App permissions, grants repository access, 
 - The app does not receive immediate GitHub authorization revocation webhooks; it detects invalidation at the next token-lifecycle validation.
 - User-supplied task/context, repository text, model output, and workflow content remain untrusted. No prompt instruction can grant tools or permissions.
 - Local Ollama inference has hardware, electricity, storage, and model-license implications even though no cloud API fee is incurred.
-- No installer/update mechanism, backup/export, or full production hardening is included in this review.
+- A per-user Inno Setup build script and manual update policy are being added, but the installer compile has not yet been validated in CI; the installer is unsigned and there is no automatic updater. Backup/export and full production hardening remain outstanding.
 
 ## Validation performed
 

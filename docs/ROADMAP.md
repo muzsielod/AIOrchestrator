@@ -65,7 +65,7 @@
 
 ## Phase 6 — Release hardening
 - [x] Security and permission review, including Git process output caps, GitHub permission boundaries, cost/approval limitations, and documentation reconciliation (PR #36).
-- Automated tests.
+- [x] Automated tests: Linux and Windows test suites plus WinUI build are required CI checks; latest verified suite contains 212 tests.
 - Installer and update strategy.
 - Backup/export and recovery.
 - Documentation.
