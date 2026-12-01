@@ -25,7 +25,7 @@ function Get-ProductRegistration {
     if (-not (Test-Path -LiteralPath $uninstallRoot)) { return $null }
     foreach ($key in Get-ChildItem -LiteralPath $uninstallRoot -ErrorAction SilentlyContinue) {
         $entry = Get-ItemProperty -LiteralPath $key.PSPath -ErrorAction SilentlyContinue
-        if ($entry.DisplayName -eq 'AI Orchestrator') { return $entry }
+        if ($entry.DisplayName -like 'AI Orchestrator*') { return $entry }
     }
     return $null
 }
