@@ -149,8 +149,6 @@ public sealed class ProviderInvocationCoordinatorTests
         registry.Register(provider);
         var candidate = Candidate(CostClass.Paid);
         var accounts = new FakeAccountStore([candidate.Account!]);
-        var coordinator = new ProviderInvocationCoordinator(
-            registry, new InMemoryApprovalService(), accounts, new FixedCredentialProbe(true));
         var action = CreateAction();
         var approvals = new InMemoryApprovalService();
         await approvals.RequestApprovalAsync(action, CancellationToken.None);
