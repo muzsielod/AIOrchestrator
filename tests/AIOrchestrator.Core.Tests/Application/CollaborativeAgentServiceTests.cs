@@ -21,7 +21,7 @@ public sealed class CollaborativeAgentServiceTests
             "Plan output", "Implementation proposal", "Review findings", "Test matrix");
         var service = new CollaborativeAgentService(executor);
 
-        var turns = await CollectAsync(service.RunAsync("qwen-local", "Build a bounded feature.", CancellationToken.None));
+        var turns = await CollectAsync(service.RunAsync("qwen-local", "Build a bounded feature.", CancellationToken.None, "Architecture: modular monolith; .NET 10; local-first."));
 
         Assert.Equal(new[]
         {
@@ -38,6 +38,8 @@ public sealed class CollaborativeAgentServiceTests
         Assert.Contains("Implementation proposal", executor.Requests[2].UserPrompt);
         Assert.Contains("Review findings", executor.Requests[3].UserPrompt);
         Assert.Contains("Tester role", executor.Requests[3].SystemPrompt);
+        Assert.All(executor.Requests, request => Assert.Contains("Architecture: modular monolith", request.UserPrompt));
+        Assert.All(executor.Requests, request => Assert.Contains("sharedProjectContext", request.UserPrompt));
     }
 
     [Fact]
@@ -92,6 +94,20 @@ public sealed class CollaborativeAgentServiceTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             await iterator.MoveNextAsync());
         Assert.Single(executor.Requests);
+    }
+
+
+    [Fact]
+    public async Task RejectsOversizedSharedProjectContextBeforeModelInvocation()
+    {
+        var executor = new FakeExecutor(LocalModel, "unused");
+        var service = new CollaborativeAgentService(executor);
+
+        await Assert.ThrowsAsync<ArgumentException>(async () =>
+            await CollectAsync(service.RunAsync("qwen-local", "Do work.", CancellationToken.None,
+                new string('x', 4_001))));
+
+        Assert.Empty(executor.Requests);
     }
 
     private static async Task<IReadOnlyList<CollaborativeAgentTurn>> CollectAsync(

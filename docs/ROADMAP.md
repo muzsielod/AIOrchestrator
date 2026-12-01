@@ -60,7 +60,7 @@
 ## Phase 5 — Collaborative agents
 - [x] Planner, implementer, reviewer and tester roles with explicit non-executing responsibilities.
 - [x] Bounded four-role sequence and per-role/overall token and output budgets; local FreeOnly route only.
-- [ ] Shared project context beyond the task and bounded prior role outputs.
+- [x] Optional user-supplied shared project context, bounded to 4,000 characters and passed identically to all roles; no automatic repository indexing.
 - [x] Ephemeral per-role trace and user cancellation; no automatic retries or later-role execution after cancellation.
 
 ## Phase 6 — Release hardening
