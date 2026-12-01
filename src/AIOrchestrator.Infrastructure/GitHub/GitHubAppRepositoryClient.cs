@@ -19,6 +19,11 @@ public sealed record GitHubRepositoryContentEntry(
 public sealed record GitHubRepositoryFile(
     string Name, string Path, string Sha, long Size, string TextContent);
 
+public sealed class GitHubWorkflowDispatchValidationException : InvalidOperationException
+{
+    public GitHubWorkflowDispatchValidationException() : base("GitHub rejected the workflow dispatch request. Confirm the workflow has a workflow_dispatch trigger and the selected ref exists.") { }
+}
+
 public sealed record GitHubPullRequestCreationResult(
     int Number, string HtmlUrl, string Title, string HeadBranch, string BaseBranch);
 
@@ -138,6 +143,84 @@ public sealed class GitHubAppRepositoryClient : IDisposable
             throw new InvalidDataException("GitHub returned pull request metadata that did not match the approved request.");
 
         return new GitHubPullRequestCreationResult(number, uri.AbsoluteUri, returnedTitle, head, baseRef);
+    }
+
+
+    /// <summary>
+    /// Dispatches a workflow by its file name to one explicitly selected branch or tag.
+    /// The caller must consume a one-use approval before invoking this remote write.
+    /// </summary>
+    public async Task DispatchWorkflowAsync(
+        string accessToken,
+        string repositoryFullName,
+        string workflowFile,
+        string gitRef,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(accessToken) || accessToken.Length > 4096 ||
+            accessToken.Any(ch => ch < '!' || ch > '~'))
+            throw new InvalidDataException("The GitHub access token is invalid.");
+        var repositoryParts = ValidateRepositoryFullName(repositoryFullName);
+        var workflowName = ValidateWorkflowFile(workflowFile);
+        ValidateBranchName(gitRef, nameof(gitRef));
+
+        var path = $"/repos/{Uri.EscapeDataString(repositoryParts[0])}/{Uri.EscapeDataString(repositoryParts[1])}/actions/workflows/{Uri.EscapeDataString(workflowName)}/dispatches";
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("https://api.github.com" + path));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        request.Content = new StringContent(
+            JsonSerializer.Serialize(new { @ref = gitRef }),
+            Encoding.UTF8, "application/json");
+
+        using var response = await _http.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+            throw new GitHubRepositoryUnauthorizedException();
+        if (response.StatusCode == HttpStatusCode.Forbidden)
+        {
+            if (response.Headers.RetryAfter is not null ||
+                (response.Headers.TryGetValues("X-RateLimit-Remaining", out var remaining) &&
+                 remaining.Any(value => value == "0")))
+                throw new HttpRequestException("GitHub rate-limited the workflow dispatch request. The one-use approval was consumed; inspect Actions before requesting another attempt.");
+            throw new GitHubRepositoryWritePermissionException();
+        }
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            throw new GitHubRepositoryNotFoundException();
+        if (response.StatusCode == HttpStatusCode.UnprocessableEntity)
+            throw new GitHubWorkflowDispatchValidationException();
+        if ((int)response.StatusCode == 429 || (int)response.StatusCode >= 500)
+            throw new HttpRequestException($"GitHub workflow dispatch is temporarily unavailable (HTTP {(int)response.StatusCode}). The one-use approval was consumed; inspect Actions before requesting another attempt.");
+        if (response.StatusCode != HttpStatusCode.NoContent)
+            throw new InvalidOperationException($"GitHub workflow dispatch failed (HTTP {(int)response.StatusCode}).");
+    }
+
+    private static string[] ValidateRepositoryFullName(string? repositoryFullName)
+    {
+        if (string.IsNullOrWhiteSpace(repositoryFullName) || repositoryFullName.Length > 300)
+            throw new ArgumentException("Repository full name is invalid.", nameof(repositoryFullName));
+        var parts = repositoryFullName.Split('/');
+        if (parts.Length != 2 || parts.Any(part =>
+                string.IsNullOrWhiteSpace(part) || part.Length > 100 ||
+                !part.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.')))
+            throw new ArgumentException("Repository full name must be a valid owner/repository identifier.", nameof(repositoryFullName));
+        return parts;
+    }
+
+    private static string ValidateWorkflowFile(string? workflowFile)
+    {
+        const string prefix = ".github/workflows/";
+        if (string.IsNullOrWhiteSpace(workflowFile) ||
+            !workflowFile.StartsWith(prefix, StringComparison.Ordinal) ||
+            workflowFile.Length > 200)
+            throw new ArgumentException("Use a workflow file under .github/workflows/.", nameof(workflowFile));
+        var fileName = workflowFile[prefix.Length..];
+        if (fileName.Contains('/') || fileName.Contains('\\') ||
+            !(fileName.EndsWith(".yml", StringComparison.OrdinalIgnoreCase) ||
+              fileName.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase)) ||
+            fileName.Any(ch => !(char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.')) ||
+            fileName.StartsWith(".", StringComparison.Ordinal) ||
+            fileName.Contains("..", StringComparison.Ordinal))
+            throw new ArgumentException("Workflow must be a single .yml or .yaml file directly under .github/workflows/.", nameof(workflowFile));
+        return fileName;
     }
 
     private static void ValidateBranchName(string? branchName, string parameterName)

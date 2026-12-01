@@ -9,7 +9,7 @@ namespace AIOrchestrator.Application.Accounts;
 /// Lists only installations and repositories the connected user token can access.
 /// Every discovery page is preceded by a fresh GET /user token-lifecycle validation.
 /// </summary>
-public sealed class GitHubAppRepositoryDiscoveryService : IGitHubRepositoryCloneContext, IGitHubPullRequestContext
+public sealed class GitHubAppRepositoryDiscoveryService : IGitHubRepositoryCloneContext, IGitHubPullRequestContext, IGitHubWorkflowDispatchContext
 {
     private const int MaximumPages = 20;
     private readonly IProviderAccountStore _accounts;

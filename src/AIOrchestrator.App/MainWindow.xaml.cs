@@ -306,6 +306,42 @@ public sealed partial class MainWindow : Window
         finally
         {
             PrepareGitHubPullRequestButton.IsEnabled = _selectedGitHubRepository is not null;
+            PrepareGitHubWorkflowDispatchButton.IsEnabled = _selectedGitHubRepository is not null;
+        }
+    }
+
+
+    private async void OnPrepareGitHubWorkflowDispatchClick(object sender, RoutedEventArgs e) =>
+        await PrepareGitHubWorkflowDispatchAsync();
+
+    private async Task PrepareGitHubWorkflowDispatchAsync()
+    {
+        if (_runtime is null || _selectedGitHubRepository is null)
+        {
+            GitHubWorkflowDispatchStatusText.Text = "Select a GitHub repository first.";
+            return;
+        }
+
+        PrepareGitHubWorkflowDispatchButton.IsEnabled = false;
+        GitHubWorkflowDispatchStatusText.Text = "Validating workflow file and ref, then saving an exact one-use approval…";
+        try
+        {
+            var approval = await _runtime.GitHubWorkflowDispatches.RequestApprovalAsync(
+                GitHubWorkflowFileBox.Text, GitHubWorkflowRefBox.Text, CancellationToken.None);
+            GitHubWorkflowDispatchStatusText.Text =
+                $"Workflow dispatch approval {approval.ActionId:D} created for {_selectedGitHubRepository.FullName}. " +
+                "No workflow has been started. Review the target and cost warning in Approval center.";
+            await RefreshApprovalsAsync();
+            SelectNavigationItem("approvals");
+        }
+        catch (Exception exception)
+        {
+            GitHubWorkflowDispatchStatusText.Text = "No workflow dispatch was sent. The approval proposal could not be prepared.";
+            ShowError("Could not prepare workflow dispatch approval", exception.Message);
+        }
+        finally
+        {
+            PrepareGitHubWorkflowDispatchButton.IsEnabled = _selectedGitHubRepository is not null;
         }
     }
 
@@ -362,6 +398,7 @@ public sealed partial class MainWindow : Window
             if (repositoryChanged || string.IsNullOrWhiteSpace(GitHubPushBranchBox.Text))
                 GitHubPushBranchBox.Text = selection.DefaultBranch ?? string.Empty;
             PrepareGitHubPullRequestButton.IsEnabled = true;
+            PrepareGitHubWorkflowDispatchButton.IsEnabled = true;
             _githubCurrentPath = string.Empty;
             GitHubRepositoryContentsList.Items.Clear();
             GitHubRepositoryFilePreview.Text = string.Empty;
@@ -396,6 +433,7 @@ public sealed partial class MainWindow : Window
             {
                 _selectedGitHubRepository = null;
                 PrepareGitHubPullRequestButton.IsEnabled = false;
+                PrepareGitHubWorkflowDispatchButton.IsEnabled = false;
                 PrepareGitHubPushButton.IsEnabled = false;
                 GitHubPullRequestStatusText.Text = "Select a connected GitHub repository to prepare a pull request.";
                 GitHubRepositoryDiscoveryStatus.Text = "No repository selected.";
@@ -1968,6 +2006,7 @@ public sealed partial class MainWindow : Window
             {
                 ProposedActionKind.CreatePullRequest => GitHubApprovedPullRequestService.FormatApprovalSummary(record),
                 ProposedActionKind.PushCommit => GitHubApprovedPushService.FormatApprovalSummary(record),
+                ProposedActionKind.DispatchWorkflow => GitHubApprovedWorkflowDispatchService.FormatApprovalSummary(record),
                 _ => record.Summary ?? "No summary supplied."
             },
             TextWrapping = TextWrapping.Wrap
@@ -2008,11 +2047,12 @@ public sealed partial class MainWindow : Window
         }
         var isPullRequest = pendingRecord.ActionKind == ProposedActionKind.CreatePullRequest;
         var isPushCommit = pendingRecord.ActionKind == ProposedActionKind.PushCommit;
+        var isWorkflowDispatch = pendingRecord.ActionKind == ProposedActionKind.DispatchWorkflow;
         var dialog = new ContentDialog
         {
             XamlRoot = RootNavigation.XamlRoot,
             Title = approve
-                ? isPullRequest ? "Create this pull request?" : isPushCommit ? "Push this local commit?" : "Approve this exact action?"
+                ? isPullRequest ? "Create this pull request?" : isPushCommit ? "Push this local commit?" : isWorkflowDispatch ? "Dispatch this workflow?" : "Approve this exact action?"
                 : "Reject this action?",
             Content = approve
                 ? isPullRequest
@@ -2026,7 +2066,14 @@ public sealed partial class MainWindow : Window
                           "Approving consumes this one-use authorization and attempts one non-force push to exactly one branch. " +
                           "It requires Contents: write. No branch deletion, tags, force update, or workflow dispatch is included. " +
                           "If the result is unclear, inspect the remote branch before requesting another attempt."
-                        : "This records approval for the exact action fingerprint in the request. It does not approve future or modified actions."
+                        : isWorkflowDispatch
+                            ? GitHubApprovedWorkflowDispatchService.FormatApprovalSummary(pendingRecord) + Environment.NewLine + Environment.NewLine +
+                              $"Repository: {pendingRecord.Target}" + Environment.NewLine +
+                              "Approving consumes this one-use authorization and sends one workflow_dispatch request. It requires Actions: write. " +
+                              "This may consume billable GitHub Actions minutes or trigger paid third-party services. The app cannot verify your quota, billing settings, or spending limits. " +
+                              "Only proceed if you have checked those settings and explicitly accept any resulting charges. No workflow inputs or secrets are sent. " +
+                              "If the result is unclear, inspect GitHub Actions before requesting another attempt."
+                            : "This records approval for the exact action fingerprint in the request. It does not approve future or modified actions."
                 : "This permanently rejects the pending action. It cannot be re-approved.",
             PrimaryButtonText = approve ? "Approve" : "Reject",
             CloseButtonText = "Cancel",
@@ -2058,6 +2105,14 @@ public sealed partial class MainWindow : Window
                             : $" · observed remote tip: {pushed.RemoteHeadAfterPush ?? "unavailable"}; inspect GitHub before another push");
                     StatusBar.IsOpen = true;
                 }
+                else if (decision.ActionKind == ProposedActionKind.DispatchWorkflow)
+                {
+                    await _runtime.GitHubWorkflowDispatches.ExecuteApprovedAsync(decision, CancellationToken.None);
+                    StatusBar.Severity = InfoBarSeverity.Success;
+                    StatusBar.Title = "Workflow dispatch accepted";
+                    StatusBar.Message = "GitHub accepted the dispatch request. Check the repository's Actions tab for the run; no job completion is implied.";
+                    StatusBar.IsOpen = true;
+                }
                 else
                 {
                     StatusBar.Severity = InfoBarSeverity.Success;
@@ -2079,7 +2134,8 @@ public sealed partial class MainWindow : Window
         catch (Exception exception)
         {
             ShowError(isPullRequest ? "Could not create pull request" :
-                isPushCommit ? "Could not complete approved commit push" : "Could not record decision", exception.Message);
+                isPushCommit ? "Could not complete approved commit push" :
+                isWorkflowDispatch ? "Could not dispatch GitHub workflow" : "Could not record decision", exception.Message);
         }
     }
 
