@@ -60,24 +60,67 @@ public sealed class ProviderRoutingPlanTests
             RemainingQuota = 3,
             QuotaConfidence = QuotaConfidence.Verified
         };
-        var uncertainFreeTier = Candidate("uncertain-tier", "model", CostClass.FreeTierWithLimits) with
-        {
-            RemainingQuota = 50,
-            QuotaConfidence = QuotaConfidence.Estimated
-        };
         var paid = Candidate("paid", "model", CostClass.Paid);
 
         var plan = _router.Plan(
             Requirements(),
-            [paid, uncertainFreeTier, verifiedFreeTier],
+            [paid, verifiedFreeTier],
             UsagePolicyMode.AskBeforePaid);
 
         var automatic = Assert.Single(plan.AutomaticFallbackCandidates);
         Assert.Equal("free-tier", automatic.Candidate.Model.ProviderId);
-        Assert.Single(plan.ApprovalRequiredCandidates);
-        Assert.Equal("paid", plan.ApprovalRequiredCandidates[0].Candidate.Model.ProviderId);
-        Assert.Single(plan.RejectedCandidates);
-        Assert.Contains("cannot be verified", plan.RejectedCandidates[0], StringComparison.OrdinalIgnoreCase);
+        var approvalOnly = Assert.Single(plan.ApprovalRequiredCandidates);
+        Assert.Equal("paid", approvalOnly.Candidate.Model.ProviderId);
+        Assert.Empty(plan.RejectedCandidates);
+    }
+
+    [Fact]
+    public void FreeOnly_RejectsFreeTierWithoutVerifiedPositiveQuota()
+    {
+        var estimatedQuota = Candidate("estimated-tier", "model", CostClass.FreeTierWithLimits) with
+        {
+            RemainingQuota = 50,
+            QuotaConfidence = QuotaConfidence.Estimated
+        };
+        var exhaustedQuota = Candidate("exhausted-tier", "model", CostClass.FreeTierWithLimits) with
+        {
+            RemainingQuota = 0,
+            QuotaConfidence = QuotaConfidence.Verified
+        };
+
+        var plan = _router.Plan(
+            Requirements(),
+            [estimatedQuota, exhaustedQuota],
+            UsagePolicyMode.FreeOnly);
+
+        Assert.Empty(plan.AutomaticFallbackCandidates);
+        Assert.Empty(plan.ApprovalRequiredCandidates);
+        Assert.Equal(2, plan.RejectedCandidates.Count);
+        Assert.Contains(plan.RejectedCandidates, reason => reason.Contains("cannot be verified", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void AutomaticFallbacks_AreOrderedByVerifiedFreeQuotaThenStableProviderId()
+    {
+        var largerQuota = Candidate("provider-b", "model", CostClass.FreeTierWithLimits) with
+        {
+            RemainingQuota = 20,
+            QuotaConfidence = QuotaConfidence.Verified
+        };
+        var smallerQuota = Candidate("provider-a", "model", CostClass.FreeTierWithLimits) with
+        {
+            RemainingQuota = 5,
+            QuotaConfidence = QuotaConfidence.Verified
+        };
+
+        var plan = _router.Plan(
+            Requirements(),
+            [smallerQuota, largerQuota],
+            UsagePolicyMode.FreeOnly);
+
+        Assert.Equal(
+            new[] { "provider-b", "provider-a" },
+            plan.AutomaticFallbackCandidates.Select(option => option.Candidate.Model.ProviderId));
     }
 
     [Fact]
