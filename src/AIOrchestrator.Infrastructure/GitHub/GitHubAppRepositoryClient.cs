@@ -13,6 +13,12 @@ public sealed record GitHubAppRepository(
     long Id, string Name, string FullName, bool IsPrivate,
     string? Description, string? DefaultBranch);
 
+public sealed record GitHubRepositoryContentEntry(
+    string Name, string Path, string Type, long Size, string Sha);
+
+public sealed record GitHubRepositoryFile(
+    string Name, string Path, string Sha, long Size, string TextContent);
+
 /// <summary>Read-only GitHub App installation and repository discovery using a user access token.</summary>
 public sealed class GitHubAppRepositoryClient : IDisposable
 {
@@ -82,6 +88,122 @@ public sealed class GitHubAppRepositoryClient : IDisposable
         return results;
     }
 
+    public async Task<IReadOnlyList<GitHubRepositoryContentEntry>> ListRepositoryDirectoryAsync(
+        string accessToken, string repositoryFullName, string path, CancellationToken cancellationToken)
+    {
+        var requestPath = BuildContentsApiPath(repositoryFullName, path);
+        var body = await GetJsonBodyAsync(accessToken, requestPath, 512 * 1024, cancellationToken)
+            .ConfigureAwait(false);
+        using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 32 });
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("The selected GitHub path is not a directory.");
+
+        var results = new List<GitHubRepositoryContentEntry>();
+        foreach (var item in document.RootElement.EnumerateArray())
+        {
+            if (results.Count >= 100)
+                throw new InvalidDataException("GitHub returned more than 100 directory entries.");
+            var name = RequiredString(item, "name", 255);
+            var entryPath = RequiredString(item, "path", 1024);
+            var type = RequiredString(item, "type", 16);
+            if (type is not ("file" or "dir"))
+                continue;
+            var size = RequiredInt64AllowZero(item, "size");
+            var sha = RequiredString(item, "sha", 64);
+            results.Add(new GitHubRepositoryContentEntry(name, entryPath, type, size, sha));
+        }
+        return results.OrderBy(item => item.Type == "dir" ? 0 : 1)
+            .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    public async Task<GitHubRepositoryFile> ReadRepositoryFileAsync(
+        string accessToken, string repositoryFullName, string path, CancellationToken cancellationToken)
+    {
+        var requestPath = BuildContentsApiPath(repositoryFullName, path);
+        var body = await GetJsonBodyAsync(accessToken, requestPath, 512 * 1024, cancellationToken)
+            .ConfigureAwait(false);
+        using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 16 });
+        var item = document.RootElement;
+        if (RequiredString(item, "type", 16) != "file")
+            throw new InvalidDataException("The selected GitHub path is not a file.");
+
+        var name = RequiredString(item, "name", 255);
+        var returnedPath = RequiredString(item, "path", 1024);
+        var sha = RequiredString(item, "sha", 64);
+        var size = RequiredInt64AllowZero(item, "size");
+        if (size > 256 * 1024)
+            throw new InvalidDataException("This file exceeds the 256 KiB preview limit.");
+        if (OptionalString(item, "encoding", 16) != "base64")
+            throw new InvalidDataException("GitHub did not return a supported base64 text-file representation.");
+        var encoded = RequiredString(item, "content", 400 * 1024);
+        var compact = string.Concat(encoded.Where(ch => !char.IsWhiteSpace(ch)));
+        byte[] bytes;
+        try { bytes = Convert.FromBase64String(compact); }
+        catch (FormatException) { throw new InvalidDataException("GitHub returned malformed file content."); }
+        if (bytes.Length > 256 * 1024 || bytes.LongLength != size)
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
+            throw new InvalidDataException("GitHub returned file content with an unexpected size.");
+        }
+
+        try
+        {
+            if (bytes.AsSpan().Contains((byte)0))
+                throw new InvalidDataException("Binary files cannot be previewed in the text browser.");
+            string text;
+            try { text = new UTF8Encoding(false, true).GetString(bytes); }
+            catch (DecoderFallbackException)
+            { throw new InvalidDataException("Only valid UTF-8 text files can be previewed."); }
+            return new GitHubRepositoryFile(name, returnedPath, sha, size, text);
+        }
+        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
+    }
+
+    private async Task<string> GetJsonBodyAsync(
+        string accessToken, string path, int maximumBytes, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(accessToken) || accessToken.Length > 4096 ||
+            accessToken.Any(ch => ch < '!' || ch > '~'))
+            throw new InvalidDataException("The GitHub access token is invalid.");
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("https://api.github.com" + path));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var response = await _http.SendAsync(request,
+            HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        var body = await ReadBoundedAsync(response, cancellationToken, maximumBytes).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+            throw new GitHubRepositoryUnauthorizedException();
+        if (response.StatusCode == HttpStatusCode.Forbidden)
+            throw new GitHubRepositoryAccessException();
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            throw new GitHubRepositoryNotFoundException();
+        if ((int)response.StatusCode == 429 || (int)response.StatusCode >= 500)
+            throw new HttpRequestException($"GitHub repository browsing is temporarily unavailable (HTTP {(int)response.StatusCode}).");
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"GitHub repository browsing failed (HTTP {(int)response.StatusCode}).");
+        return body;
+    }
+
+    private static string BuildContentsApiPath(string repositoryFullName, string path)
+    {
+        if (string.IsNullOrWhiteSpace(repositoryFullName) || repositoryFullName.Length > 300 ||
+            repositoryFullName.Any(char.IsControl))
+            throw new ArgumentException("Repository full name is invalid.", nameof(repositoryFullName));
+        var repositoryParts = repositoryFullName.Split('/');
+        if (repositoryParts.Length != 2 || repositoryParts.Any(string.IsNullOrWhiteSpace))
+            throw new ArgumentException("Repository full name must be owner/repository.", nameof(repositoryFullName));
+
+        var result = $"/repos/{Uri.EscapeDataString(repositoryParts[0])}/{Uri.EscapeDataString(repositoryParts[1])}/contents";
+        if (string.IsNullOrEmpty(path)) return result;
+        if (path.Length > 1024 || path.StartsWith('/', StringComparison.Ordinal) ||
+            path.Contains('\\') || path.Any(char.IsControl))
+            throw new ArgumentException("Repository path is invalid.", nameof(path));
+        var segments = path.Split('/');
+        if (segments.Any(segment => string.IsNullOrWhiteSpace(segment) || segment is "." or ".."))
+            throw new ArgumentException("Repository path contains an invalid segment.", nameof(path));
+        return result + "/" + string.Join("/", segments.Select(Uri.EscapeDataString));
+    }
+
     private static GitHubAppInstallation ParseInstallation(JsonElement item)
     {
         var id = RequiredInt64(item, "id");
@@ -133,6 +255,13 @@ public sealed class GitHubAppRepositoryClient : IDisposable
         return number;
     }
 
+    private static long RequiredInt64AllowZero(JsonElement item, string name)
+    {
+        if (!item.TryGetProperty(name, out var value) || !value.TryGetInt64(out var number) || number < 0)
+            throw new InvalidDataException($"GitHub returned an invalid {name}.");
+        return number;
+    }
+
     private static string RequiredString(JsonElement item, string name, int maximumLength)
     {
         var value = OptionalString(item, name, maximumLength);
@@ -153,7 +282,7 @@ public sealed class GitHubAppRepositoryClient : IDisposable
         return text;
     }
 
-    private static async Task<string> ReadBoundedAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    private static async Task<string> ReadBoundedAsync(HttpResponseMessage response, CancellationToken cancellationToken, int maximumBytes = MaximumResponseBytes)
     {
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var output = new MemoryStream();
@@ -164,7 +293,7 @@ public sealed class GitHubAppRepositoryClient : IDisposable
             {
                 var count = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
                 if (count == 0) break;
-                if (output.Length + count > MaximumResponseBytes)
+                if (output.Length + count > maximumBytes)
                     throw new InvalidDataException("GitHub returned an oversized discovery response.");
                 await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
             }
