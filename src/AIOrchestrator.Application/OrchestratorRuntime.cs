@@ -41,7 +41,8 @@ public sealed class OrchestratorRuntime : IDisposable
         ProviderAccountConnectionService? githubCopilotAccountConnection,
         GitHubAppConnectionService githubAppConnection,
         GitHubAppDeviceFlowClient githubAppDeviceFlow,
-        GitHubAppRepositoryClient githubAppRepositoryClient)
+        GitHubAppRepositoryClient githubAppRepositoryClient,
+        IGitHubRepositorySelectionStore githubRepositorySelectionStore)
     {
         Accounts = accounts;
         Secrets = secrets;
@@ -75,7 +76,7 @@ public sealed class OrchestratorRuntime : IDisposable
         _githubAppTokens = new GitHubAppTokenLifecycleService(accounts, secrets, githubAppDeviceFlow);
         _githubAppRepositoryClient = githubAppRepositoryClient;
         GitHubRepositories = new GitHubAppRepositoryDiscoveryService(
-            accounts, secrets, _githubAppTokens, _githubAppRepositoryClient);
+            accounts, secrets, _githubAppTokens, _githubAppRepositoryClient, githubRepositorySelectionStore);
     }
 
     public IProviderAccountStore Accounts { get; }
@@ -161,6 +162,7 @@ public sealed class OrchestratorRuntime : IDisposable
         var githubAppDeviceFlow = new GitHubAppDeviceFlowClient();
         var githubAppConnection = new GitHubAppConnectionService(accounts, secrets, githubAppDeviceFlow);
         var githubAppRepositoryClient = new GitHubAppRepositoryClient();
+        var githubRepositorySelectionStore = new SqliteGitHubRepositorySelectionStore(database);
 
         // The default worker is enabled only for the local Ollama route, whose probe is
         // read-only and whose executor always re-enters LocalTaskExecutionService in FreeOnly.
@@ -195,7 +197,7 @@ public sealed class OrchestratorRuntime : IDisposable
             resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
             geminiDeveloperApiConnection, googleCloudBillingConnection, googleCloudOAuth,
             googleCloudBillingReader, operationalLogger, copilotConnection,
-            githubAppConnection, githubAppDeviceFlow, githubAppRepositoryClient);
+            githubAppConnection, githubAppDeviceFlow, githubAppRepositoryClient, githubRepositorySelectionStore);
         try
         {
             operationalLogger.WriteAsync(new OperationalLogEvent(Guid.NewGuid(),
