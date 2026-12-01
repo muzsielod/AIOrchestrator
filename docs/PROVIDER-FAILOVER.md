@@ -8,6 +8,8 @@ Only routes that the billing evaluator classified as AllowedFree appear in the a
 
 Local endpoints are explicitly identified as local candidates and remain separate from cloud-account evidence.
 
+Immediately before dispatch, the coordinator reloads the persisted connected account and checks that its provider, authentication kind, and opaque secret reference still match the candidate. It then asks a read-only credential-availability probe to verify the current OS-vault secret and refreshes provider health. Account-store failures, missing credentials, account changes, or probe failures stop the invocation. The default secret-store probe deliberately denies externally managed Official CLI references; those require a separate provider-specific verifier.
+
 ## Dispatch classification
 
 Every adapter that wants automatic failover must use ProviderInvocationException and make a conservative dispatch classification:
