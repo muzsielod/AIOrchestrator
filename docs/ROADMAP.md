@@ -49,9 +49,9 @@
 - [x] Refresh rotating GitHub user-token pairs and explicitly validate identity; classify invalid authorization separately from transient/access-restriction failures.
 - [ ] Require a successful token-lifecycle preflight immediately before every repository API request; add server-side webhook handling only if a trusted receiver is introduced.
 - [x] Discover GitHub App installations and let the user explicitly select a repository (read-only metadata; session-scoped selection).
-- [ ] Selected private repository access.
-- [ ] Read-only repository browser.
-- [ ] Local clone and disposable worktrees.
+- [x] Persist one explicitly selected GitHub repository (metadata only; no credentials in SQLite).
+- [x] Read-only repository browser for directories and bounded UTF-8 text previews (Contents: read only).
+- [x] Local HTTPS read-only bare clone with transient GitHub App token handling and application-managed detached disposable worktrees; dirty/ignored worktrees cannot be removed.
 - [ ] Diff preview and test runner.
 - [ ] Approval-controlled push, PR and workflow dispatch.
 

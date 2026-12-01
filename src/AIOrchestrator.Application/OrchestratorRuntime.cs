@@ -12,6 +12,7 @@ using AIOrchestrator.Core.Routing;
 using AIOrchestrator.Infrastructure.Diagnostics;
 using AIOrchestrator.Infrastructure.GoogleCloud;
 using AIOrchestrator.Infrastructure.GitHub;
+using AIOrchestrator.Infrastructure.Git;
 using AIOrchestrator.Infrastructure.Persistence;
 using AIOrchestrator.Infrastructure.Providers;
 using AIOrchestrator.Infrastructure.Security;
@@ -41,7 +42,10 @@ public sealed class OrchestratorRuntime : IDisposable
         ProviderAccountConnectionService? githubCopilotAccountConnection,
         GitHubAppConnectionService githubAppConnection,
         GitHubAppDeviceFlowClient githubAppDeviceFlow,
-        GitHubAppRepositoryClient githubAppRepositoryClient)
+        GitHubAppRepositoryClient githubAppRepositoryClient,
+        IGitHubRepositorySelectionStore githubRepositorySelectionStore,
+        IGitCommandRunner gitCommandRunner,
+        string githubWorkspaceRoot)
     {
         Accounts = accounts;
         Secrets = secrets;
@@ -75,7 +79,9 @@ public sealed class OrchestratorRuntime : IDisposable
         _githubAppTokens = new GitHubAppTokenLifecycleService(accounts, secrets, githubAppDeviceFlow);
         _githubAppRepositoryClient = githubAppRepositoryClient;
         GitHubRepositories = new GitHubAppRepositoryDiscoveryService(
-            accounts, secrets, _githubAppTokens, _githubAppRepositoryClient);
+            accounts, secrets, _githubAppTokens, _githubAppRepositoryClient, githubRepositorySelectionStore);
+        GitHubLocalWorkspaces = new GitHubLocalWorkspaceService(
+            GitHubRepositories, gitCommandRunner, githubWorkspaceRoot);
     }
 
     public IProviderAccountStore Accounts { get; }
@@ -100,6 +106,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public GitHubAppConnectionService GitHubAppConnection { get; }
     public GitHubAppTokenLifecycleService GitHubAppTokens => _githubAppTokens;
     public GitHubAppRepositoryDiscoveryService GitHubRepositories { get; }
+    public GitHubLocalWorkspaceService GitHubLocalWorkspaces { get; }
     public LocalTaskExecutionService LocalTasks { get; }
     public ChatTaskService ChatTasks { get; }
     public GeminiDeveloperApiConnectionService GeminiDeveloperApiConnection { get; }
@@ -161,6 +168,8 @@ public sealed class OrchestratorRuntime : IDisposable
         var githubAppDeviceFlow = new GitHubAppDeviceFlowClient();
         var githubAppConnection = new GitHubAppConnectionService(accounts, secrets, githubAppDeviceFlow);
         var githubAppRepositoryClient = new GitHubAppRepositoryClient();
+        var githubRepositorySelectionStore = new SqliteGitHubRepositorySelectionStore(database);
+        IGitCommandRunner gitCommandRunner = new GitCommandRunner();
 
         // The default worker is enabled only for the local Ollama route, whose probe is
         // read-only and whose executor always re-enters LocalTaskExecutionService in FreeOnly.
@@ -195,7 +204,8 @@ public sealed class OrchestratorRuntime : IDisposable
             resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
             geminiDeveloperApiConnection, googleCloudBillingConnection, googleCloudOAuth,
             googleCloudBillingReader, operationalLogger, copilotConnection,
-            githubAppConnection, githubAppDeviceFlow, githubAppRepositoryClient);
+            githubAppConnection, githubAppDeviceFlow, githubAppRepositoryClient, githubRepositorySelectionStore,
+            gitCommandRunner, Path.Combine(root, "Workspaces", "GitHub"));
         try
         {
             operationalLogger.WriteAsync(new OperationalLogEvent(Guid.NewGuid(),
