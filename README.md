@@ -59,3 +59,13 @@ The Usage & quotas page presents the official read-only Copilot quota snapshot w
 Other implemented foundations include .NET 10 Core/Application/Infrastructure layers, WinUI 3 approval center, provider-account metadata, versioned SQLite persistence and audit history, Windows Credential Manager, DPAPI-protected task checkpoints, and secret-redacted local operational logging. GitHub Copilot CLI authentication delegates sign-in to the official CLI but does not enable Copilot inference or quota consumption.
 
 See docs/ for the detailed design decisions and security requirements.
+
+## Disclaimer
+
+**Development status and validation.** AI Orchestrator is a work in progress. Provider integrations, authentication boundaries, routing, cost and quota reporting, persistence, approval enforcement, GitHub operations, and local-machine actions have not been comprehensively validated across providers, accounts, Windows configurations, or failure conditions. Passing automated tests does not establish security, correctness, or production readiness.
+
+**Operational risk.** Use only after reviewing the source and testing in an isolated, disposable environment. Inspect every proposed command, code change, permission, provider request, and GitHub action before approving it. Do not give unattended agents access to production systems, valuable repositories, sensitive files, or credentials. Back up important data first. Model output, repository content, and external responses are untrusted and may be incorrect or malicious; they must never be treated as permission to act.
+
+**No warranty or liability.** This software is provided “AS IS”, without warranties or guarantees of any kind. To the fullest extent permitted by applicable law, the author and contributors disclaim responsibility and liability for loss or damage arising from its installation, use, misuse, failure, or inability to operate, including damage to computers, software, accounts, repositories, data, or other products. Nothing in this notice excludes liability that cannot lawfully be excluded.
+
+**Reuse and licensing.** Reuse, modification, and redistribution must comply with the repository's `LICENSE` and all applicable third-party licenses and notices. A public repository is not permission to disregard copyright, attribution, or license conditions.
