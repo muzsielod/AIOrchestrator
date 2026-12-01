@@ -22,7 +22,7 @@ LocalEndpoint candidates are explicitly marked as local and do not carry a cloud
 - Candidate health must be positively Available; unknown or degraded health is not eligible.
 - Credentials must be present, the provider must be user-enabled, and declared model capabilities/context must fit the task.
 
-The same BillingPolicyEvaluator is used by DefaultProviderRouter and ProviderInvocationCoordinator. The last-mile coordinator reloads the account record, checks that the account identity and credential reference still match the planned candidate, probes the current OS-vault credential, refreshes provider health, and repeats account/billing/quota checks immediately before dispatch. A stale plan cannot authorize a request after the account disconnects, a key is removed/replaced, or quota evidence expires. External Official CLI credentials remain unavailable to generic routing until a provider-specific read-only credential probe exists.
+The same BillingPolicyEvaluator is used by DefaultProviderRouter and ProviderInvocationCoordinator. The last-mile coordinator reloads the account record, checks that the account identity and credential reference still match the planned candidate, probes the current OS-vault credential, refreshes provider health and the exact model's cost/capability descriptor, and repeats account/billing/quota checks immediately before dispatch. A stale plan cannot authorize a request after the account disconnects, a key is removed/replaced, or quota evidence expires. External Official CLI credentials remain unavailable to generic routing until a provider-specific read-only credential probe exists.
 
 ## Current execution boundary
 
