@@ -26,6 +26,8 @@ public sealed partial class MainWindow : Window
     private bool _chatBusy;
     private CancellationTokenSource? _githubConnectionCancellation;
     private GitHubAppRepository? _selectedGitHubRepository;
+    private string _githubCurrentPath = string.Empty;
+    private bool _loadingGitHubDirectory;
 
     public MainWindow()
     {
@@ -47,6 +49,7 @@ public sealed partial class MainWindow : Window
             _runtime.WaitResumeWorker?.Start();
             await RefreshChatModelsAsync();
             await RefreshApprovalsAsync();
+            await RefreshGitHubRepositorySelectionAsync();
         }
         catch (Exception exception)
         {
@@ -182,14 +185,192 @@ public sealed partial class MainWindow : Window
     private void OnGitHubRepositorySelectionChanged(object sender, SelectionChangedEventArgs e) =>
         SelectGitHubRepositoryButton.IsEnabled = GitHubRepositoryPicker.SelectedItem is ComboBoxItem;
 
-    private void OnSelectGitHubRepositoryClick(object sender, RoutedEventArgs e)
+    private async void OnSelectGitHubRepositoryClick(object sender, RoutedEventArgs e) =>
+        await SaveGitHubRepositorySelectionAsync();
+
+    private async void OnOpenGitHubRepositoryBrowserClick(object sender, RoutedEventArgs e) =>
+        await OpenGitHubRepositoryBrowserAsync();
+
+    private async void OnClearGitHubRepositorySelectionClick(object sender, RoutedEventArgs e) =>
+        await ClearGitHubRepositorySelectionAsync();
+
+    private async void OnGitHubRepositoryBrowserUpClick(object sender, RoutedEventArgs e)
     {
-        if ((GitHubRepositoryPicker.SelectedItem as ComboBoxItem)?.Tag is not GitHubAppRepository repository)
+        var separator = _githubCurrentPath.LastIndexOf('/');
+        await LoadGitHubRepositoryDirectoryAsync(separator < 0 ? string.Empty : _githubCurrentPath[..separator]);
+    }
+
+    private async void OnGitHubRepositoryContentsSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingGitHubDirectory ||
+            (GitHubRepositoryContentsList.SelectedItem as ListViewItem)?.Tag is not GitHubRepositoryContentEntry entry)
             return;
-        _selectedGitHubRepository = repository;
-        GitHubRepositoryDiscoveryStatus.Text =
-            $"Selected for this app session: {_selectedGitHubRepository.FullName} · {(_selectedGitHubRepository.IsPrivate ? "Private" : "Public")}. " +
-            "Selection is local only; no repository content has been read or changed.";
+        if (entry.Type == "dir")
+            await LoadGitHubRepositoryDirectoryAsync(entry.Path);
+        else if (entry.Type == "file")
+            await ReadGitHubRepositoryFileAsync(entry.Path);
+    }
+
+    private async Task SaveGitHubRepositorySelectionAsync()
+    {
+        if (_runtime is null ||
+            (GitHubInstallationPicker.SelectedItem as ComboBoxItem)?.Tag is not GitHubAppInstallation installation ||
+            (GitHubRepositoryPicker.SelectedItem as ComboBoxItem)?.Tag is not GitHubAppRepository repository)
+            return;
+
+        SelectGitHubRepositoryButton.IsEnabled = false;
+        GitHubRepositoryDiscoveryStatus.Text = "Revalidating GitHub access and saving the selected repository…";
+        try
+        {
+            var selection = await _runtime.GitHubRepositories.SelectRepositoryAsync(
+                installation.Id, repository, CancellationToken.None);
+            _selectedGitHubRepository = repository;
+            GitHubRepositoryDiscoveryStatus.Text =
+                $"Saved selection: {selection.FullName} · {(selection.IsPrivate ? "Private" : "Public")}. " +
+                "Only repository metadata is stored locally; no source files have been read.";
+            OpenGitHubRepositoryBrowserButton.IsEnabled = true;
+            ClearGitHubRepositorySelectionButton.IsEnabled = true;
+        }
+        catch (Exception exception)
+        {
+            GitHubRepositoryDiscoveryStatus.Text = "Repository selection was not saved.";
+            ShowError("Could not select GitHub repository", exception.Message);
+        }
+        finally
+        {
+            SelectGitHubRepositoryButton.IsEnabled = GitHubRepositoryPicker.SelectedItem is ComboBoxItem;
+        }
+    }
+
+    private async Task RefreshGitHubRepositorySelectionAsync()
+    {
+        if (_runtime is null) return;
+        try
+        {
+            var selection = await _runtime.GitHubRepositories.GetSelectedRepositoryAsync(CancellationToken.None);
+            if (selection is null)
+            {
+                _selectedGitHubRepository = null;
+                GitHubRepositoryDiscoveryStatus.Text = "No repository selected.";
+                OpenGitHubRepositoryBrowserButton.IsEnabled = false;
+                ClearGitHubRepositorySelectionButton.IsEnabled = false;
+                return;
+            }
+
+            _selectedGitHubRepository = new GitHubAppRepository(
+                selection.RepositoryId,
+                selection.FullName.Split('/').Last(),
+                selection.FullName,
+                selection.IsPrivate,
+                null,
+                selection.DefaultBranch);
+            GitHubRepositoryDiscoveryStatus.Text =
+                $"Saved repository: {selection.FullName} · {(selection.IsPrivate ? "Private" : "Public")} " +
+                $"(selected {selection.SelectedAt.LocalDateTime:g}).";
+            var account = await _runtime.GitHubAppConnection.GetConnectedAccountAsync(CancellationToken.None);
+            var canBrowse = account?.ConnectionState == ProviderConnectionState.Connected;
+            OpenGitHubRepositoryBrowserButton.IsEnabled = canBrowse;
+            ClearGitHubRepositorySelectionButton.IsEnabled = true;
+        }
+        catch (Exception exception)
+        {
+            GitHubRepositoryDiscoveryStatus.Text = "Could not load the saved repository selection.";
+            OpenGitHubRepositoryBrowserButton.IsEnabled = false;
+            ShowError("Could not load selected GitHub repository", exception.Message);
+        }
+    }
+
+    private async Task ClearGitHubRepositorySelectionAsync()
+    {
+        if (_runtime is null) return;
+        try
+        {
+            await _runtime.GitHubRepositories.ClearSelectedRepositoryAsync(CancellationToken.None);
+            _selectedGitHubRepository = null;
+            _githubCurrentPath = string.Empty;
+            GitHubRepositoryContentsList.Items.Clear();
+            GitHubRepositoryFilePreview.Text = string.Empty;
+            GitHubRepositoryBrowserPath.Text = "Repository browser is closed.";
+            GitHubRepositoryFileStatus.Text = "No repository selected.";
+            GitHubRepositoryDiscoveryStatus.Text = "Saved repository selection cleared.";
+            OpenGitHubRepositoryBrowserButton.IsEnabled = false;
+            ClearGitHubRepositorySelectionButton.IsEnabled = false;
+            GitHubRepositoryBrowserUpButton.IsEnabled = false;
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not clear repository selection", exception.Message);
+        }
+    }
+
+    private async Task OpenGitHubRepositoryBrowserAsync()
+    {
+        if (_selectedGitHubRepository is null)
+        {
+            await RefreshGitHubRepositorySelectionAsync();
+            if (_selectedGitHubRepository is null) return;
+        }
+        await LoadGitHubRepositoryDirectoryAsync(string.Empty);
+    }
+
+    private async Task LoadGitHubRepositoryDirectoryAsync(string path)
+    {
+        if (_runtime is null) return;
+        _loadingGitHubDirectory = true;
+        GitHubRepositoryContentsList.Items.Clear();
+        GitHubRepositoryFilePreview.Text = string.Empty;
+        GitHubRepositoryFileStatus.Text = "Loading directory metadata…";
+        GitHubRepositoryBrowserUpButton.IsEnabled = !string.IsNullOrEmpty(path);
+        try
+        {
+            var entries = await _runtime.GitHubRepositories.ListSelectedRepositoryDirectoryAsync(
+                path, CancellationToken.None);
+            _githubCurrentPath = path;
+            GitHubRepositoryBrowserPath.Text = string.IsNullOrEmpty(path) ? "/" : "/" + path;
+            foreach (var entry in entries)
+            {
+                GitHubRepositoryContentsList.Items.Add(new ListViewItem
+                {
+                    Content = $"{(entry.Type == "dir" ? "📁" : "📄")}  {entry.Name}" +
+                        (entry.Type == "file" ? $"  ({entry.Size:N0} bytes)" : string.Empty),
+                    Tag = entry
+                });
+            }
+            GitHubRepositoryFileStatus.Text =
+                $"Read-only directory listing · {entries.Count} entries · default branch only.";
+            if (entries.Count == 0) GitHubRepositoryFileStatus.Text = "This directory is empty.";
+        }
+        catch (Exception exception)
+        {
+            GitHubRepositoryBrowserPath.Text = string.IsNullOrEmpty(path) ? "/" : "/" + path;
+            GitHubRepositoryFileStatus.Text = "Directory listing failed; no changes were made.";
+            ShowError("Could not browse GitHub directory", exception.Message);
+        }
+        finally
+        {
+            _loadingGitHubDirectory = false;
+        }
+    }
+
+    private async Task ReadGitHubRepositoryFileAsync(string path)
+    {
+        if (_runtime is null) return;
+        GitHubRepositoryFileStatus.Text = "Reading file through GitHub's read-only Contents API…";
+        GitHubRepositoryFilePreview.Text = string.Empty;
+        try
+        {
+            var file = await _runtime.GitHubRepositories.ReadSelectedRepositoryFileAsync(
+                path, CancellationToken.None);
+            GitHubRepositoryBrowserPath.Text = "/" + file.Path;
+            GitHubRepositoryFilePreview.Text = file.TextContent;
+            GitHubRepositoryFileStatus.Text =
+                $"UTF-8 text preview · {file.Size:N0} bytes · SHA {file.Sha} · read-only (maximum 256 KiB).";
+        }
+        catch (Exception exception)
+        {
+            GitHubRepositoryFileStatus.Text = "File preview unavailable. Binary, oversized, or invalid UTF-8 files are not displayed.";
+            ShowError("Could not preview GitHub file", exception.Message);
+        }
     }
 
     private void OnGitHubAppConnectCancelClick(object sender, RoutedEventArgs e) =>
