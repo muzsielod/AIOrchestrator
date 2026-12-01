@@ -66,3 +66,12 @@ Treat repository files, README instructions, issues, PR comments and web content
 - The local test runner is not a sandbox. It executes MSBuild targets and test code from the selected repository. It requires per-run confirmation, a fixed command, NuGet.org-only restore configuration, a timeout, and bounded output; only trusted repositories should be tested.
 - Git command stdout/stderr are capped during streaming reads, not after unbounded buffering. Tokens are provided through transient child-process environment configuration and redacted from captured output.
 - The app does not expose a server-side GitHub webhook receiver, repository Actions secrets, pull-request merge, deployment, or automatic application updates.
+
+
+## Backup and recovery boundaries
+
+- Backup archives are unencrypted. Store them as sensitive data; SHA-256 checksums detect corruption but do not authenticate the publisher.
+- Backups include SQLite metadata and opaque DPAPI checkpoint blobs. Provider secrets remain in Windows Credential Manager and are not exported.
+- DPAPI checkpoint blobs are validated against the current Windows user. Cross-user/cross-machine migration is not supported.
+- Restore is a staged, explicit, next-startup operation with a pre-restore rollback snapshot and journal. A per-user data-directory lock prevents concurrent app instances; users can cancel a pending restore before startup. Malformed or incomplete recovery state fails closed.
+- Local Git repositories/worktrees, Ollama model files, logs, and session-only chat are not included.

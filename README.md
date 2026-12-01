@@ -56,9 +56,11 @@ The Providers page connects a GitHub App account through GitHub's official devic
 
 The Usage & quotas page presents the official read-only Copilot quota snapshot when requested, keeps Gemini quota confidence Unknown until a reliable reader exists, and states explicitly that quota visibility never authorizes inference. See [docs/USAGE-AND-QUOTA-DASHBOARD.md](docs/USAGE-AND-QUOTA-DASHBOARD.md).
 
+The Backup & restore page exports a consistent SQLite snapshot plus DPAPI-protected task checkpoints to a bounded, checksum-verified archive. Restore validates and stages the archive, then applies it on next startup with a rollback snapshot. Credential Manager secrets, logs, local Git clones/worktrees, Ollama model files, and session-only chat history are not included. The archive is not encrypted and is intended for the same Windows user profile because checkpoints use DPAPI CurrentUser. See [docs/BACKUP-AND-RESTORE.md](docs/BACKUP-AND-RESTORE.md).
+
 Other implemented foundations include .NET 10 Core/Application/Infrastructure layers, WinUI 3 approval center, provider-account metadata, versioned SQLite persistence and audit history, Windows Credential Manager, DPAPI-protected task checkpoints, and secret-redacted local operational logging. GitHub Copilot CLI authentication delegates sign-in to the official CLI but does not enable Copilot inference or quota consumption. The application does not currently implement per-task or monthly spending budgets, cloud provider failover, autonomous file editing, or a sandbox for repository build/test code.
 
-See docs/ for the detailed design decisions and security requirements. For the per-user Windows installer build and manual update policy, see [docs/INSTALLER-AND-UPDATES.md](docs/INSTALLER-AND-UPDATES.md).
+See docs/ for the detailed design decisions and security requirements. For the per-user Windows installer build and manual update policy, see [docs/INSTALLER-AND-UPDATES.md](docs/INSTALLER-AND-UPDATES.md). For local SQLite/checkpoint backup and staged restore, see [docs/BACKUP-AND-RESTORE.md](docs/BACKUP-AND-RESTORE.md).
 
 ## Disclaimer
 

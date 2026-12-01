@@ -1,7 +1,7 @@
 # Security and permission review
 
 **Review date:** 2026-12-01  
-**Scope:** Current main implementation through PR #35. This is a focused source/configuration review, not a penetration test, independent audit, or production-readiness certification.
+**Scope:** Current main implementation through PR #37, with backup/export code reviewed in PR #38. This is a focused source/configuration review, not a penetration test, independent audit, or production-readiness certification.
 
 ## Findings and changes
 
@@ -39,10 +39,20 @@ The application never changes GitHub App permissions, grants repository access, 
 - The app does not receive immediate GitHub authorization revocation webhooks; it detects invalidation at the next token-lifecycle validation.
 - User-supplied task/context, repository text, model output, and workflow content remain untrusted. No prompt instruction can grant tools or permissions.
 - Local Ollama inference has hardware, electricity, storage, and model-license implications even though no cloud API fee is incurred.
-- A per-user Inno Setup build script and manual update policy are being added, but the installer compile has not yet been validated in CI; the installer is unsigned and there is no automatic updater. Backup/export and full production hardening remain outstanding.
+- A per-user Inno Setup build script and manual update policy are implemented, but the installer compile has not yet been validated in CI; the installer is unsigned and there is no automatic updater. Backup/export is implemented in PR #38 with an unencrypted archive, current-user DPAPI constraint, staged restore and rollback journal; it is not an authenticated or cross-machine migration format. Full production hardening remains outstanding.
 
 ## Validation performed
 
 - Added regression coverage for bounded Git stdout capture.
 - Existing test suite covers billing-policy fail-closed behavior, approval fingerprints/one-use consumption, secret-store and DPAPI boundaries, Git command argument/token handling, attachment constraints, GitHub token validation, and remote-write approval paths.
 - CI remains the required validation gate for this review PR. Passing tests do not establish security or production readiness.
+
+
+## Backup and restore review (PR #38)
+
+- SQLite is exported using the online backup API rather than copying the live database/WAL files.
+- The archive uses a versioned manifest, bounded entry counts/sizes, SHA-256 per-file digests, strict entry-name allowlisting, streaming extraction, SQLite integrity/schema validation, and database-to-checkpoint reference checks.
+- On Windows, checkpoint DPAPI ciphertext is decrypted only for validation under the current user; plaintext is zeroed and never added to the archive.
+- Restore is a staged next-startup action. A per-user data-directory process lock prevents another AI Orchestrator process from opening the same data root. A durable journal, explicit RolledBack marker before cleanup, and pre-restore rollback snapshot handle interrupted replacement. Users can cancel a scheduled restore before restart.
+- Residual limitation: the archive is not encrypted or authenticated. Checksums do not prove who created it. Credential Manager secrets, local Git data, Ollama model files, logs, and session-only chat are excluded. DPAPI checkpoint restore is supported only under the same Windows user profile/installation.
+- The installer compile/install path still requires a local Windows validation; the CI gate validates the app build and tests, not Inno Setup output.

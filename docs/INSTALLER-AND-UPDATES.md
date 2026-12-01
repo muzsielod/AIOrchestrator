@@ -29,7 +29,7 @@ The script only builds local artifacts. It does not create a GitHub Release, upl
 
 - The installer is per-user and targets %LOCALAPPDATA%\\Programs\\AIOrchestrator. It does not require elevation.
 - To update, close AI Orchestrator and run the newer versioned installer. The stable Inno Setup AppId allows an in-place upgrade of the application files.
-- User data remains outside the installation directory, under %LOCALAPPDATA%\\AIOrchestrator. Uninstalling the app does not intentionally delete this data directory.
+- User data remains outside the installation directory, under %LOCALAPPDATA%\\AIOrchestrator. Uninstalling the app does not intentionally delete this data directory. Use Backup & restore before reinstalling Windows or migrating the profile; provider credentials, Git workspaces, model files, logs, and session history are not part of the backup archive.
 - Uninstall through Windows Settings > Apps > Installed apps, or the generated Start Menu uninstall entry.
 - Back up important user data before upgrades or uninstall. Backup/export and automated recovery are a separate roadmap item.
 

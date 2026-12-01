@@ -32,7 +32,7 @@ public sealed class OrchestratorRuntime : IDisposable
     private OrchestratorRuntime(
         IProviderAccountStore accounts, ISecretStore secrets, IApprovalService approvals,
         IAuditEventStore auditEvents, SqliteOrchestratorDatabase database,
-        SqliteWaitingTaskStore waitingTasks, ITaskCheckpointStore checkpoints,
+        LocalDataBackupService localDataBackups, SqliteWaitingTaskStore waitingTasks, ITaskCheckpointStore checkpoints,
         SqliteTaskResumeExecutionStore resumeExecutions, ITaskResumeResultStore resumeResults,
         WaitResumeBackgroundWorker? waitResumeWorker, ProviderRegistry providers, OllamaLocalProvider ollama,
         LocalProviderCatalogService localCatalog, LocalTaskExecutionService localTasks,
@@ -55,6 +55,7 @@ public sealed class OrchestratorRuntime : IDisposable
         ApprovalInbox = new ApprovalInboxService(approvals);
         AuditEvents = auditEvents;
         Database = database;
+        LocalDataBackups = localDataBackups;
         WaitingTasks = waitingTasks;
         WaitProposals = new WaitProposalService(waitingTasks);
         Checkpoints = checkpoints;
@@ -96,6 +97,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public ApprovalInboxService ApprovalInbox { get; }
     public IAuditEventStore AuditEvents { get; }
     public SqliteOrchestratorDatabase Database { get; }
+    public LocalDataBackupService LocalDataBackups { get; }
     public SqliteWaitingTaskStore WaitingTasks { get; }
     public WaitProposalService WaitProposals { get; }
     public ITaskCheckpointStore Checkpoints { get; }
@@ -148,99 +150,116 @@ public sealed class OrchestratorRuntime : IDisposable
 
         var operationalLogger = new JsonlOperationalLogger(Path.Combine(root, "Logs"));
         var database = new SqliteOrchestratorDatabase(Path.Combine(root, "orchestrator.db"));
-        var accounts = new SqliteProviderAccountStore(database);
-        var approvals = new SqliteApprovalService(database);
-        var importer = new SqliteLegacyDataImporter(database, accounts, approvals);
-        database.InitializeAsync(CancellationToken.None).GetAwaiter().GetResult();
-        importer.ImportIfPresentAsync(root, CancellationToken.None).GetAwaiter().GetResult();
-
-        var waitingTasks = new SqliteWaitingTaskStore(database);
-        var resumeExecutions = new SqliteTaskResumeExecutionStore(database);
-        ITaskCheckpointStore checkpoints =
-            new WindowsDpapiTaskCheckpointStore(Path.Combine(root, "Checkpoints"));
-        ITaskResumeResultStore resumeResults =
-            new SqliteProtectedTaskResumeResultStore(database, checkpoints);
-
-        var secrets = new WindowsCredentialManagerSecretStore();
-        var providers = new ProviderRegistry();
-        var ollama = new OllamaLocalProvider(ollamaHandler, ollamaEndpoint);
-        providers.Register(ollama);
-        var localCatalog = new LocalProviderCatalogService(ollama, enableLocalOllama);
-        var router = new DefaultProviderRouter();
-        var invocations = new ProviderInvocationCoordinator(providers, approvals);
-        var localTasks = new LocalTaskExecutionService(localCatalog, router, invocations, operationalLogger);
-        var chatTasks = new ChatTaskService(localCatalog, localTasks);
-        var geminiDeveloperApiConnection = new GeminiDeveloperApiConnectionService(accounts, secrets);
-        var googleCloudOAuth = new GoogleCloudOAuthDesktopClient();
-        var googleCloudBillingReader = new GoogleCloudProjectBillingReader();
-        var googleCloudBillingConnection = new GoogleCloudBillingConnectionService(
-            accounts, secrets, googleCloudOAuth, googleCloudBillingReader);
-        var githubAppDeviceFlow = new GitHubAppDeviceFlowClient();
-        var githubAppConnection = new GitHubAppConnectionService(accounts, secrets, githubAppDeviceFlow);
-        var githubAppRepositoryClient = new GitHubAppRepositoryClient();
-        var githubRepositorySelectionStore = new SqliteGitHubRepositorySelectionStore(database);
-        IGitCommandRunner gitCommandRunner = new GitCommandRunner();
-        ILocalDotnetTestRunner dotnetTestRunner = new LocalDotnetTestRunner();
-
-        // The default worker is enabled only for the local Ollama route, whose probe is
-        // read-only and whose executor always re-enters LocalTaskExecutionService in FreeOnly.
-        var effectiveProbe = waitDependencyProbe;
-        var effectiveResumer = waitingTaskResumer;
-        var effectiveExecutor = checkpointTaskExecutor;
-        if (effectiveProbe is null && enableLocalOllama)
-        {
-            effectiveProbe = new OllamaWaitDependencyProbe(ollama);
-            effectiveExecutor = new LocalCheckpointTaskExecutor(localTasks, resumeResults);
-        }
-
-        var configuredResumer = effectiveResumer ??
-            (effectiveExecutor is null ? null :
-                new ProtectedCheckpointTaskResumer(checkpoints, resumeExecutions, effectiveExecutor));
-        WaitResumeBackgroundWorker? waitResumeWorker = null;
-        if (effectiveProbe is not null && configuredResumer is not null)
-        {
-            var coordinator = new WaitResumeCoordinator(waitingTasks, effectiveProbe, configuredResumer);
-            waitResumeWorker = new WaitResumeBackgroundWorker(
-                (now, maximumCount, cancellationToken) =>
-                    coordinator.ProcessDueAsync(now, maximumCount, cancellationToken),
-                operationalLogger, waitWorkerInterval, waitWorkerBatchSize);
-        }
-
-        var copilotConnection = string.IsNullOrWhiteSpace(copilotCliExecutablePath)
-            ? null
-            : new ProviderAccountConnectionService(accounts,
-                new GitHubCopilotCliAuthenticator(copilotCliExecutablePath));
-        var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
-            new SqliteAuditEventStore(database), database, waitingTasks, checkpoints, resumeExecutions,
-            resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
-            geminiDeveloperApiConnection, googleCloudBillingConnection, googleCloudOAuth,
-            googleCloudBillingReader, operationalLogger, copilotConnection,
-            githubAppConnection, githubAppDeviceFlow, githubAppRepositoryClient, githubRepositorySelectionStore,
-            gitCommandRunner, dotnetTestRunner, Path.Combine(root, "Workspaces", "GitHub"));
+        var localDataBackups = new LocalDataBackupService(database, root);
         try
         {
-            operationalLogger.WriteAsync(new OperationalLogEvent(Guid.NewGuid(),
-                OperationalEventCode.RuntimeInitialized, OperationalOutcome.Succeeded)).GetAwaiter().GetResult();
+            localDataBackups.ApplyPendingRestoreOnStartupAsync(CancellationToken.None).GetAwaiter().GetResult();
+            var accounts = new SqliteProviderAccountStore(database);
+            var approvals = new SqliteApprovalService(database);
+            var importer = new SqliteLegacyDataImporter(database, accounts, approvals);
+            database.InitializeAsync(CancellationToken.None).GetAwaiter().GetResult();
+            importer.ImportIfPresentAsync(root, CancellationToken.None).GetAwaiter().GetResult();
+    
+            var waitingTasks = new SqliteWaitingTaskStore(database);
+            var resumeExecutions = new SqliteTaskResumeExecutionStore(database);
+            ITaskCheckpointStore checkpoints =
+                new WindowsDpapiTaskCheckpointStore(Path.Combine(root, "Checkpoints"));
+            ITaskResumeResultStore resumeResults =
+                new SqliteProtectedTaskResumeResultStore(database, checkpoints);
+    
+            var secrets = new WindowsCredentialManagerSecretStore();
+            var providers = new ProviderRegistry();
+            var ollama = new OllamaLocalProvider(ollamaHandler, ollamaEndpoint);
+            providers.Register(ollama);
+            var localCatalog = new LocalProviderCatalogService(ollama, enableLocalOllama);
+            var router = new DefaultProviderRouter();
+            var invocations = new ProviderInvocationCoordinator(providers, approvals);
+            var localTasks = new LocalTaskExecutionService(localCatalog, router, invocations, operationalLogger);
+            var chatTasks = new ChatTaskService(localCatalog, localTasks);
+            var geminiDeveloperApiConnection = new GeminiDeveloperApiConnectionService(accounts, secrets);
+            var googleCloudOAuth = new GoogleCloudOAuthDesktopClient();
+            var googleCloudBillingReader = new GoogleCloudProjectBillingReader();
+            var googleCloudBillingConnection = new GoogleCloudBillingConnectionService(
+                accounts, secrets, googleCloudOAuth, googleCloudBillingReader);
+            var githubAppDeviceFlow = new GitHubAppDeviceFlowClient();
+            var githubAppConnection = new GitHubAppConnectionService(accounts, secrets, githubAppDeviceFlow);
+            var githubAppRepositoryClient = new GitHubAppRepositoryClient();
+            var githubRepositorySelectionStore = new SqliteGitHubRepositorySelectionStore(database);
+            IGitCommandRunner gitCommandRunner = new GitCommandRunner();
+            ILocalDotnetTestRunner dotnetTestRunner = new LocalDotnetTestRunner();
+    
+            // The default worker is enabled only for the local Ollama route, whose probe is
+            // read-only and whose executor always re-enters LocalTaskExecutionService in FreeOnly.
+            var effectiveProbe = waitDependencyProbe;
+            var effectiveResumer = waitingTaskResumer;
+            var effectiveExecutor = checkpointTaskExecutor;
+            if (effectiveProbe is null && enableLocalOllama)
+            {
+                effectiveProbe = new OllamaWaitDependencyProbe(ollama);
+                effectiveExecutor = new LocalCheckpointTaskExecutor(localTasks, resumeResults);
+            }
+    
+            var configuredResumer = effectiveResumer ??
+                (effectiveExecutor is null ? null :
+                    new ProtectedCheckpointTaskResumer(checkpoints, resumeExecutions, effectiveExecutor));
+            WaitResumeBackgroundWorker? waitResumeWorker = null;
+            if (effectiveProbe is not null && configuredResumer is not null)
+            {
+                var coordinator = new WaitResumeCoordinator(waitingTasks, effectiveProbe, configuredResumer);
+                waitResumeWorker = new WaitResumeBackgroundWorker(
+                    (now, maximumCount, cancellationToken) =>
+                        coordinator.ProcessDueAsync(now, maximumCount, cancellationToken),
+                    operationalLogger, waitWorkerInterval, waitWorkerBatchSize);
+            }
+    
+            var copilotConnection = string.IsNullOrWhiteSpace(copilotCliExecutablePath)
+                ? null
+                : new ProviderAccountConnectionService(accounts,
+                    new GitHubCopilotCliAuthenticator(copilotCliExecutablePath));
+            var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
+                new SqliteAuditEventStore(database), database, localDataBackups, waitingTasks, checkpoints, resumeExecutions,
+                resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
+                geminiDeveloperApiConnection, googleCloudBillingConnection, googleCloudOAuth,
+                googleCloudBillingReader, operationalLogger, copilotConnection,
+                githubAppConnection, githubAppDeviceFlow, githubAppRepositoryClient, githubRepositorySelectionStore,
+                gitCommandRunner, dotnetTestRunner, Path.Combine(root, "Workspaces", "GitHub"));
+            try
+            {
+                operationalLogger.WriteAsync(new OperationalLogEvent(Guid.NewGuid(),
+                    OperationalEventCode.RuntimeInitialized, OperationalOutcome.Succeeded)).GetAwaiter().GetResult();
+            }
+            catch (Exception)
+            {
+                // Diagnostics must not prevent the local runtime from starting.
+            }
+            return runtime;
         }
-        catch (Exception)
+        catch
         {
-            // Diagnostics must not prevent the local runtime from starting.
+            localDataBackups.Dispose();
+            throw;
         }
-        return runtime;
     }
 
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 
     public async ValueTask DisposeAsync()
     {
-        if (WaitResumeWorker is not null)
-            await WaitResumeWorker.DisposeAsync().ConfigureAwait(false);
-        Ollama.Dispose();
-        _googleCloudOAuth.Dispose();
-        _googleCloudBillingReader.Dispose();
-        _githubAppTokens.Dispose();
-        _githubAppRepositoryClient.Dispose();
-        _githubAppDeviceFlow.Dispose();
-        await _operationalLogger.DisposeAsync().ConfigureAwait(false);
+        try
+        {
+            if (WaitResumeWorker is not null)
+                await WaitResumeWorker.DisposeAsync().ConfigureAwait(false);
+            Ollama.Dispose();
+            _googleCloudOAuth.Dispose();
+            _googleCloudBillingReader.Dispose();
+            _githubAppTokens.Dispose();
+            _githubAppRepositoryClient.Dispose();
+            _githubAppDeviceFlow.Dispose();
+            await _operationalLogger.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            LocalDataBackups.Dispose();
+        }
     }
 }
