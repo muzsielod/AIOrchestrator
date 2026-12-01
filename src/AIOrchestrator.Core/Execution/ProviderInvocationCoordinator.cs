@@ -152,6 +152,11 @@ public sealed class ProviderInvocationCoordinator
         if (!_providers.TryGet(route.SelectedProviderId, out var provider) || provider is null)
             throw new InvalidOperationException("Selected provider is not registered.");
 
+        var candidateIsLocal = candidate.Origin == ProviderCandidateOrigin.LocalEndpoint;
+        if (candidateIsLocal != provider.IsLocalEndpoint)
+            throw new UnauthorizedAccessException(
+                "Provider adapter execution origin does not match the candidate's local/cloud account boundary.");
+
         // Do current, read-only provider probes after account and credential revalidation.
         var liveStatus = await provider.CheckHealthAsync(cancellationToken).ConfigureAwait(false);
         if (liveStatus.Health != ProviderHealth.Available)
