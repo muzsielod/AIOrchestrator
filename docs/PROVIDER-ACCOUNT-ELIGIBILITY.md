@@ -30,8 +30,9 @@ Quota evidence is a structured observation bound to:
 - Remaining quota and Verified confidence.
 - Observation timestamp no older than five minutes.
 - An absolute HTTPS evidence-source URI without embedded user information.
+- An explicit provider-adapter assertion that the quota endpoint is officially documented.
 
-The routing candidate's quota value and confidence must match the bound evidence. Missing, estimated, exhausted, stale, future-dated, mismatched, or malformed evidence is never classified as free. A positive quota observation from another account or model cannot be reused.
+The routing candidate's quota value and confidence must match the bound evidence. The provider adapter must set the documented-source assertion only for the provider's official quota endpoint; HTTPS alone is not proof of provenance. Missing, estimated, exhausted, stale, future-dated, mismatched, undocumented, or malformed evidence is never classified as free. A positive quota observation from another account or model cannot be reused.
 
 ## Authentication and evidence policy
 
@@ -43,4 +44,4 @@ Authentication success, model-list visibility, a positive balance, or a quota RP
 
 Unknown or paid entitlement, unknown billing, uncertain free-tier quota, or pay-as-you-go free-tier use cannot enter automatic fallback. Under AskBeforePaid, eligible connected candidates may be listed as approval-required proposals; they remain outside automatic execution and require a separate exact operation approval. Account mismatch, stale identity validation, blocked billing, invalid quota binding, and malformed evidence are denied rather than approval-bypassed.
 
-The last-mile invocation coordinator re-evaluates account binding and billing eligibility immediately before every provider attempt. No paid fallback, trial activation, credit purchase, or overage setting is changed by this policy.
+The last-mile invocation coordinator reloads the account from the provider-account store, rejects changed account/credential references, checks the current credential through a read-only probe, refreshes provider health, and then re-evaluates billing eligibility immediately before every provider attempt. The generic secret-store probe denies externally managed Official CLI credentials until a provider-specific read-only verifier is supplied. No paid fallback, trial activation, credit purchase, or overage setting is changed by this policy.
