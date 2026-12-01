@@ -306,6 +306,37 @@
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
+                                        <TextBlock Text="Anthropic API" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect a workspace-scoped Developer API key. The key is stored in Windows Credential Manager and validated only with read-only, cursor-paginated GET /v1/models requests. No Messages API or inference request is made."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="API credits and billing are not verified here"
+                                                 Message="Claude app subscriptions and API usage are distinct. Some eligible paid plans may provide monthly API credits when linked to a Console organization; standard API use also draws on Console credits or invoiced usage. This connection cannot verify credit eligibility, balance, billing settings, free access, or model price. It does not purchase credits, enable recharge, or generate text." />
+                                        <HyperlinkButton Content="Create or manage a Claude Developer API key"
+                                                        NavigateUri="https://platform.claude.com/settings/keys"
+                                                        HorizontalAlignment="Left" />
+                                        <PasswordBox x:Name="AnthropicApiKeyBox"
+                                                     PlaceholderText="Paste a workspace-scoped Anthropic API key"
+                                                     MaxLength="2048" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectAnthropicButton"
+                                                    Content="Connect and list models"
+                                                    Click="OnAnthropicConnectClick" />
+                                            <Button x:Name="DisconnectAnthropicButton"
+                                                    Content="Disconnect"
+                                                    Click="OnAnthropicDisconnectClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="AnthropicConnectionStatus"
+                                                   Text="Not connected"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Read-only model catalog" FontWeight="SemiBold" />
+                                        <StackPanel x:Name="AnthropicModelItems" Spacing="6" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
                                         <TextBlock Text="GitHub App account" FontSize="19"
                                                    FontWeight="SemiBold" />
                                         <TextBlock Text="Connect using GitHub's official device authorization flow, then discover installations and explicitly choose a repository. Discovery is read-only and lists only repositories accessible to this user and GitHub App installation."
