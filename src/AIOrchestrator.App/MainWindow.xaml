@@ -225,7 +225,7 @@
                                         <TextBlock Text="Connect using GitHub's official device authorization flow, then discover installations and explicitly choose a repository. Discovery is read-only and lists only repositories accessible to this user and GitHub App installation."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                                 Title="Read-only GitHub repository access"
+                                                 Title="GitHub repository access"
                                                  Message="Browsing and cloning remain read-only. Pull request creation is the only remote write currently enabled, and it runs only after a one-use, exact-action approval and fresh GitHub identity validation. Push and workflow dispatch remain disabled." />
                                         <HyperlinkButton Content="Create a GitHub App"
                                                         NavigateUri="https://github.com/settings/apps/new"

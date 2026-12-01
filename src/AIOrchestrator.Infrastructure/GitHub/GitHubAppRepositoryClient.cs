@@ -22,7 +22,7 @@ public sealed record GitHubRepositoryFile(
 public sealed record GitHubPullRequestCreationResult(
     int Number, string HtmlUrl, string Title, string HeadBranch, string BaseBranch);
 
-/// <summary>Read-only GitHub App installation and repository discovery using a user access token.</summary>
+/// <summary>GitHub App repository discovery, browsing, and approval-gated pull request creation using a user access token.</summary>
 public sealed class GitHubAppRepositoryClient : IDisposable
 {
     private const int MaximumResponseBytes = 1024 * 1024;
