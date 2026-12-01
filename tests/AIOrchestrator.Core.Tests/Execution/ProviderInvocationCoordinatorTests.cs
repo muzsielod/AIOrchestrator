@@ -1,3 +1,4 @@
+using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Core.Providers;
@@ -93,10 +94,22 @@ public sealed class ProviderInvocationCoordinatorTests
     private static ProviderRequest Request(string model = "model") =>
         new(model, "system", "prompt", [], 100);
 
-    private static ProviderCandidate Candidate(CostClass costClass) =>
-        new(new ModelDescriptor("provider", "model", "Test model",
-            new ModelCapabilities(true, true, true, true, true, true, 10_000), costClass),
-            ProviderHealth.Available, true, true, true, null, QuotaConfidence.Unknown);
+    private static ProviderCandidate Candidate(CostClass costClass)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var account = new ProviderAccount(Guid.NewGuid(), "provider", "Test account",
+            ProviderAuthKind.ApiKey, ProviderConnectionState.Connected,
+            EntitlementState.Paid, BillingState.PayAsYouGo,
+            "vault-ref-123", now.AddDays(-1), now, now.AddMinutes(-1));
+        return new ProviderCandidate(
+            new ModelDescriptor("provider", "model", "Test model",
+                new ModelCapabilities(true, true, true, true, true, true, 10_000), costClass),
+            ProviderHealth.Available, true, true, true, null, QuotaConfidence.Unknown)
+        {
+            Origin = ProviderCandidateOrigin.ConnectedAccount,
+            Account = account
+        };
+    }
 
     private static ProposedAction CreateAction()
     {
