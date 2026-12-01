@@ -26,6 +26,7 @@ public sealed partial class MainWindow : Window
     private bool _chatBusy;
     private CancellationTokenSource? _githubConnectionCancellation;
     private CancellationTokenSource? _githubWorkspaceCancellation;
+    private CancellationTokenSource? _githubTestCancellation;
     private bool _isClosing;
     private GitHubAppRepository? _selectedGitHubRepository;
     private string _githubCurrentPath = string.Empty;
@@ -64,6 +65,7 @@ public sealed partial class MainWindow : Window
         _isClosing = true;
         _githubConnectionCancellation?.Cancel();
         _githubWorkspaceCancellation?.Cancel();
+        _githubTestCancellation?.Cancel();
         if (_runtime is not null)
             await _runtime.DisposeAsync();
     }
@@ -221,10 +223,30 @@ public sealed partial class MainWindow : Window
 
     private void OnGitHubLocalWorktreeSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        RemoveGitHubWorktreeButton.IsEnabled =
-            (GitHubLocalWorktreesList.SelectedItem as ListViewItem)?.Tag is GitHubDisposableWorktreeInfo worktree &&
-            worktree.IsDetached && !worktree.IsDirty;
+        GitHubWorktreeDiffPreviewText.Text = string.Empty;
+        GitHubWorktreeTestOutputText.Text = string.Empty;
+        GitHubWorktreeReviewStatusText.Text =
+            "Select a detached worktree to inspect changes or run its tests.";
+        UpdateGitHubLocalWorktreeButtons();
     }
+
+    private void UpdateGitHubLocalWorktreeButtons()
+    {
+        var worktree = (GitHubLocalWorktreesList.SelectedItem as ListViewItem)?.Tag as GitHubDisposableWorktreeInfo;
+        RemoveGitHubWorktreeButton.IsEnabled = worktree is { IsDetached: true, IsDirty: false };
+        PreviewGitHubWorktreeDiffButton.IsEnabled = worktree is { IsDetached: true };
+        RunGitHubWorktreeTestsButton.IsEnabled = worktree is { IsDetached: true } &&
+            _githubTestCancellation is null;
+    }
+
+    private async void OnPreviewGitHubWorktreeDiffClick(object sender, RoutedEventArgs e) =>
+        await PreviewGitHubWorktreeDiffAsync();
+
+    private async void OnRunGitHubWorktreeTestsClick(object sender, RoutedEventArgs e) =>
+        await RunGitHubWorktreeTestsAsync();
+
+    private void OnCancelGitHubWorktreeTestsClick(object sender, RoutedEventArgs e) =>
+        _githubTestCancellation?.Cancel();
 
     private async void OnGitHubRepositoryBrowserUpClick(object sender, RoutedEventArgs e)
     {
@@ -357,10 +379,16 @@ public sealed partial class MainWindow : Window
                 GitHubLocalWorkspaceStatusText.Text =
                     "No repository selected. Clearing a selection does not delete any existing local clone or worktrees.";
                 GitHubLocalWorktreesList.Items.Clear();
+                GitHubWorktreeDiffPreviewText.Text = string.Empty;
+                GitHubWorktreeTestOutputText.Text = string.Empty;
+                GitHubWorktreeReviewStatusText.Text = "Select a detached worktree to inspect changes or run its tests.";
                 CloneGitHubRepositoryButton.IsEnabled = false;
                 CreateGitHubWorktreeButton.IsEnabled = false;
                 RefreshGitHubWorktreesButton.IsEnabled = false;
                 RemoveGitHubWorktreeButton.IsEnabled = false;
+                PreviewGitHubWorktreeDiffButton.IsEnabled = false;
+                RunGitHubWorktreeTestsButton.IsEnabled = false;
+                CancelGitHubWorktreeTestsButton.IsEnabled = false;
                 return;
             }
 
@@ -374,10 +402,16 @@ public sealed partial class MainWindow : Window
                     ? $"'{selection.FullName}' has not been cloned locally. Git for Windows is required."
                     : $"'{selection.FullName}' has not been cloned locally. Reconnect the GitHub App account to clone it.";
                 GitHubLocalWorktreesList.Items.Clear();
+                GitHubWorktreeDiffPreviewText.Text = string.Empty;
+                GitHubWorktreeTestOutputText.Text = string.Empty;
+                GitHubWorktreeReviewStatusText.Text = "Clone the selected repository and create a detached worktree to review it.";
                 CloneGitHubRepositoryButton.IsEnabled = canClone;
                 CreateGitHubWorktreeButton.IsEnabled = false;
                 RefreshGitHubWorktreesButton.IsEnabled = false;
                 RemoveGitHubWorktreeButton.IsEnabled = false;
+                PreviewGitHubWorktreeDiffButton.IsEnabled = false;
+                RunGitHubWorktreeTestsButton.IsEnabled = false;
+                CancelGitHubWorktreeTestsButton.IsEnabled = false;
                 return;
             }
 
@@ -397,6 +431,8 @@ public sealed partial class MainWindow : Window
             CreateGitHubWorktreeButton.IsEnabled = false;
             RefreshGitHubWorktreesButton.IsEnabled = false;
             RemoveGitHubWorktreeButton.IsEnabled = false;
+            PreviewGitHubWorktreeDiffButton.IsEnabled = false;
+            RunGitHubWorktreeTestsButton.IsEnabled = false;
         }
         catch (Exception exception)
         {
@@ -405,6 +441,8 @@ public sealed partial class MainWindow : Window
             CreateGitHubWorktreeButton.IsEnabled = false;
             RefreshGitHubWorktreesButton.IsEnabled = false;
             RemoveGitHubWorktreeButton.IsEnabled = false;
+            PreviewGitHubWorktreeDiffButton.IsEnabled = false;
+            RunGitHubWorktreeTestsButton.IsEnabled = false;
             ShowError("Could not inspect local Git workspace", exception.Message);
         }
     }
@@ -414,6 +452,12 @@ public sealed partial class MainWindow : Window
         if (_runtime is null) return;
         var worktrees = await _runtime.GitHubLocalWorkspaces.ListDisposableWorktreesAsync(CancellationToken.None);
         GitHubLocalWorktreesList.Items.Clear();
+        GitHubWorktreeDiffPreviewText.Text = string.Empty;
+        GitHubWorktreeTestOutputText.Text = string.Empty;
+        GitHubWorktreeReviewStatusText.Text = "Select a detached worktree to inspect changes or run its tests.";
+        PreviewGitHubWorktreeDiffButton.IsEnabled = false;
+        RunGitHubWorktreeTestsButton.IsEnabled = false;
+        CancelGitHubWorktreeTestsButton.IsEnabled = false;
         foreach (var worktree in worktrees)
         {
             var shortCommit = worktree.CommitSha.Length > 12
@@ -432,9 +476,112 @@ public sealed partial class MainWindow : Window
             GitHubLocalWorkspaceStatusText.Text += "\nNo disposable worktrees yet.";
         else
             GitHubLocalWorkspaceStatusText.Text += $"\n{worktrees.Count} disposable worktree(s).";
-        RemoveGitHubWorktreeButton.IsEnabled =
-            (GitHubLocalWorktreesList.SelectedItem as ListViewItem)?.Tag is GitHubDisposableWorktreeInfo selected &&
-            selected.IsDetached && !selected.IsDirty;
+        UpdateGitHubLocalWorktreeButtons();
+    }
+
+    private async Task PreviewGitHubWorktreeDiffAsync()
+    {
+        if (_runtime is null ||
+            (GitHubLocalWorktreesList.SelectedItem as ListViewItem)?.Tag is not GitHubDisposableWorktreeInfo worktree)
+            return;
+
+        PreviewGitHubWorktreeDiffButton.IsEnabled = false;
+        GitHubWorktreeReviewStatusText.Text = "Collecting bounded local Git diff…";
+        GitHubWorktreeDiffPreviewText.Text = string.Empty;
+        try
+        {
+            var preview = await _runtime.GitHubLocalWorkspaces.PreviewWorktreeDiffAsync(
+                worktree.Id, CancellationToken.None);
+            GitHubWorktreeDiffPreviewText.Text = string.IsNullOrEmpty(preview.PatchText)
+                ? "No tracked or supported untracked text changes were found."
+                : preview.PatchText;
+            GitHubWorktreeReviewStatusText.Text =
+                $"Changed files: {preview.ChangedFileCount} · +{preview.AddedLines} / -{preview.DeletedLines} lines" +
+                (preview.IsTruncated ? " · preview truncated" : string.Empty) +
+                (preview.SkippedFiles.Count > 0
+                    ? $" · {preview.SkippedFiles.Count} binary, oversized, or unsafe files omitted"
+                    : string.Empty);
+            if (preview.SkippedFiles.Count > 0)
+                GitHubWorktreeReviewStatusText.Text += Environment.NewLine +
+                    "Omitted: " + string.Join(", ", preview.SkippedFiles.Take(8));
+        }
+        catch (Exception exception)
+        {
+            GitHubWorktreeReviewStatusText.Text = "Local diff preview failed; the worktree was not changed.";
+            ShowError("Could not preview local diff", exception.Message);
+        }
+        finally
+        {
+            PreviewGitHubWorktreeDiffButton.IsEnabled =
+                GitHubLocalWorktreesList.SelectedItem is ListViewItem selected &&
+                selected.Tag is GitHubDisposableWorktreeInfo current && current.IsDetached;
+        }
+    }
+
+    private async Task RunGitHubWorktreeTestsAsync()
+    {
+        if (_runtime is null ||
+            (GitHubLocalWorktreesList.SelectedItem as ListViewItem)?.Tag is not GitHubDisposableWorktreeInfo worktree)
+            return;
+
+        var confirmation = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Run repository tests?",
+            Content =
+                "This runs the fixed command in the selected local worktree:" + Environment.NewLine + Environment.NewLine +
+                "dotnet test AIOrchestrator.sln --configuration Release --verbosity minimal --nologo --property:RestoreSources=https://api.nuget.org/v3/index.json" +
+                Environment.NewLine + Environment.NewLine +
+                "This executes project-defined MSBuild targets and test code. Only run it for repositories you trust. " +
+                "Package restore contacts the public NuGet.org feed. Building the Copilot SDK may download its pinned CLI runtime from GitHub Releases. " +
+                "Test code itself may also access the network. No Copilot login or AI prompt is sent by this action. " +
+                "The run is limited to 15 minutes and output is capped.",
+            PrimaryButtonText = "Run tests",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
+
+        using var cancellation = new CancellationTokenSource();
+        _githubTestCancellation?.Cancel();
+        _githubTestCancellation = cancellation;
+        RunGitHubWorktreeTestsButton.IsEnabled = false;
+        CancelGitHubWorktreeTestsButton.IsEnabled = true;
+        GitHubWorktreeTestOutputText.Text = string.Empty;
+        GitHubWorktreeReviewStatusText.Text = "Running the fixed local .NET test command…";
+
+        try
+        {
+            var result = await _runtime.GitHubLocalWorkspaces.RunWorktreeTestsAsync(
+                worktree.Id, cancellation.Token);
+            GitHubWorktreeTestOutputText.Text = string.IsNullOrWhiteSpace(result.Output)
+                ? "(The test runner produced no output.)"
+                : result.Output;
+            GitHubWorktreeReviewStatusText.Text = result.TimedOut
+                ? $"Test run timed out after {result.Duration:g}. The process tree was stopped."
+                : result.Succeeded
+                    ? $"Tests passed · exit code {result.ExitCode} · {result.Duration:g}"
+                    : $"Tests failed · exit code {result.ExitCode} · {result.Duration:g}";
+            if (result.OutputTruncated)
+                GitHubWorktreeReviewStatusText.Text += " · output truncated";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            GitHubWorktreeReviewStatusText.Text = "Test run canceled. The process tree was stopped.";
+        }
+        catch (Exception exception)
+        {
+            GitHubWorktreeReviewStatusText.Text = "The test run could not be completed.";
+            ShowError("Could not run repository tests", exception.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_githubTestCancellation, cancellation))
+                _githubTestCancellation = null;
+            CancelGitHubWorktreeTestsButton.IsEnabled = false;
+            if (!_isClosing)
+                UpdateGitHubLocalWorktreeButtons();
+        }
     }
 
     private async Task CloneGitHubRepositoryAsync()

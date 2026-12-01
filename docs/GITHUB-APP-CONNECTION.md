@@ -67,6 +67,31 @@ For the clone only, the app performs a fresh token-lifecycle validation and obta
 
 This feature does not create commits, switch branches, push, open pull requests, manage issues, trigger workflows, or invoke any AI provider. Local source files remain in the managed clone/worktree directories; they are not copied into SQLite.
 
+
+## Local diff preview and test execution
+
+For a selected detached worktree, the Providers page can display a local diff against that worktree's current HEAD. Tracked changes come from `git diff HEAD`; supported untracked files are added to the preview separately.
+
+- The patch display is capped at 512 KiB.
+- Untracked previews are limited to 100 files, 64 KiB per file, and 256 KiB combined.
+- Only valid UTF-8 text files are included. Binary, oversized, invalid-text, symbolic-link, and out-of-worktree paths are omitted.
+- Preview is read-only. It does not stage files, update the index, or modify the worktree.
+
+The **Run tests** action always displays a confirmation dialog. After confirmation, it executes only this fixed command in the selected, application-managed detached worktree:
+
+```powershell
+dotnet test AIOrchestrator.sln --configuration Release --verbosity minimal --nologo --property:RestoreSources=https://api.nuget.org/v3/index.json
+```
+
+The runner:
+- does not invoke a shell and does not accept arbitrary commands or arguments;
+- requires the repository's `AIOrchestrator.sln` file;
+- restores packages only from the public NuGet.org v3 feed configured by the fixed command; it does not use arbitrary private package feeds;
+- removes inherited environment variables whose names suggest credentials, tokens, secrets, passwords, API keys, feed credentials, or authorization values;
+- stops the process tree after 15 minutes and caps combined captured output at 512 KiB.
+
+**Important execution boundary:** building and testing a repository executes its MSBuild targets and test code. This application does not sandbox that code. Package restoration contacts NuGet.org for public dependencies. Building the Copilot SDK may also download its pinned CLI runtime from GitHub Releases. Test code may itself access the network. Only run tests from repositories you trust. The action does not log in to Copilot, send an AI prompt, invoke an AI provider, spend provider credits, commit changes, or write to GitHub.
+
 ## Explicit limitations
 
 ## Installation and repository discovery
