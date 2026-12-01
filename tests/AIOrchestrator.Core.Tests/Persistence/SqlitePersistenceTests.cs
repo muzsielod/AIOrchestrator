@@ -24,7 +24,7 @@ public sealed class SqlitePersistenceTests
             await using (var command = connection.CreateCommand())
             {
                 command.CommandText = "PRAGMA user_version;";
-                Assert.Equal(4L, (long)(await command.ExecuteScalarAsync())!);
+                Assert.Equal(5L, (long)(await command.ExecuteScalarAsync())!);
             }
 
             var futurePath = NewDatabasePath();
