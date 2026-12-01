@@ -28,9 +28,9 @@ public sealed class FreeRouteAccountPolicyTests
             Evidence(account, remaining: 10, confidence: QuotaConfidence.Estimated));
         var exhausted = Evaluate(account, Model(CostClass.FreeTierWithLimits),
             Evidence(account, remaining: 0));
-        var payg = Evaluate(Account(billing: BillingState.PayAsYouGo),
-            Model(CostClass.FreeTierWithLimits),
-            Evidence(Account(billing: BillingState.PayAsYouGo), remaining: 10));
+        var paygAccount = Account(billing: BillingState.PayAsYouGo);
+        var payg = Evaluate(paygAccount, Model(CostClass.FreeTierWithLimits),
+            Evidence(paygAccount, remaining: 10));
 
         Assert.True(allowed.IsEligible);
         Assert.Equal(AccountEligibilityFailure.FreeQuotaUnverified, unknown.Failure);
