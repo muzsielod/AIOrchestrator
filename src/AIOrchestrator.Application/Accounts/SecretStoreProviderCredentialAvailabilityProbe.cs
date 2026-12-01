@@ -22,6 +22,9 @@ public sealed class SecretStoreProviderCredentialAvailabilityProbe : IProviderCr
         ArgumentNullException.ThrowIfNull(account);
         cancellationToken.ThrowIfCancellationRequested();
 
+        if (!Enum.IsDefined(account.AuthenticationKind))
+            return false;
+
         // Official CLI authentication is externally managed and cannot be verified by
         // reading a Credential Manager reference. Fail closed until an adapter supplies
         // an official, provider-specific, read-only credential probe.
