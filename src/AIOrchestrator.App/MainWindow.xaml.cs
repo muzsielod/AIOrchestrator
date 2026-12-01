@@ -1105,7 +1105,12 @@ public sealed partial class MainWindow : Window
             DeepSeekBalanceDetailsText.Text = string.Join(
                 Environment.NewLine,
                 balance.Balances.Select(item =>
-                    $"{item.Currency} — total: {item.TotalBalance.ToString("G29", CultureInfo.InvariantCulture)}; granted: {item.GrantedBalance.ToString("G29", CultureInfo.InvariantCulture)}; topped up: {item.ToppedUpBalance.ToString("G29", CultureInfo.InvariantCulture)}"));
+                {
+                    var total = item.TotalBalance.ToString("G29", CultureInfo.InvariantCulture);
+                    var granted = item.GrantedBalance.ToString("G29", CultureInfo.InvariantCulture);
+                    var toppedUp = item.ToppedUpBalance.ToString("G29", CultureInfo.InvariantCulture);
+                    return $"{item.Currency} — total: {total}; granted: {granted}; topped up: {toppedUp}";
+                }));
         }
         catch (Exception exception)
         {
