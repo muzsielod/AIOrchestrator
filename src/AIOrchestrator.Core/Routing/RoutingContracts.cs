@@ -25,6 +25,26 @@ public sealed record ProviderCandidate(
     int? RemainingQuota,
     QuotaConfidence QuotaConfidence);
 
+/// <summary>
+/// A candidate that passed non-billing eligibility checks and was classified by the
+/// billing policy evaluator. Approval-required candidates are never automatic fallbacks.
+/// </summary>
+public sealed record RoutingCandidateOption(
+    ProviderCandidate Candidate,
+    BillingEvaluation Billing);
+
+/// <summary>
+/// A deterministic route plan. AutomaticFallbackCandidates contains only routes that
+/// the selected policy positively classified as free. ApprovalRequiredCandidates are
+/// proposals only and must never be attempted by automatic failover.
+/// </summary>
+public sealed record RoutingPlan(
+    UsagePolicyMode Policy,
+    IReadOnlyList<RoutingCandidateOption> AutomaticFallbackCandidates,
+    IReadOnlyList<RoutingCandidateOption> ApprovalRequiredCandidates,
+    IReadOnlyList<string> RejectedCandidates,
+    string Explanation);
+
 public sealed record RoutingDecision(
     string? SelectedProviderId,
     string? SelectedModelId,
@@ -34,6 +54,11 @@ public sealed record RoutingDecision(
 
 public interface IProviderRouter
 {
+    RoutingPlan Plan(
+        TaskRequirements requirements,
+        IReadOnlyList<ProviderCandidate> candidates,
+        UsagePolicyMode policy);
+
     RoutingDecision Select(
         TaskRequirements requirements,
         IReadOnlyList<ProviderCandidate> candidates,
