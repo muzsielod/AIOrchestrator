@@ -34,7 +34,10 @@ public sealed class LocalProviderCatalogService : IProviderCandidateCatalog
                 UserEnabled: _enabled,
                 CapabilityFit: Supports(model.Capabilities, requirements),
                 RemainingQuota: null,
-                QuotaConfidence: QuotaConfidence.Verified))
+                QuotaConfidence: QuotaConfidence.Unknown)
+            {
+                Origin = ProviderCandidateOrigin.LocalEndpoint
+            })
             .ToArray();
     }
 
