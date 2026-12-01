@@ -290,6 +290,39 @@
                                          <TextBlock x:Name="GitHubRepositoryDiscoveryStatus"
                                                     Text="No repository selected."
                                                     TextWrapping="Wrap" Opacity="0.8" />
+                                         <StackPanel Orientation="Horizontal" Spacing="10">
+                                             <Button x:Name="OpenGitHubRepositoryBrowserButton"
+                                                     Content="Open selected repository"
+                                                     Click="OnOpenGitHubRepositoryBrowserClick"
+                                                     IsEnabled="False" />
+                                             <Button x:Name="ClearGitHubRepositorySelectionButton"
+                                                     Content="Clear saved selection"
+                                                     Click="OnClearGitHubRepositorySelectionClick"
+                                                     IsEnabled="False" />
+                                         </StackPanel>
+                                         <TextBlock x:Name="GitHubRepositoryBrowserPath"
+                                                    Text="Repository browser is closed."
+                                                    TextWrapping="Wrap" FontFamily="Consolas" />
+                                         <Button x:Name="GitHubRepositoryBrowserUpButton"
+                                                 Content="Up one directory"
+                                                 Click="OnGitHubRepositoryBrowserUpClick"
+                                                 HorizontalAlignment="Left"
+                                                 IsEnabled="False" />
+                                         <ListView x:Name="GitHubRepositoryContentsList"
+                                                   Height="220"
+                                                   SelectionChanged="OnGitHubRepositoryContentsSelectionChanged"
+                                                   SelectionMode="Single" />
+                                         <TextBlock x:Name="GitHubRepositoryFileStatus"
+                                                    Text="File preview is read-only and limited to UTF-8 text files up to 256 KiB."
+                                                    TextWrapping="Wrap" Opacity="0.8" />
+                                         <ScrollViewer MaxHeight="360"
+                                                       HorizontalScrollBarVisibility="Auto"
+                                                       VerticalScrollBarVisibility="Auto">
+                                             <TextBlock x:Name="GitHubRepositoryFilePreview"
+                                                        TextWrapping="NoWrap"
+                                                        FontFamily="Consolas"
+                                                        IsTextSelectionEnabled="True" />
+                                         </ScrollViewer>
 </StackPanel>
                                 </Border>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
