@@ -423,6 +423,12 @@
                                           <TextBlock x:Name="GitHubPushStatusText"
                                                      Text="Select a clean detached worktree and a remote branch to prepare a push approval."
                                                      TextWrapping="Wrap" />
+                                          <TextBlock Text="Approval-controlled Actions workflow dispatch" FontSize="17" FontWeight="SemiBold" />
+                                          <TextBlock Text="Dispatches one workflow file on one branch or tag after exact one-use approval. No workflow inputs are sent or stored. This can start GitHub-hosted jobs, consume Actions minutes, and invoke paid external services; the app cannot verify quotas or spending limits." TextWrapping="Wrap" Opacity="0.8" />
+                                          <TextBox x:Name="GitHubWorkflowFileBox" Header="Workflow file" PlaceholderText=".github/workflows/ci.yml" />
+                                          <TextBox x:Name="GitHubWorkflowRefBox" Header="Branch or tag" PlaceholderText="main" />
+                                          <Button x:Name="PrepareGitHubWorkflowDispatchButton" Content="Request approval to dispatch workflow" Click="OnPrepareGitHubWorkflowDispatchClick" HorizontalAlignment="Left" IsEnabled="False" />
+                                          <TextBlock x:Name="GitHubWorkflowDispatchStatusText" Text="Select a connected GitHub repository to prepare a workflow dispatch approval." TextWrapping="Wrap" />
 </StackPanel>
                                 </Border>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"

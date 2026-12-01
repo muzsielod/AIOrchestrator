@@ -55,7 +55,7 @@
 - [x] Bounded local diff preview including safe UTF-8 untracked-file previews, plus explicit-confirmation fixed .NET test runner with NuGet.org-only restore, sanitized credential environment, time/output limits.
 - [x] Approval-controlled GitHub pull-request creation from a previously pushed branch; exact 15-minute approval is consumed durably before one POST, identity is revalidated immediately before the write (PR #31).
 - [x] Approval-controlled local commit push from a clean managed detached worktree to one explicit branch (Contents: write; one-use approval, no force push).
-- [ ] Approval-controlled Actions workflow dispatch (Actions: write).
+- [x] Approval-controlled Actions workflow dispatch (Actions: write; one-use approval, one workflow/ref, no inputs, explicit billing warning; PR #33).
 
 ## Phase 5 — Collaborative agents
 - Planner, implementer, reviewer and tester roles.

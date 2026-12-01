@@ -1,6 +1,6 @@
 # GitHub App account connection and token lifecycle
 
-The desktop app authenticates a GitHub App user account through GitHub's official OAuth 2.0 Device Authorization Grant. It discovers installations, persists one explicitly selected repository, supports a bounded read-only directory/file browser, and can create a local bare clone with disposable detached worktrees. The remote writes implemented are approval-controlled pull-request creation and approval-controlled push of one existing local commit to one explicitly selected branch. Issue management, workflow dispatch, and merge actions are not enabled.
+The desktop app authenticates a GitHub App user account through GitHub's official OAuth 2.0 Device Authorization Grant. It discovers installations, persists one explicitly selected repository, supports a bounded read-only directory/file browser, and can create a local bare clone with disposable detached worktrees. The remote writes implemented are approval-controlled pull-request creation, push of one existing local commit to one explicitly selected branch, and Actions workflow dispatch. Issue management and pull-request merge are not enabled.
 
 ## GitHub App setup
 
@@ -9,8 +9,9 @@ The desktop app authenticates a GitHub App user account through GitHub's officia
 3. Copy the GitHub App **Client ID** (not the App ID or Client Secret) into the Providers page.
 4. Configure **Metadata: read** for installation/repository discovery and **Contents: read** for file preview and local HTTPS clone.
 5. To enable pull-request creation, configure **Pull requests: write** and approve the installation permission change in GitHub.
-6. To enable local commit push, configure **Contents: write** and approve the installation permission change in GitHub. This is optional; read-only discovery, browser, and clone do not require it.
-7. Connect from AI Orchestrator and enter the one-time verification code at GitHub's official device verification page.
+6. To enable local commit push, configure **Contents: write** and approve the installation permission change in GitHub.
+7. To enable Actions workflow dispatch, configure **Actions: write** and approve the installation permission change in GitHub. This is optional and can permit workflows that incur GitHub Actions or downstream service charges.
+8. Connect from AI Orchestrator and enter the one-time verification code at GitHub's official device verification page.
 
 AI Orchestrator never modifies GitHub App permissions or approves installation permission changes. The user must make those changes directly in GitHub.
 
@@ -111,7 +112,7 @@ The Providers page can prepare a request to create a pull request from a source 
 
 **One-use failure semantics:** the approval is consumed before identity validation and before the remote POST. If validation fails, no write is sent and a new approval is required after reconnecting. If the POST times out, is canceled, or returns an ambiguous server/network error, inspect the repository's Pull requests in GitHub before asking for another approval; the server may have completed the request even if the client did not receive a valid response. This prevents blind automatic retries and duplicate PR creation.
 
-The pull-request milestone does not itself push a branch; local commit push is a separate Contents: write action with its own one-use approval, described below. Issue creation, Actions workflow dispatch, pull-request review submission, and pull-request merge remain unimplemented. No AI provider or AI credits are involved.
+The pull-request milestone does not itself push a branch; local commit push is a separate Contents: write action with its own one-use approval, described below. Issue creation, pull-request review submission, and pull-request merge remain unimplemented. No AI provider or AI credits are involved.
 
 ## Explicit limitations
 
@@ -131,7 +132,7 @@ Repository metadata is displayed (name, visibility, description/default branch w
 
 A 401 blocks discovery pending token validation/reconnection; 403 is reported as an access/permission restriction, not as proof that the user authorization was revoked. Pagination is bounded to 2,000 items per discovery operation, and duplicate or malformed records fail closed.
 
-- The remote writes are limited to explicitly approved pull-request creation and the fixed, one-branch, non-force local commit push described above. No issue, workflow, review, or merge write is performed. The local clone uses only Git's HTTPS read operation.
+- The remote writes are limited to explicitly approved pull-request creation, the fixed one-branch non-force local commit push, and the workflow dispatch described below. No issue, review, or merge write is performed. The local clone uses only Git's HTTPS read operation.
 - Validation is performed immediately before each read-only repository API request; no background polling is performed.
 - A GitHub App must be installed on the account or organization and granted access to the selected repositories before its user access token can reach those repositories.
 - Disconnect deletes the locally stored token bundle and account metadata. It does not revoke the authorization or uninstall the GitHub App; revoke it in GitHub Settings → Applications. Local clones and worktrees are retained and are not deleted by disconnect or by clearing repository selection.
@@ -162,3 +163,20 @@ The app does not create a commit, push more than one ref, force-update a branch,
 
 - [Git smart HTTP protocol](https://git-scm.com/docs/gitprotocol-http)
 - [git-push](https://git-scm.com/docs/git-push)
+
+
+## Approval-controlled Actions workflow dispatch
+
+The Providers page can prepare a one-use request to dispatch one workflow file on one branch or tag in the explicitly selected repository. This requires the GitHub App repository permission **Actions: write**, configured by the user in GitHub; the app never changes App permissions or installation grants.
+
+- Specify a workflow file directly under .github/workflows/ (for example .github/workflows/ci.yml) and one branch or tag ref.
+- The API request is a single POST to /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches with only the ref field. The workflow must declare the workflow_dispatch event and be available on the selected ref.
+- Workflow inputs are intentionally not supported in this first implementation. No arbitrary JSON, secrets, environment variables, or user-supplied request body is stored in the approval ledger or sent.
+- The 15-minute approval binds the selected repository, workflow file, ref, and exact action fingerprint. The Approval Center requires a second, explicit confirmation before the approval is durably consumed and a fresh GitHub identity validation is performed.
+- One dispatch attempt is sent. A timeout, cancellation, rate limit, or ambiguous server response consumes the approval and is not retried automatically. Inspect the repository's Actions tab before requesting another dispatch.
+- The app reports that GitHub accepted the dispatch request; this does not mean the workflow run has started, succeeded, or completed. Check Actions for the actual run.
+
+**Cost and execution warning:** dispatch can start GitHub-hosted runners and consume GitHub Actions minutes, trigger paid third-party services, publish artifacts, deploy software, or run arbitrary workflow code with the permissions defined by the repository. AI Orchestrator cannot inspect the repository's Actions billing plan, remaining minutes, spending limits, workflow contents, or downstream service charges. It therefore cannot certify that a dispatch is free. The approval dialog explicitly warns about this and requires the user to confirm they have checked the applicable billing and repository settings and accept any resulting charges. No dispatch occurs automatically, and the app does not dispatch workflows as part of tests, PR creation, or commit push.
+
+- [GitHub REST API: create a workflow dispatch event](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+- [GitHub Actions billing](https://docs.github.com/en/billing/managing-billing-for-github-actions/about-billing-for-github-actions)

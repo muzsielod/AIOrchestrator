@@ -177,6 +177,55 @@ public sealed class GitHubAppRepositoryClientTests
             client.ListInstallationsPageAsync("bad\ntoken", 1, CancellationToken.None));
     }
 
+
+    [Fact]
+    public async Task DispatchesOneWorkflowRefUsingActionsEndpointAndNoInputs()
+    {
+        HttpRequestMessage? captured = null;
+        using var client = new GitHubAppRepositoryClient(new StubHandler(request =>
+        {
+            captured = request;
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }));
+
+        await client.DispatchWorkflowAsync("valid-token", "example-org/project",
+            ".github/workflows/ci.yml", "feature/dispatch", CancellationToken.None);
+
+        Assert.NotNull(captured);
+        Assert.Equal(HttpMethod.Post, captured!.Method);
+        Assert.Equal("/repos/example-org/project/actions/workflows/ci.yml/dispatches", captured.RequestUri!.AbsolutePath);
+        Assert.Equal("valid-token", captured.Headers.Authorization!.Parameter);
+        using var body = System.Text.Json.JsonDocument.Parse(
+            await captured.Content!.ReadAsStringAsync());
+        Assert.Equal("feature/dispatch", body.RootElement.GetProperty("ref").GetString());
+        Assert.Equal(1, body.RootElement.EnumerateObject().Count());
+    }
+
+    [Fact]
+    public async Task WorkflowDispatchRequiresActionsWritePermission()
+    {
+        using var client = new GitHubAppRepositoryClient(new StubHandler(_ =>
+            Json(HttpStatusCode.Forbidden, """{"message":"Resource not accessible by integration"}""")));
+        await Assert.ThrowsAsync<GitHubRepositoryWritePermissionException>(() =>
+            client.DispatchWorkflowAsync("valid-token", "example-org/project",
+                ".github/workflows/ci.yml", "main", CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("../workflow.yml", "main")]
+    [InlineData(".github/workflows/nested/ci.yml", "main")]
+    [InlineData(".github/workflows/ci.txt", "main")]
+    [InlineData(".github/workflows/ci.yml", "../main")]
+    [InlineData(".github/workflows/ci.yml", "-main")]
+    public async Task InvalidWorkflowOrRefIsRejectedBeforeNetworkRequest(string workflow, string gitRef)
+    {
+        using var client = new GitHubAppRepositoryClient(new StubHandler(_ =>
+            throw new InvalidOperationException("Network must not be called.")));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.DispatchWorkflowAsync("valid-token", "example-org/project",
+                workflow, gitRef, CancellationToken.None));
+    }
+
     private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
