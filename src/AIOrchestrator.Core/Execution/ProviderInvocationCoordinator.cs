@@ -26,8 +26,10 @@ public sealed class ProviderInvocationCoordinator
         ProviderRegistry providers,
         IApprovalService approvals,
         BillingPolicyEvaluator? billingPolicy = null)
-        : this(providers, approvals, null, null, billingPolicy)
     {
+        _providers = providers ?? throw new ArgumentNullException(nameof(providers));
+        _approvals = approvals ?? throw new ArgumentNullException(nameof(approvals));
+        _billingPolicy = billingPolicy ?? new BillingPolicyEvaluator();
     }
 
     /// <summary>
@@ -40,26 +42,11 @@ public sealed class ProviderInvocationCoordinator
         IProviderAccountStore accounts,
         IProviderCredentialAvailabilityProbe credentialAvailability,
         BillingPolicyEvaluator? billingPolicy = null)
-        : this(
-            providers,
-            approvals,
-            accounts ?? throw new ArgumentNullException(nameof(accounts)),
-            credentialAvailability ?? throw new ArgumentNullException(nameof(credentialAvailability)),
-            billingPolicy)
-    {
-    }
-
-    private ProviderInvocationCoordinator(
-        ProviderRegistry providers,
-        IApprovalService approvals,
-        IProviderAccountStore? accounts,
-        IProviderCredentialAvailabilityProbe? credentialAvailability,
-        BillingPolicyEvaluator? billingPolicy)
     {
         _providers = providers ?? throw new ArgumentNullException(nameof(providers));
         _approvals = approvals ?? throw new ArgumentNullException(nameof(approvals));
-        _accounts = accounts;
-        _credentialAvailability = credentialAvailability;
+        _accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
+        _credentialAvailability = credentialAvailability ?? throw new ArgumentNullException(nameof(credentialAvailability));
         _billingPolicy = billingPolicy ?? new BillingPolicyEvaluator();
     }
 
