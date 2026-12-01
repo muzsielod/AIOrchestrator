@@ -36,7 +36,7 @@ The routing candidate's quota value and confidence must match the bound evidence
 
 ## Authentication and evidence policy
 
-An authentication method is accepted only if the provider adapter declares that exact method, marks it officially documented, and supplies an absolute HTTPS documentation URI without embedded user information. This is a policy check, not an OAuth implementation.
+An authentication method is accepted only if the provider adapter declares that exact method, marks it officially documented, and supplies an absolute HTTPS documentation URI without embedded user information. The last-mile coordinator enforces this contract against the registered provider adapter before dispatch. This is a policy check, not an OAuth implementation.
 
 Authentication success, model-list visibility, a positive balance, or a quota RPC by itself does not establish a free entitlement or disabled overages. Provider adapters must obtain each required signal from authoritative, provider-supported sources. Do not add password collection, browser-cookie import, login-page scraping, or undocumented subscription-token extraction.
 
