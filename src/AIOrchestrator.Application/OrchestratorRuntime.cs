@@ -75,6 +75,7 @@ public sealed class OrchestratorRuntime : IDisposable
         ChatTasks = chatTasks;
         CollaborativeAgents = new CollaborativeAgentService(new LocalCollaborativeAgentModelExecutor(chatTasks, localTasks));
         GeminiDeveloperApiConnection = geminiDeveloperApiConnection;
+        GeminiInference = new GeminiApprovedInferenceService(geminiDeveloperApiConnection, approvals);
         GoogleCloudBillingConnection = googleCloudBillingConnection;
         _googleCloudOAuth = googleCloudOAuth;
         _googleCloudBillingReader = googleCloudBillingReader;
@@ -122,6 +123,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public ChatTaskService ChatTasks { get; }
     public CollaborativeAgentService CollaborativeAgents { get; }
     public GeminiDeveloperApiConnectionService GeminiDeveloperApiConnection { get; }
+    public GeminiApprovedInferenceService GeminiInference { get; }
     public GoogleCloudBillingConnectionService GoogleCloudBillingConnection { get; }
     public IOperationalLogger OperationalLogger { get; }
     public GitHubCopilotQuotaReader CopilotQuota { get; } = new();

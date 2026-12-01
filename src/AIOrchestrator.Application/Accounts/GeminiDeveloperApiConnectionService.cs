@@ -121,6 +121,48 @@ public sealed class GeminiDeveloperApiConnectionService
         return await provider.GetModelsAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Revalidates the connected account and model immediately before making one generation call.
+    /// No retries are performed because the provider may have accepted a request before a transport failure.
+    /// </summary>
+    public async Task<string> GenerateTextOnceAsync(
+        Guid expectedAccountId,
+        ProviderRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var account = await GetConnectedAccountAsync(cancellationToken).ConfigureAwait(false);
+        if (account is null || account.AccountId != expectedAccountId ||
+            account.ConnectionState != ProviderConnectionState.Connected)
+            throw new UnauthorizedAccessException("The Gemini account changed or is no longer connected.");
+
+        if (account.Entitlement != EntitlementState.Unknown || account.Billing != BillingState.Unknown)
+            throw new UnauthorizedAccessException(
+                "This Gemini integration only supports unknown-cost requests behind explicit per-request approval.");
+
+        using var provider = CreateProvider(account.SecretReferenceId);
+        var models = await provider.GetModelsAsync(cancellationToken).ConfigureAwait(false);
+        var model = models.FirstOrDefault(candidate =>
+            string.Equals(candidate.ModelId, request.ModelId, StringComparison.Ordinal));
+        if (model is null || model.CostClass != CostClass.Unknown ||
+            !model.Capabilities.TextInput || !model.Capabilities.TextOutput)
+            throw new UnauthorizedAccessException(
+                "The approved Gemini model is no longer available for text generation.");
+
+        var output = new StringBuilder();
+        await foreach (var chunk in provider.StreamAsync(request, cancellationToken)
+            .WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            if (chunk is null || output.Length > 256 * 1024 - chunk.Length)
+                throw new InvalidDataException("Gemini output exceeded the configured response limit.");
+            output.Append(chunk);
+        }
+
+        if (output.Length == 0)
+            throw new InvalidDataException("Gemini returned an empty response.");
+        return output.ToString();
+    }
+
     public async Task DisconnectAsync(CancellationToken cancellationToken)
     {
         var account = await GetConnectedAccountAsync(cancellationToken).ConfigureAwait(false);
