@@ -4,7 +4,7 @@
 
 The Providers page can connect one Google Gemini Developer API key and discover the text-generation models visible to its Google Cloud project. The key is stored in Windows Credential Manager. Validation uses only the read-only `GET /v1beta/models?pageSize=100` request, with the key in the `x-goog-api-key` header. The model-list response is not a generation request and does not send prompts or source files.
 
-The adapter intentionally does not implement `generateContent` or streaming inference. Its `StreamAsync` method throws `NotSupportedException`. The Gemini adapter is not registered in the runtime provider registry and is not included in chat routing.
+The adapter now implements one non-streaming `generateContent` request. Inference is exposed only through the Application-layer `GeminiApprovedInferenceService`; the Providers page prepares a ten-minute, one-use approval, and the Approval Center requires an explicit user approval before execution. The adapter is registered for model discovery and the approved request path, but it is not an automatically eligible chat-routing candidate.
 
 ## Why a valid key is not enough
 
@@ -27,11 +27,11 @@ For those reasons, the stored account is always created with `EntitlementState.U
 - The connector does not log the key, request headers, prompt content, or response body.
 - Only a bounded model catalog is parsed. Model costs and quota are not inferred from the model names or metadata.
 - Disconnect removes the local account metadata and Credential Manager secret. It does not revoke the key in Google AI Studio; revoke or delete it there separately when required.
-- The adapter does not invoke model generation, grounding, tools, file search, context caching, or any other billable feature.
+- Generation sends exactly one `generateContent` request after the Application layer consumes the exact one-use approval. There are no automatic retries, provider failover, streaming, attachments, grounding, tools, file search, or context caching.
 
 ## Privacy warning
 
-Google's current pricing documentation states that content submitted on the Free tier may be used to improve its products, while Paid-tier content is not used for that purpose. This connection milestone sends no prompts, but future inference support must clearly disclose the applicable data-use tier and must provide a way to block private/sensitive projects from being sent to a Free-tier account.
+Google's current pricing documentation states that content submitted on the Free tier may be used to improve its products, while Paid-tier content is not used for that purpose. Before approving a generation request, review the applicable data-use terms and do not submit private or sensitive code/data unless those terms are acceptable. AI Orchestrator does not infer the project's tier or claim Gemini is free.
 
 ## Official documentation
 
