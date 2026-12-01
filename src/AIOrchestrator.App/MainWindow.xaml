@@ -246,6 +246,10 @@
                                                     Content="Disconnect"
                                                     Click="OnGitHubAppDisconnectClick"
                                                     IsEnabled="False" />
+                                            <Button x:Name="ValidateGitHubAppButton"
+                                                    Content="Validate / refresh now"
+                                                    Click="OnGitHubAppValidateClick"
+                                                    IsEnabled="False" />
                                         </StackPanel>
                                         <HyperlinkButton x:Name="GitHubDeviceVerificationLink"
                                                         Content="Open GitHub device verification"

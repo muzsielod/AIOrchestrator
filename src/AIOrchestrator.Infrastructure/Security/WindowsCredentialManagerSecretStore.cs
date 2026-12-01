@@ -65,6 +65,54 @@ public sealed class WindowsCredentialManagerSecretStore : ISecretStore
         }
     }
 
+    public Task ReplaceAsync(string referenceId, string secret, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("Windows Credential Manager is available only on Windows.");
+        ArgumentException.ThrowIfNullOrEmpty(secret);
+
+        var target = GetTarget(referenceId);
+        var bytes = Encoding.UTF8.GetBytes(secret);
+        if (bytes.Length > MaximumCredentialBlobBytes)
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+            throw new ArgumentException("The secret exceeds the Windows Credential Manager size limit.", nameof(secret));
+        }
+
+        var blob = IntPtr.Zero;
+        try
+        {
+            blob = Marshal.AllocHGlobal(bytes.Length);
+            Marshal.Copy(bytes, 0, blob, bytes.Length);
+            var credential = new NativeCredential
+            {
+                Type = GenericCredential,
+                TargetName = target,
+                CredentialBlobSize = (uint)bytes.Length,
+                CredentialBlob = blob,
+                Persist = PersistLocalMachine
+            };
+
+            // CredWrite replaces the generic credential at this target. Keeping the same
+            // opaque reference avoids a SQLite/vault two-reference rotation window.
+            if (!CredWrite(ref credential, 0))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not replace the credential in Windows Credential Manager.");
+
+            return Task.CompletedTask;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+            if (blob != IntPtr.Zero)
+            {
+                for (var index = 0; index < bytes.Length; index++)
+                    Marshal.WriteByte(blob, index, 0);
+                Marshal.FreeHGlobal(blob);
+            }
+        }
+    }
+
     public Task<string?> RetrieveAsync(string referenceId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

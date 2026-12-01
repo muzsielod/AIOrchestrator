@@ -50,5 +50,13 @@ public interface ISecretStore
 {
     Task<string> StoreAsync(string secret, CancellationToken cancellationToken);
     Task<string?> RetrieveAsync(string referenceId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Atomically replaces the secret stored at an existing opaque reference.
+    /// Implementations that cannot safely replace in place must fail closed.
+    /// </summary>
+    Task ReplaceAsync(string referenceId, string secret, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This secret store does not support in-place secret replacement.");
+
     Task DeleteAsync(string referenceId, CancellationToken cancellationToken);
 }
