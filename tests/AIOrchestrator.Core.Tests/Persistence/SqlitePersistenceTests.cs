@@ -124,12 +124,16 @@ public sealed class SqlitePersistenceTests
             Assert.True(await restarted.IsApprovedForExactActionAsync(action.Id, action.ActionHash, CancellationToken.None));
             Assert.False(await restarted.IsApprovedForExactActionAsync(action.Id, new string('0', 64), CancellationToken.None));
             Assert.Empty(await restarted.GetPendingAsync(CancellationToken.None));
+            Assert.True(await restarted.TryConsumeApprovedAsync(action.Id, action.ActionHash, CancellationToken.None));
+            Assert.False(await restarted.TryConsumeApprovedAsync(action.Id, action.ActionHash, CancellationToken.None));
+            Assert.False(await restarted.IsApprovedForExactActionAsync(action.Id, action.ActionHash, CancellationToken.None));
 
             var audit = new SqliteAuditEventStore(database);
             var events = await audit.QueryAsync(new AuditEventQuery(EventType: "Approval%", Limit: 10), CancellationToken.None);
-            Assert.Equal(2, events.Count);
+            Assert.Equal(3, events.Count);
             Assert.Contains(events, item => item.EventType == "ApprovalRequested");
             Assert.Contains(events, item => item.EventType == "ApprovalApproved");
+            Assert.Contains(events, item => item.EventType == "ApprovalExecuted");
         }
         finally { DeleteDatabase(path); }
     }

@@ -225,12 +225,12 @@
                                         <TextBlock Text="Connect using GitHub's official device authorization flow, then discover installations and explicitly choose a repository. Discovery is read-only and lists only repositories accessible to this user and GitHub App installation."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                                 Title="Read-only GitHub repository access"
-                                                 Message="Before GitHub API and clone requests, the app validates identity with GET /user. Browsing and local HTTPS clone are read-only; clone uses Git Contents: read. Worktrees are created and removed only on this PC. No remote write, push, PR, issue, or workflow endpoint is enabled." />
+                                                 Title="GitHub repository access"
+                                                 Message="Browsing and cloning remain read-only. Pull request creation is the only remote write currently enabled, and it runs only after a one-use, exact-action approval and fresh GitHub identity validation. Push and workflow dispatch remain disabled." />
                                         <HyperlinkButton Content="Create a GitHub App"
                                                         NavigateUri="https://github.com/settings/apps/new"
                                                         HorizontalAlignment="Left" />
-                                        <TextBlock Text="Enable Device Flow and grant Metadata: read for installation/repository discovery. Grant Contents: read for file preview and local HTTPS clone. No write permissions are needed. Results are limited to repositories both the user and installation can access."
+                                        <TextBlock Text="Enable Device Flow and grant Metadata: read for repository discovery and Contents: read for browsing and local clone. To use pull-request creation, separately grant Pull requests: write in the GitHub App and approve the installation permission change in GitHub. The app never changes these permissions for you. Push and Actions workflow dispatch are not enabled in this milestone."
                                                    TextWrapping="Wrap" Opacity="0.75" />
                                         <TextBox x:Name="GitHubAppClientIdBox"
                                                  PlaceholderText="GitHub App client ID" />
@@ -391,6 +391,25 @@
                                                          TextWrapping="NoWrap"
                                                          IsTextSelectionEnabled="True" />
                                           </ScrollViewer>
+                                          <TextBlock Text="Approval-controlled pull request" FontSize="17" FontWeight="SemiBold" />
+                                          <TextBlock Text="The source branch must already exist on GitHub. Preparing the request does not write remotely. Approving it in the Approval center sends one POST to GitHub to create the pull request. Approval expires after 15 minutes and is consumed before the single attempt." TextWrapping="Wrap" Opacity="0.8" />
+                                          <TextBox x:Name="GitHubPullRequestHeadBox"
+                                                   Header="Source branch (already pushed)"
+                                                   PlaceholderText="feature/my-change" />
+                                          <TextBox x:Name="GitHubPullRequestBaseBox"
+                                                   Header="Base branch"
+                                                   PlaceholderText="Defaults to the selected repository's default branch" />
+                                          <TextBox x:Name="GitHubPullRequestTitleBox"
+                                                   Header="Pull request title"
+                                                   PlaceholderText="Describe the proposed change" />
+                                          <Button x:Name="PrepareGitHubPullRequestButton"
+                                                  Content="Request approval to create pull request"
+                                                  Click="OnPrepareGitHubPullRequestClick"
+                                                  HorizontalAlignment="Left"
+                                                  IsEnabled="False" />
+                                          <TextBlock x:Name="GitHubPullRequestStatusText"
+                                                     Text="Select a connected GitHub repository to prepare a pull request."
+                                                     TextWrapping="Wrap" />
 </StackPanel>
                                 </Border>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"

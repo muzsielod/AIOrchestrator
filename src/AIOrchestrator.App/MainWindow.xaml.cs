@@ -173,6 +173,7 @@ public sealed partial class MainWindow : Window
     private async void OnGitHubAppDisconnectClick(object sender, RoutedEventArgs e)
     {
         await DisconnectGitHubAppAsync();
+        PrepareGitHubPullRequestButton.IsEnabled = false;
         await RefreshGitHubLocalWorkspaceAsync();
     }
 
@@ -254,6 +255,9 @@ public sealed partial class MainWindow : Window
         await LoadGitHubRepositoryDirectoryAsync(separator < 0 ? string.Empty : _githubCurrentPath[..separator]);
     }
 
+    private async void OnPrepareGitHubPullRequestClick(object sender, RoutedEventArgs e) =>
+        await PrepareGitHubPullRequestAsync();
+
     private async void OnGitHubRepositoryContentsSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loadingGitHubDirectory ||
@@ -263,6 +267,40 @@ public sealed partial class MainWindow : Window
             await LoadGitHubRepositoryDirectoryAsync(entry.Path);
         else if (entry.Type == "file")
             await ReadGitHubRepositoryFileAsync(entry.Path);
+    }
+
+    private async Task PrepareGitHubPullRequestAsync()
+    {
+        if (_runtime is null || _selectedGitHubRepository is null)
+        {
+            GitHubPullRequestStatusText.Text = "Select a GitHub repository first.";
+            return;
+        }
+
+        PrepareGitHubPullRequestButton.IsEnabled = false;
+        GitHubPullRequestStatusText.Text = "Validating the proposal and saving an exact-action approval request…";
+        try
+        {
+            var approval = await _runtime.GitHubPullRequests.RequestApprovalAsync(
+                GitHubPullRequestTitleBox.Text,
+                GitHubPullRequestHeadBox.Text,
+                GitHubPullRequestBaseBox.Text,
+                CancellationToken.None);
+            GitHubPullRequestStatusText.Text =
+                $"Approval request {approval.ActionId:D} created for {_selectedGitHubRepository.FullName}. " +
+                "Open Approval center and approve the exact pull request details to create it.";
+            await RefreshApprovalsAsync();
+            SelectNavigationItem("approvals");
+        }
+        catch (Exception exception)
+        {
+            GitHubPullRequestStatusText.Text = "No GitHub write request was sent. The proposal could not be saved.";
+            ShowError("Could not prepare pull request approval", exception.Message);
+        }
+        finally
+        {
+            PrepareGitHubPullRequestButton.IsEnabled = _selectedGitHubRepository is not null;
+        }
     }
 
     private async Task SaveGitHubRepositorySelectionAsync()
@@ -278,7 +316,11 @@ public sealed partial class MainWindow : Window
         {
             var selection = await _runtime.GitHubRepositories.SelectRepositoryAsync(
                 installation.Id, repository, CancellationToken.None);
+            var repositoryChanged = _selectedGitHubRepository?.Id != repository.Id;
             _selectedGitHubRepository = repository;
+            if (repositoryChanged || string.IsNullOrWhiteSpace(GitHubPullRequestBaseBox.Text))
+                GitHubPullRequestBaseBox.Text = selection.DefaultBranch ?? string.Empty;
+            PrepareGitHubPullRequestButton.IsEnabled = true;
             _githubCurrentPath = string.Empty;
             GitHubRepositoryContentsList.Items.Clear();
             GitHubRepositoryFilePreview.Text = string.Empty;
@@ -312,6 +354,8 @@ public sealed partial class MainWindow : Window
             if (selection is null)
             {
                 _selectedGitHubRepository = null;
+                PrepareGitHubPullRequestButton.IsEnabled = false;
+                GitHubPullRequestStatusText.Text = "Select a connected GitHub repository to prepare a pull request.";
                 GitHubRepositoryDiscoveryStatus.Text = "No repository selected.";
                 OpenGitHubRepositoryBrowserButton.IsEnabled = false;
                 ClearGitHubRepositorySelectionButton.IsEnabled = false;
@@ -332,6 +376,9 @@ public sealed partial class MainWindow : Window
             var account = await _runtime.GitHubAppConnection.GetConnectedAccountAsync(CancellationToken.None);
             var canBrowse = account?.ConnectionState == ProviderConnectionState.Connected;
             OpenGitHubRepositoryBrowserButton.IsEnabled = canBrowse;
+            PrepareGitHubPullRequestButton.IsEnabled = canBrowse;
+            if (string.IsNullOrWhiteSpace(GitHubPullRequestBaseBox.Text))
+                GitHubPullRequestBaseBox.Text = selection.DefaultBranch ?? string.Empty;
             ClearGitHubRepositorySelectionButton.IsEnabled = true;
             await RefreshGitHubLocalWorkspaceAsync();
         }
@@ -350,6 +397,7 @@ public sealed partial class MainWindow : Window
         {
             await _runtime.GitHubRepositories.ClearSelectedRepositoryAsync(CancellationToken.None);
             _selectedGitHubRepository = null;
+            PrepareGitHubPullRequestButton.IsEnabled = false;
             _githubCurrentPath = string.Empty;
             GitHubRepositoryContentsList.Items.Clear();
             GitHubRepositoryFilePreview.Text = string.Empty;
@@ -1866,7 +1914,13 @@ public sealed partial class MainWindow : Window
             FontSize = 17,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
         });
-        details.Children.Add(new TextBlock { Text = record.Summary ?? "No summary supplied.", TextWrapping = TextWrapping.Wrap });
+        details.Children.Add(new TextBlock
+        {
+            Text = record.ActionKind == ProposedActionKind.CreatePullRequest
+                ? GitHubApprovedPullRequestService.FormatApprovalSummary(record)
+                : record.Summary ?? "No summary supplied.",
+            TextWrapping = TextWrapping.Wrap
+        });
         details.Children.Add(new TextBlock { Text = $"Target: {record.Target ?? "Not specified"}", Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
         details.Children.Add(new TextBlock
         {
@@ -1894,12 +1948,26 @@ public sealed partial class MainWindow : Window
     private async Task DecideAsync(Guid actionId, bool approve)
     {
         if (_runtime is null) return;
+        var pendingRecords = await _runtime.ApprovalInbox.GetPendingAsync(CancellationToken.None);
+        var pendingRecord = pendingRecords.FirstOrDefault(record => record.ActionId == actionId);
+        if (pendingRecord is null)
+        {
+            await RefreshApprovalsAsync();
+            return;
+        }
+        var isPullRequest = pendingRecord.ActionKind == ProposedActionKind.CreatePullRequest;
         var dialog = new ContentDialog
         {
             XamlRoot = RootNavigation.XamlRoot,
-            Title = approve ? "Approve this exact action?" : "Reject this action?",
+            Title = approve ? (isPullRequest ? "Create this pull request?" : "Approve this exact action?")
+                : "Reject this action?",
             Content = approve
-                ? "This records approval for the exact action fingerprint in the request. It does not approve future or modified actions."
+                ? isPullRequest
+                    ? GitHubApprovedPullRequestService.FormatApprovalSummary(pendingRecord) + Environment.NewLine + Environment.NewLine +
+                      $"Repository: {pendingRecord.Target}" + Environment.NewLine +
+                      "Approving consumes this one-use authorization and attempts one authenticated POST to GitHub now. " +
+                      "It requires Pull requests: write. If the result is unclear, inspect the repository's Pull requests before requesting another attempt."
+                    : "This records approval for the exact action fingerprint in the request. It does not approve future or modified actions."
                 : "This permanently rejects the pending action. It cannot be re-approved.",
             PrimaryButtonText = approve ? "Approve" : "Reject",
             CloseButtonText = "Cancel",
@@ -1909,15 +1977,39 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            if (approve) await _runtime.ApprovalInbox.ApproveAsync(actionId, CancellationToken.None);
-            else await _runtime.ApprovalInbox.RejectAsync(actionId, CancellationToken.None);
-            StatusBar.Severity = InfoBarSeverity.Success;
-            StatusBar.Title = approve ? "Approval recorded" : "Action rejected";
-            StatusBar.Message = "The decision was saved to the local SQLite database.";
-            StatusBar.IsOpen = true;
+            if (approve)
+            {
+                var decision = await _runtime.ApprovalInbox.ApproveAsync(actionId, CancellationToken.None);
+                if (decision.ActionKind == ProposedActionKind.CreatePullRequest)
+                {
+                    var created = await _runtime.GitHubPullRequests.ExecuteApprovedAsync(decision, CancellationToken.None);
+                    StatusBar.Severity = InfoBarSeverity.Success;
+                    StatusBar.Title = $"Pull request #{created.Number} created";
+                    StatusBar.Message = created.HtmlUrl;
+                    StatusBar.IsOpen = true;
+                }
+                else
+                {
+                    StatusBar.Severity = InfoBarSeverity.Success;
+                    StatusBar.Title = "Approval recorded";
+                    StatusBar.Message = "The decision was saved to the local SQLite database.";
+                    StatusBar.IsOpen = true;
+                }
+            }
+            else
+            {
+                await _runtime.ApprovalInbox.RejectAsync(actionId, CancellationToken.None);
+                StatusBar.Severity = InfoBarSeverity.Success;
+                StatusBar.Title = "Action rejected";
+                StatusBar.Message = "The rejection was saved to the local SQLite database.";
+                StatusBar.IsOpen = true;
+            }
             await RefreshApprovalsAsync();
         }
-        catch (Exception exception) { ShowError("Could not record decision", exception.Message); }
+        catch (Exception exception)
+        {
+            ShowError(isPullRequest ? "Could not create pull request" : "Could not record decision", exception.Message);
+        }
     }
 
     private async void OnAuditSearchClick(object sender, RoutedEventArgs e) =>

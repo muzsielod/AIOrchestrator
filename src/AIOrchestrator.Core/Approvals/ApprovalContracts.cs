@@ -17,7 +17,8 @@ public enum ApprovalState
     Pending,
     Approved,
     Rejected,
-    Expired
+    Expired,
+    Executed
 }
 
 public sealed record ProposedAction(
@@ -51,6 +52,11 @@ public interface IApprovalService
     Task<IReadOnlyList<ApprovalRecord>> GetPendingAsync(CancellationToken cancellationToken);
 
     Task<bool> IsApprovedForExactActionAsync(
+        Guid actionId,
+        string actionHash,
+        CancellationToken cancellationToken);
+
+    Task<bool> TryConsumeApprovedAsync(
         Guid actionId,
         string actionHash,
         CancellationToken cancellationToken);

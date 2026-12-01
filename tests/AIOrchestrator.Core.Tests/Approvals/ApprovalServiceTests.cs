@@ -55,6 +55,18 @@ public sealed class ApprovalServiceTests
             action.Id, action.ActionHash, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task ApprovedActionCanBeConsumedOnlyOnce()
+    {
+        var service = new InMemoryApprovalService();
+        var action = CreateAction();
+        await service.RequestApprovalAsync(action, CancellationToken.None);
+        await service.DecideAsync(action.Id, ApprovalState.Approved, CancellationToken.None);
+        Assert.True(await service.TryConsumeApprovedAsync(action.Id, action.ActionHash, CancellationToken.None));
+        Assert.False(await service.TryConsumeApprovedAsync(action.Id, action.ActionHash, CancellationToken.None));
+        Assert.False(await service.IsApprovedForExactActionAsync(action.Id, action.ActionHash, CancellationToken.None));
+    }
+
     private static ProposedAction CreateAction(DateTimeOffset? expiresAt = null)
     {
         var expiry = expiresAt ?? DateTimeOffset.UtcNow.AddMinutes(5);

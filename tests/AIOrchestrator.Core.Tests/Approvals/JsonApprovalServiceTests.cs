@@ -51,6 +51,28 @@ public sealed class JsonApprovalServiceTests
     }
 
     [Fact]
+    public async Task ConsumedApprovalIsDurableAndCannotBeReplayedAfterRestart()
+    {
+        var path = NewPath();
+        try
+        {
+            var action = CreateAction();
+            var first = new JsonApprovalService(path);
+            await first.RequestApprovalAsync(action, CancellationToken.None);
+            await first.DecideAsync(action.Id, ApprovalState.Approved, CancellationToken.None);
+            Assert.True(await first.TryConsumeApprovedAsync(action.Id, action.ActionHash, CancellationToken.None));
+
+            var restarted = new JsonApprovalService(path);
+            Assert.False(await restarted.TryConsumeApprovedAsync(action.Id, action.ActionHash, CancellationToken.None));
+            Assert.False(await restarted.IsApprovedForExactActionAsync(action.Id, action.ActionHash, CancellationToken.None));
+
+            using var persisted = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(path));
+            Assert.Equal("executed", persisted.RootElement.GetProperty("records")[0].GetProperty("state").GetString());
+        }
+        finally { DeleteStore(path); }
+    }
+
+    [Fact]
     public async Task CorruptStoreFailsClosed()
     {
         var path = NewPath();
