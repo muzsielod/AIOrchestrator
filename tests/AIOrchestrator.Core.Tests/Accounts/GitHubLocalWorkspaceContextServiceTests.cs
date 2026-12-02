@@ -29,8 +29,10 @@ public sealed class GitHubLocalWorkspaceContextServiceTests
             var file = Assert.Single(result.Files);
             Assert.Equal("src/Program.cs", file.RelativePath);
             Assert.Equal("selected content\n", file.Content);
-            Assert.Equal(System.Security.Cryptography.SHA256.HashData(
-                System.Text.Encoding.UTF8.GetBytes(file.Content)).Length, 32);
+            Assert.Equal(
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(file.Content))).ToLowerInvariant(),
+                file.Sha256);
             Assert.Equal(64, file.Sha256.Length);
             Assert.Equal(Commit, result.CommitSha);
             Assert.Contains("selected content", result.PromptContext, StringComparison.Ordinal);
