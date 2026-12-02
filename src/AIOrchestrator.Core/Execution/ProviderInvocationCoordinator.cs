@@ -59,7 +59,8 @@ public sealed class ProviderInvocationCoordinator
     public async IAsyncEnumerable<string> StreamWithSafeFallbackAsync(
         RoutingPlan plan,
         ProviderRequest request,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken,
+        Action<string, string>? onRouteSucceeded = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(request);
@@ -88,6 +89,7 @@ public sealed class ProviderInvocationCoordinator
                 RequiresPaidApproval: false);
             var candidateRequest = request with { ModelId = modelId };
             var emittedChunk = false;
+            var routeSucceeded = false;
 
             await using var enumerator = StreamAsync(
                 route, candidate, plan.Policy, candidateRequest,
@@ -105,6 +107,12 @@ public sealed class ProviderInvocationCoordinator
                 {
                     lastSafeFailure = exception;
                     break;
+                }
+
+                if (!routeSucceeded)
+                {
+                    onRouteSucceeded?.Invoke(providerId, modelId);
+                    routeSucceeded = true;
                 }
 
                 if (!hasNext)
