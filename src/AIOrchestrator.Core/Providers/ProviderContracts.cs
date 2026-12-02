@@ -1,3 +1,5 @@
+using AIOrchestrator.Core.Accounts;
+
 namespace AIOrchestrator.Core.Providers;
 
 public enum ProviderAuthKind
@@ -112,5 +114,19 @@ public interface IAiProvider
 
     IAsyncEnumerable<string> StreamAsync(
         ProviderRequest request,
+        CancellationToken cancellationToken);
+}
+
+
+/// <summary>
+/// Optional stricter invocation contract for cloud providers. The coordinator passes the
+/// exact account snapshot whose identity and credential reference it has just revalidated.
+/// The adapter must reject a changed account rather than selecting another connected account.
+/// </summary>
+public interface IAccountBoundAiProvider
+{
+    IAsyncEnumerable<string> StreamAsync(
+        ProviderRequest request,
+        ProviderAccount account,
         CancellationToken cancellationToken);
 }
