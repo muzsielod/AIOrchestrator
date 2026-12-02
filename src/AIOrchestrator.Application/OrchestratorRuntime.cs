@@ -68,6 +68,7 @@ public sealed class OrchestratorRuntime : IDisposable
         ResumeExecutions = resumeExecutions;
         ResumeResults = resumeResults;
         LocalTaskCheckpoints = new LocalTaskCheckpointService(checkpoints);
+        OpenRouterTaskCheckpoints = new OpenRouterTaskCheckpointService(checkpoints);
         WaitResumeWorker = waitResumeWorker;
         Providers = providers;
         Router = new DefaultProviderRouter();
@@ -118,6 +119,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public SqliteTaskResumeExecutionStore ResumeExecutions { get; }
     public ITaskResumeResultStore ResumeResults { get; }
     public LocalTaskCheckpointService LocalTaskCheckpoints { get; }
+    public OpenRouterTaskCheckpointService OpenRouterTaskCheckpoints { get; }
     public WaitResumeBackgroundWorker? WaitResumeWorker { get; }
     public ProviderRegistry Providers { get; }
     public IProviderRouter Router { get; }
@@ -222,15 +224,31 @@ public sealed class OrchestratorRuntime : IDisposable
             IGitCommandRunner gitCommandRunner = new GitCommandRunner();
             ILocalDotnetTestRunner dotnetTestRunner = new LocalDotnetTestRunner();
     
-            // The default worker is enabled only for the local Ollama route, whose probe is
-            // read-only and whose executor always re-enters LocalTaskExecutionService in FreeOnly.
+            // Default replay supports only local Ollama and explicitly approved, account-bound
+            // OpenRouter :free retries. Both probes are read-only; both executors re-enter the
+            // normal FreeOnly routing and last-mile invocation gate.
             var effectiveProbe = waitDependencyProbe;
             var effectiveResumer = waitingTaskResumer;
             var effectiveExecutor = checkpointTaskExecutor;
-            if (effectiveProbe is null && enableLocalOllama)
+            if (effectiveProbe is null)
             {
-                effectiveProbe = new OllamaWaitDependencyProbe(ollama);
-                effectiveExecutor = new LocalCheckpointTaskExecutor(localTasks, resumeResults);
+                var openRouterWaitProbe = new OpenRouterWaitDependencyProbe(
+                    accounts, credentialAvailability, openRouterProvider,
+                    () => openRouterCandidateCatalog.IsSessionConsentEnabled);
+                var openRouterCheckpointExecutor = new OpenRouterCheckpointTaskExecutor(localTasks, resumeResults);
+                if (enableLocalOllama)
+                {
+                    effectiveProbe = new CompositeWaitDependencyProbe(
+                        new OllamaWaitDependencyProbe(ollama), openRouterWaitProbe);
+                    effectiveExecutor = new CompositeCheckpointTaskExecutor(
+                        new LocalCheckpointTaskExecutor(localTasks, resumeResults),
+                        openRouterCheckpointExecutor);
+                }
+                else
+                {
+                    effectiveProbe = openRouterWaitProbe;
+                    effectiveExecutor = openRouterCheckpointExecutor;
+                }
             }
     
             var configuredResumer = effectiveResumer ??
