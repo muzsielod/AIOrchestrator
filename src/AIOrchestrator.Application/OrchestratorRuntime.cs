@@ -253,7 +253,9 @@ public sealed class OrchestratorRuntime : IDisposable
             var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
                 new SqliteAuditEventStore(database), database, localDataBackups, waitingTasks, checkpoints, resumeExecutions,
                 resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
-                geminiDeveloperApiConnection, openAiApiConnection, anthropicApiConnection, deepSeekApiConnection, googleCloudBillingConnection, googleCloudOAuth,
+                geminiDeveloperApiConnection, openAiApiConnection, anthropicApiConnection, deepSeekApiConnection,
+                openRouterApiConnection, openRouterProvider, openRouterCandidateCatalog,
+                googleCloudBillingConnection, googleCloudOAuth,
                 googleCloudBillingReader, operationalLogger, copilotConnection,
                 githubAppConnection, githubAppDeviceFlow, githubAppRepositoryClient, githubRepositorySelectionStore,
                 gitCommandRunner, dotnetTestRunner, Path.Combine(root, "Workspaces", "GitHub"));
