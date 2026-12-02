@@ -26,6 +26,7 @@
 - [x] Google Gemini Developer API key connection and read-only model discovery; keys stored in Windows Credential Manager.
 - [x] Optional Google Cloud Desktop OAuth PKCE connection and read-only project billing diagnostic; project/key binding and free quota remain unverified.
 - [x] Read-only Gemini API-key-to-Google-Cloud-project binding through the official API Keys lookup API, project identity revalidation, and same-owner-project Cloud Billing inspection (PR #52); no eligibility fields are mutated.
+- [x] Read-only Gemini quota evidence diagnostic: Service Usage effective quota buckets plus Cloud Monitoring project-level rate-usage samples, with separate evidence states, bounded pagination, and no remaining-quota math or routing authorization (PR #53).
 - [ ] Gemini Free-tier inference only after project entitlement, exact-model price, and positive model-specific quota can be verified reliably.
 - [x] OpenAI project API-key connection and read-only GET /v1/models discovery; no generation/routing, pricing, or free entitlement is inferred (PR #42).
 - [x] OpenAI Responses API text generation behind a separate one-use AskBeforePaid approval, exact request SHA-256, account/model revalidation, store:false, and no retries; billing/entitlement remain Unknown and the route is excluded from automatic routing (PR #47).

@@ -694,10 +694,10 @@
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <TextBlock Text="Gemini project binding"
                                                    FontWeight="SemiBold" />
-                                        <TextBlock Text="The connected Gemini API key is sent to Google's API Keys lookup endpoint over HTTPS in the documented keyString query parameter. The Google Cloud OAuth account must be able to look up that key and read its project metadata and billing status."
+                                        <TextBlock Text="The connected Gemini API key is sent to Google's API Keys lookup endpoint over HTTPS in the documented keyString query parameter. The diagnostic also reads configured quota buckets from Service Usage and recent project-level rate-usage samples from Cloud Monitoring. It never calculates remaining per-model quota or enables Gemini routing."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <Button x:Name="VerifyGoogleCloudGeminiProjectButton"
-                                                Content="Verify Gemini key project and billing"
+                                                Content="Verify Gemini project, billing and quota evidence"
                                                 Click="OnVerifyGoogleCloudGeminiProjectClick"
                                                 HorizontalAlignment="Left"
                                                 IsEnabled="False" />

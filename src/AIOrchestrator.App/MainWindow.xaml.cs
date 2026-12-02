@@ -2188,11 +2188,38 @@ public sealed partial class MainWindow : Window
             var billingText = result.BillingEnabled
                 ? "Cloud Billing is enabled"
                 : "Cloud Billing is not enabled";
+            var configuredBuckets = result.QuotaDiagnostics.ConfiguredBuckets
+                .OrderByDescending(bucket => bucket.QuotaMetric.Contains("free", StringComparison.OrdinalIgnoreCase))
+                .ThenBy(bucket => bucket.QuotaMetric, StringComparer.Ordinal)
+                .Take(6)
+                .Select(bucket =>
+                {
+                    var model = bucket.Dimensions.TryGetValue("model", out var modelDimension)
+                        ? modelDimension
+                        : "project-default";
+                    return $"{model}: {bucket.LimitName} effective {bucket.EffectiveLimit} {bucket.Unit}";
+                });
+            var configuredSummary = result.QuotaDiagnostics.ConfiguredBuckets.Count == 0
+                ? $"Service Usage ({result.QuotaDiagnostics.ServiceUsageState}) returned no configured Gemini quota buckets."
+                : $"Configured quota buckets ({result.QuotaDiagnostics.ServiceUsageState}; showing up to 6 of {result.QuotaDiagnostics.ConfiguredBuckets.Count}): " +
+                  string.Join("; ", configuredBuckets) +
+                  (result.QuotaDiagnostics.ConfiguredBucketsTruncated ? "; list truncated" : string.Empty);
+            var latestUsage = result.QuotaDiagnostics.UsageSamples
+                .OrderByDescending(sample => sample.EndTime)
+                .FirstOrDefault();
+            var usageSummary = latestUsage is null
+                ? $"Cloud Monitoring ({result.QuotaDiagnostics.MonitoringState}): no matching usage samples."
+                : $"Cloud Monitoring ({result.QuotaDiagnostics.MonitoringState}): " +
+                  $"latest project/quota-metric interval sample was {latestUsage.Usage} " +
+                  $"for '{latestUsage.QuotaMetric}' ending {latestUsage.EndTime:yyyy-MM-dd HH:mm:ss 'UTC'}. " +
+                  "This metric has no documented model dimension.";
             GoogleCloudGeminiProjectVerificationText.Text =
                 $"Key owner verified: project ID '{result.ProjectId}' (project number {result.ProjectNumber}). " +
                 $"{billingText} for that same project (checked {checkedAt}). " +
+                $"{configuredSummary} {usageSummary} " +
+                $"{result.QuotaDiagnostics.ServiceUsageExplanation} {result.QuotaDiagnostics.MonitoringExplanation} " +
                 $"Gemini quota confidence: {result.QuotaConfidence}. {result.QuotaExplanation} " +
-                "This check does not authorize inference; Gemini remains Unknown and excluded from FreeOnly routing.";
+                "This diagnostic does not authorize inference; Gemini remains Unknown and excluded from FreeOnly routing.";
         }
         catch (Exception exception)
         {

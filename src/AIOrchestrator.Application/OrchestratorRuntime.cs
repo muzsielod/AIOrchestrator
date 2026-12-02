@@ -27,6 +27,7 @@ public sealed class OrchestratorRuntime : IDisposable
     private readonly GoogleCloudProjectBillingReader _googleCloudBillingReader;
     private readonly GoogleCloudApiKeyProjectReader _googleCloudApiKeyProjectReader;
     private readonly GoogleCloudProjectIdentityReader _googleCloudProjectIdentityReader;
+    private readonly GoogleCloudGeminiQuotaDiagnosticsReader _googleCloudGeminiQuotaDiagnosticsReader;
     private readonly GitHubAppDeviceFlowClient _githubAppDeviceFlow;
     private readonly GitHubAppTokenLifecycleService _githubAppTokens;
     private readonly GitHubAppRepositoryClient _githubAppRepositoryClient;
@@ -49,6 +50,7 @@ public sealed class OrchestratorRuntime : IDisposable
         GoogleCloudOAuthDesktopClient googleCloudOAuth, GoogleCloudProjectBillingReader googleCloudBillingReader,
         GoogleCloudApiKeyProjectReader googleCloudApiKeyProjectReader,
         GoogleCloudProjectIdentityReader googleCloudProjectIdentityReader,
+        GoogleCloudGeminiQuotaDiagnosticsReader googleCloudGeminiQuotaDiagnosticsReader,
         GoogleCloudGeminiProjectVerificationService geminiProjectVerification,
         JsonlOperationalLogger operationalLogger,
         ProviderAccountConnectionService? githubCopilotAccountConnection,
@@ -101,6 +103,7 @@ public sealed class OrchestratorRuntime : IDisposable
         _googleCloudBillingReader = googleCloudBillingReader;
         _googleCloudApiKeyProjectReader = googleCloudApiKeyProjectReader;
         _googleCloudProjectIdentityReader = googleCloudProjectIdentityReader;
+        _googleCloudGeminiQuotaDiagnosticsReader = googleCloudGeminiQuotaDiagnosticsReader;
         GitHubAppConnection = githubAppConnection;
         _githubAppDeviceFlow = githubAppDeviceFlow;
         _githubAppTokens = new GitHubAppTokenLifecycleService(accounts, secrets, githubAppDeviceFlow);
@@ -226,11 +229,13 @@ public sealed class OrchestratorRuntime : IDisposable
             var googleCloudBillingReader = new GoogleCloudProjectBillingReader();
             var googleCloudApiKeyProjectReader = new GoogleCloudApiKeyProjectReader();
             var googleCloudProjectIdentityReader = new GoogleCloudProjectIdentityReader();
+            var googleCloudGeminiQuotaDiagnosticsReader = new GoogleCloudGeminiQuotaDiagnosticsReader();
             var googleCloudBillingConnection = new GoogleCloudBillingConnectionService(
                 accounts, secrets, googleCloudOAuth, googleCloudBillingReader);
             var geminiProjectVerification = new GoogleCloudGeminiProjectVerificationService(
                 geminiDeveloperApiConnection, googleCloudBillingConnection, secrets,
-                googleCloudApiKeyProjectReader, googleCloudProjectIdentityReader, googleCloudBillingReader);
+                googleCloudApiKeyProjectReader, googleCloudProjectIdentityReader, googleCloudBillingReader,
+                googleCloudGeminiQuotaDiagnosticsReader);
             var githubAppDeviceFlow = new GitHubAppDeviceFlowClient();
             var githubAppConnection = new GitHubAppConnectionService(accounts, secrets, githubAppDeviceFlow);
             var githubAppRepositoryClient = new GitHubAppRepositoryClient();
@@ -289,7 +294,7 @@ public sealed class OrchestratorRuntime : IDisposable
                 openRouterApiConnection, openRouterProvider, openRouterCandidateCatalog,
                 googleCloudBillingConnection, googleCloudOAuth,
                 googleCloudBillingReader, googleCloudApiKeyProjectReader, googleCloudProjectIdentityReader,
-                geminiProjectVerification, operationalLogger, copilotConnection,
+                googleCloudGeminiQuotaDiagnosticsReader, geminiProjectVerification, operationalLogger, copilotConnection,
                 githubAppConnection, githubAppDeviceFlow, githubAppRepositoryClient, githubRepositorySelectionStore,
                 gitCommandRunner, dotnetTestRunner, Path.Combine(root, "Workspaces", "GitHub"));
             try
@@ -324,6 +329,7 @@ public sealed class OrchestratorRuntime : IDisposable
             _googleCloudBillingReader.Dispose();
             _googleCloudApiKeyProjectReader.Dispose();
             _googleCloudProjectIdentityReader.Dispose();
+            _googleCloudGeminiQuotaDiagnosticsReader.Dispose();
             _githubAppTokens.Dispose();
             _githubAppRepositoryClient.Dispose();
             _githubAppDeviceFlow.Dispose();

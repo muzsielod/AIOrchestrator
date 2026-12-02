@@ -75,3 +75,24 @@ The app does not enable APIs, attach or detach billing accounts, change budgets 
 - [Cloud Billing projects.getBillingInfo](https://cloud.google.com/billing/docs/reference/rest/v1/projects/getBillingInfo)
 - [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
 - [Cloud Monitoring quota metrics and limitations](https://cloud.google.com/monitoring/alerts/using-quota-metrics)
+
+
+## Quota evidence diagnostic (PR #53)
+
+The account-bound project verification action also performs two independent, read-only quota diagnostics against the exact project that owns the connected Gemini API key:
+
+- **Service Usage**: `GET https://serviceusage.googleapis.com/v1beta1/projects/{projectNumber}/services/generativelanguage.googleapis.com/consumerQuotaMetrics?view=FULL`. The app reads quota metric names, limit names, effective/default limit values, precision flags, and quota-bucket dimensions returned by Google. A model dimension is shown only when Google returns it. An effective limit is a configured ceiling; it is not a remaining-requests counter or proof that the project belongs to a Free tier.
+- **Cloud Monitoring**: `GET https://monitoring.googleapis.com/v3/projects/{projectId}/timeSeries` filtered to `serviceruntime.googleapis.com/quota/rate/net_usage` and the `consumer_quota` resource for `generativelanguage.googleapis.com` over a rolling 24-hour window. The diagnostic preserves raw DELTA samples and their intervals. Google's documented labels identify the quota metric and method, not a Gemini model, so the app never subtracts these samples from a model-dimensioned Service Usage bucket or presents a per-model remaining allowance.
+- Google documents that rate-usage samples are collected every 60 seconds and can take up to 240 seconds to become visible. Missing or delayed time series are shown as no data/unknown, never as zero usage.
+- The Google Cloud identity needs `serviceusage.quotas.get` and `monitoring.timeSeries.list` IAM permissions, and the Service Usage and Cloud Monitoring APIs must be available to the project. Either source can fail independently; a failure does not invalidate the verified key owner/billing result and never grants eligibility.
+- The OAuth scope remains the already disclosed broad read-only `cloud-platform.read-only` scope. No new write scope is requested.
+
+The result remains diagnostic only. It does not establish project Free-tier entitlement, exact model price, complete per-model quota, positive remaining per-model usage, or permission to invoke Gemini. The persisted entitlement, billing classification, model cost and `GeminiQuotaConfidence` remain Unknown. Gemini remains excluded from FreeOnly and automatic routing. The user-approved one-use `AskBeforePaid` operation is unchanged.
+
+Official references:
+- [Service Usage consumerQuotaMetrics.list](https://cloud.google.com/service-usage/docs/reference/rest/v1beta1/services.consumerQuotaMetrics/list)
+- [Service Usage quota bucket dimensions and effective limits](https://cloud.google.com/service-usage/docs/reference/rest/v1beta1/services.consumerQuotaMetrics.limits)
+- [Cloud Monitoring quota metrics and labels](https://cloud.google.com/monitoring/alerts/using-quota-metrics)
+- [Cloud Monitoring serviceruntime metric sampling and visibility](https://cloud.google.com/monitoring/api/metrics_gcp)
+- [Cloud Monitoring timeSeries.list](https://cloud.google.com/monitoring/api/ref_v3/rest/v3/projects.timeSeries/list)
+
