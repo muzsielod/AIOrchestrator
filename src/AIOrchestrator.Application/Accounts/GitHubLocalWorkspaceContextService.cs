@@ -169,7 +169,7 @@ public sealed partial class GitHubLocalWorkspaceService
             throw new ArgumentException("Each selected file must have a valid relative path.", nameof(requestedPath));
 
         var normalized = requestedPath.Trim().Replace('\\', '/');
-        if (normalized.Length == 0 || normalized.StartsWith('/', StringComparison.Ordinal) ||
+        if (normalized.Length == 0 || normalized.StartsWith("/", StringComparison.Ordinal) ||
             normalized.Contains(':') || Path.IsPathRooted(requestedPath))
             throw new ArgumentException("Rooted paths are not permitted; use a path relative to the selected worktree.");
 
