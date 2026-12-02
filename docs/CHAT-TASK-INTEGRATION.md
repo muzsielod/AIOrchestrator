@@ -2,7 +2,7 @@
 
 ## Current scope
 
-The WinUI **Chat & tasks** page provides a single local chat surface backed by installed Ollama text models. The catalog displays only models discovered from the loopback Ollama endpoint that are available, user-enabled, text-capable, and classified as `FreeVerified`.
+The WinUI **Chat & tasks** page is local-first and backed by installed Ollama text models. When the user explicitly enables session-only cloud consent, it can also list OpenRouter models whose exact `:free` model ID, zero-priced catalogue and Free-tier key quota pass live checks. Cloud models are not selected implicitly. See [OPENROUTER-FREE-TIER.md](OPENROUTER-FREE-TIER.md) for the account and pricing gate.
 
 A user selects the model for each turn. The chat request is constrained to that exact model; the executor does not silently substitute another model if it becomes unavailable. Requests use the existing `LocalTaskExecutionService`, `DefaultProviderRouter`, and `ProviderInvocationCoordinator`, with `UsagePolicyMode.FreeOnly`. The Ollama adapter accepts loopback HTTP only.
 
@@ -22,7 +22,7 @@ The model cannot supply TaskId, dependency ID, provider ID, policy, checkpoint r
 ## Protected retry path
 
 For an accepted wait:
-1. The host binds the current request and conversation context to a new task ID and the selected local Ollama model.
+1. The host binds the current request and conversation context to a new task ID and the selected provider and exact model ID. Cloud selection is passed explicitly; an identical model ID from another provider cannot substitute for the user's selection.
 2. The checkpoint payload is protected using Windows DPAPI CurrentUser. SQLite stores only scheduling metadata and an opaque checkpoint reference.
 3. At the due time, the background worker performs a fresh read-only check of the Ollama daemon and selected model.
 4. Replay re-enters normal local task execution under FreeOnly and is constrained to the same selected model. A missing model, unsafe condition, interrupted ambiguous dispatch, or failed result persistence does not trigger a cloud fallback.
@@ -32,7 +32,7 @@ The executor retains its at-most-once dispatch behavior. If a replay was interru
 
 ## Data handling and limitations
 
-Prompts and transcripts are sent only to the local Ollama endpoint in this milestone. They are not written to operational logs or the SQLite metadata database. When the user accepts a wait, the checkpoint includes the request snapshot (including bounded conversation context) and is DPAPI-protected on disk. DPAPI CurrentUser protects against other Windows profiles, not malicious code running as the same user.
+With an Ollama selection, prompts remain on the configured loopback endpoint. With an explicitly selected OpenRouter model and session consent enabled, prompts, transcripts and included attachment content are sent to OpenRouter and its selected upstream host; review both parties' data handling policies before sending sensitive content. Prompts are not written to operational logs or the SQLite metadata database. Local Ollama waits may be checkpointed and resumed after user confirmation; cloud wait-queue dependency checks and checkpoint resumption are not enabled yet. Local checkpoints include the request snapshot (including bounded conversation context) and are DPAPI-protected on disk. DPAPI CurrentUser protects against other Windows profiles, not malicious code running as the same user.
 
 The transcript is session-only. Completed replay results remain protected at rest, but a result-retention and deletion interface is not yet included. A replay that returns another wait envelope is shown as a suggestion in the result viewer; unattended follow-up waits are not scheduled automatically and require a new, explicit user interaction.
 
