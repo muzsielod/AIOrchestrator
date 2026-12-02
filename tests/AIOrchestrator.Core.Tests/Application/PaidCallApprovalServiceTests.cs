@@ -9,9 +9,10 @@ public sealed class PaidCallApprovalServiceTests
     [Fact]
     public async Task RequestCreatesPendingExactPaidActionWithoutExecutingProvider()
     {
-        var approvals = new InMemoryApprovalService();
-        var service = new PaidCallApprovalService(approvals);
         var now = new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
+        var clock = new FixedTimeProvider(now);
+        var approvals = new InMemoryApprovalService(clock);
+        var service = new PaidCallApprovalService(approvals, clock);
 
         var record = await service.RequestAsync("Gemini", "model-x", "Need higher context",
             0.25m, "USD", CancellationToken.None);
@@ -21,6 +22,7 @@ public sealed class PaidCallApprovalServiceTests
         Assert.Equal("Gemini/model-x", record.Target);
         Assert.Contains("0.25 USD", record.Summary);
         Assert.Contains("estimate only", record.Summary);
+        Assert.Equal(now.AddMinutes(5), record.ExpiresAt);
         Assert.False(await approvals.IsApprovedForExactActionAsync(
             record.ActionId, record.ActionHash, CancellationToken.None));
         Assert.False(string.IsNullOrWhiteSpace(record.ActionHash));
@@ -67,5 +69,10 @@ public sealed class PaidCallApprovalServiceTests
             service.RequestAsync(new string('P', 81), "M", "reason", null, null, CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() =>
             service.RequestAsync("P", "M", new string('R', 501), null, null, CancellationToken.None));
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
     }
 }
