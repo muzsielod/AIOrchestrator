@@ -44,7 +44,7 @@ public sealed class OpenRouterProviderTests
                 "completion": "0",
                 "request": "0"
               },
-              "supported_parameters": ["max_tokens"],
+              "supported_parameters": ["max_tokens", "structured_outputs"],
               "context_length": 8192
             },
             {
@@ -141,7 +141,7 @@ public sealed class OpenRouterProviderTests
             using var body = JsonDocument.Parse(post.Body);
             var root = body.RootElement;
             Assert.Equal("test-provider/model-name:free", root.GetProperty("model").GetString());
-            Assert.False(root.TryGetProperty("provider", out _));
+            Assert.True(root.GetProperty("provider").GetProperty("require_parameters").GetBoolean());
             Assert.Equal("json_object", root.GetProperty("response_format").GetProperty("type").GetString());
             Assert.DoesNotContain("openrouter/free", post.Body);
         }
