@@ -1516,13 +1516,13 @@ public sealed partial class MainWindow : Window
 
         ConnectOpenRouterButton.IsEnabled = false;
         OpenRouterConnectionStatus.Text =
-            "Validating the key, free-model daily allowance, exact :free models and provider endpoint price maps. No inference request will be sent…";
+            "Validating the key, free-model daily allowance, exact :free model IDs and published model price maps. No inference request will be sent…";
         try
         {
             var result = await _runtime.OpenRouterApiConnection.ConnectAsync(apiKey, CancellationToken.None);
             var quota = result.Inspection.KeyUsage;
             OpenRouterConnectionStatus.Text = quota.IsFreeTier
-                ? $"Connected · Free-tier flag verified · daily free-model requests: {quota.RemainingFreeModelRequests:N0} remaining of {quota.FreeModelRequestLimit:N0}. Only :free models with zero-priced upstream endpoints are eligible."
+                ? $"Connected · Free-tier flag verified · daily free-model requests: {quota.RemainingFreeModelRequests:N0} remaining of {quota.FreeModelRequestLimit:N0}. Only :free models with complete zero-priced model catalogue entries are eligible."
                 : "Connected for inspection, but this key is not eligible for automatic FreeOnly routing. The provider did not report is_free_tier=true; entitlement and billing remain Unknown.";
             DisconnectOpenRouterButton.IsEnabled = true;
             DisplayOpenRouterModels(result.Inspection.Models);
@@ -1588,7 +1588,7 @@ public sealed partial class MainWindow : Window
         {
             OpenRouterModelItems.Children.Add(new TextBlock
             {
-                Text = "No exact :free text models with fully zero-priced upstream endpoints were verified.",
+                Text = "No exact :free text models with complete zero-priced catalogue entries and required chat parameters were verified.",
                 Opacity = 0.7,
                 TextWrapping = TextWrapping.Wrap
             });
@@ -1599,7 +1599,7 @@ public sealed partial class MainWindow : Window
         {
             OpenRouterModelItems.Children.Add(new TextBlock
             {
-                Text = $"{model.ModelId} · {model.Capabilities.ContextWindowTokens?.ToString("N0") ?? "context unknown"} tokens · model and allowlisted upstream prices verified as zero",
+                Text = $"{model.ModelId} · {model.Capabilities.ContextWindowTokens?.ToString("N0") ?? "context unknown"} tokens · exact :free ID and published model price map verified as zero",
                 TextWrapping = TextWrapping.Wrap,
                 Opacity = 0.8
             });
@@ -2167,7 +2167,9 @@ public sealed partial class MainWindow : Window
         try
         {
             RefreshChatModelsButton.IsEnabled = false;
-            var selectedModel = (ChatModelSelector.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+            var selectedItem = ChatModelSelector.SelectedItem as ComboBoxItem;
+            var selectedModel = selectedItem?.Tag?.ToString();
+            var selectedProvider = selectedItem?.Name;
             var models = await _runtime.ChatTasks.GetAvailableModelsAsync(CancellationToken.None);
             ChatModelSelector.Items.Clear();
             foreach (var model in models)
@@ -2181,7 +2183,9 @@ public sealed partial class MainWindow : Window
             }
 
             var preferred = ChatModelSelector.Items.OfType<ComboBoxItem>()
-                .FirstOrDefault(item => string.Equals(item.Tag?.ToString(), selectedModel, StringComparison.Ordinal));
+                .FirstOrDefault(item =>
+                    string.Equals(item.Tag?.ToString(), selectedModel, StringComparison.Ordinal) &&
+                    string.Equals(item.Name, selectedProvider, StringComparison.Ordinal));
             // Never select a cloud model implicitly. Keep an existing explicit choice,
             // or select a local Ollama model by default; cloud requires a deliberate user click.
             var firstLocal = ChatModelSelector.Items.OfType<ComboBoxItem>()
@@ -2195,8 +2199,8 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            ChatAvailabilityText.Text = "Could not read the local model catalog.";
-            ShowError("Could not refresh local models", exception.Message);
+            ChatAvailabilityText.Text = "Could not read the eligible provider model catalog.";
+            ShowError("Could not refresh eligible models", exception.Message);
         }
         finally
         {
