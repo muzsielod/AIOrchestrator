@@ -2250,7 +2250,8 @@ public sealed partial class MainWindow : Window
                     string.Equals(item.Tag?.ToString(), selectedFallbackModel, StringComparison.Ordinal) &&
                     string.Equals(item.Name, selectedFallbackItem?.Name, StringComparison.Ordinal));
             OpenRouterFallbackModelSelector.SelectedItem = preferredFallback;
-            if (fallbackModels.Length == 0)
+            if (fallbackModels.Length == 0 ||
+                (!string.IsNullOrWhiteSpace(selectedFallbackModel) && preferredFallback is null))
                 OpenRouterFallbackConsentBox.IsChecked = false;
             UpdateChatFallbackControls();
 
