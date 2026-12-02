@@ -96,9 +96,27 @@ public sealed class OpenRouterProvider :
         ProviderAccount account,
         CancellationToken cancellationToken)
     {
-        var current = await RequireCurrentAccountAsync(account, cancellationToken).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(account);
+        var current = await _accounts.GetAsync(account.AccountId, cancellationToken).ConfigureAwait(false);
+        if (current is null ||
+            current.ConnectionState != ProviderConnectionState.Connected ||
+            current.AuthenticationKind != ProviderAuthKind.ApiKey ||
+            !string.Equals(current.ProviderId, ProviderId, StringComparison.Ordinal) ||
+            !string.Equals(current.SecretReferenceId, account.SecretReferenceId, StringComparison.Ordinal))
+            throw new UnauthorizedAccessException(
+                "The OpenRouter account or credential reference changed before metadata inspection.");
+
         var key = await ReadCredentialAsync(current, cancellationToken).ConfigureAwait(false);
-        return await InspectApiKeyAsync(key, cancellationToken).ConfigureAwait(false);
+        var inspection = await InspectApiKeyAsync(key, cancellationToken).ConfigureAwait(false);
+        var now = _timeProvider.GetUtcNow();
+        await _accounts.SaveAsync(current with
+        {
+            Entitlement = inspection.KeyUsage.IsFreeTier ? EntitlementState.Free : EntitlementState.Unknown,
+            Billing = inspection.KeyUsage.IsFreeTier ? BillingState.FreeAllowance : BillingState.Unknown,
+            UpdatedAt = now,
+            LastValidatedAt = now
+        }, cancellationToken).ConfigureAwait(false);
+        return inspection;
     }
 
     public async Task<IReadOnlyList<ModelDescriptor>> GetModelsAsync(
