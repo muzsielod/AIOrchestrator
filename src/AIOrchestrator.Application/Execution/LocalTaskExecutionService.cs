@@ -27,7 +27,8 @@ public sealed class LocalTaskExecutionService
         TaskRequirements requirements, ProviderRequest request,
         UsagePolicyMode policy = UsagePolicyMode.FreeOnly,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default,
-        string? requiredModelId = null)
+        string? requiredModelId = null,
+        string? requiredProviderId = null)
     {
         var operationId = Guid.NewGuid();
         var stopwatch = Stopwatch.StartNew();
