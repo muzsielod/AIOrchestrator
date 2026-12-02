@@ -4,7 +4,6 @@ using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Providers;
 
@@ -21,8 +20,9 @@ public sealed record OpenRouterCredentialInspection(
     IReadOnlyList<ModelDescriptor> Models);
 
 /// <summary>
-/// OpenRouter adapter limited to explicitly suffixed :free text models and upstream endpoints
-/// whose complete published price map is zero. It never uses the dynamic openrouter/free alias.
+/// OpenRouter adapter limited to explicitly suffixed :free text models whose official model
+/// catalogue reports zero input/output/request pricing. It never uses the dynamic openrouter/free alias.
+/// It deliberately avoids the management-key-only per-model endpoint listing API.
 /// </summary>
 public sealed class OpenRouterProvider :
     IAiProvider,
@@ -35,17 +35,11 @@ public sealed class OpenRouterProvider :
         "https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key";
     public const string ModelDocumentationUri =
         "https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties";
-    public const string EndpointDocumentationUri =
-        "https://openrouter.ai/docs/api/api-reference/endpoints/list-all-endpoints-for-a-model";
-
     private const int MaximumApiKeyCharacters = 2_048;
     private const int MaximumMetadataResponseCharacters = 8 * 1024 * 1024;
     private const int MaximumPromptCharacters = 768 * 1024;
     private const int MaximumOutputCharacters = 256 * 1024;
     private const int MaximumInspectedModels = 40;
-
-    private static readonly Regex ProviderTagPattern = new(
-        "^[a-z0-9][a-z0-9_-]{0,63}$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private readonly IProviderAccountStore _accounts;
     private readonly ISecretStore _secrets;
@@ -81,11 +75,11 @@ public sealed class OpenRouterProvider :
             ProviderAuthKind.ApiKey,
             "OpenRouter API key",
             true,
-            "https://openrouter.ai/docs/api/reference/authentication")
+            KeyDocumentationUri)
     ];
 
     /// <summary>
-    /// Validates a newly entered key with read-only key, model and per-model-endpoint requests.
+    /// Validates a newly entered key with read-only key and model-list requests.
     /// No inference request is made by this method.
     /// </summary>
     public async Task<OpenRouterCredentialInspection> InspectApiKeyAsync(
@@ -237,12 +231,6 @@ public sealed class OpenRouterProvider :
             throw new UnauthorizedAccessException(
                 "The exact OpenRouter model is no longer listed as a zero-priced :free text model.");
 
-        var providerTags = await ReadZeroPricedEndpointTagsAsync(key, request.ModelId, cancellationToken)
-            .ConfigureAwait(false);
-        if (providerTags.Count == 0)
-            throw new UnauthorizedAccessException(
-                "No upstream endpoint currently has a complete zero-priced model price map.");
-
         var messages = new List<object>();
         if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
             messages.Add(new { role = "system", content = request.SystemPrompt });
@@ -253,12 +241,7 @@ public sealed class OpenRouterProvider :
             ["model"] = request.ModelId,
             ["messages"] = messages,
             ["max_tokens"] = request.MaxOutputTokens,
-            ["stream"] = true,
-            ["provider"] = new
-            {
-                only = providerTags,
-                allow_fallbacks = false
-            }
+            ["stream"] = true
         };
         if (request.JsonMode)
             body["response_format"] = new { type = "json_object" };
@@ -438,16 +421,7 @@ public sealed class OpenRouterProvider :
             potentialModels.Add((id, name, context));
         }
 
-        var verified = new List<ModelDescriptor>();
-        foreach (var model in potentialModels)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var providerTags = await ReadZeroPricedEndpointTagsAsync(apiKey, model.Id, cancellationToken)
-                .ConfigureAwait(false);
-            if (providerTags.Count == 0)
-                continue;
-
-            verified.Add(new ModelDescriptor(
+        var verified = potentialModels.Select(model => new ModelDescriptor(
                 ProviderId,
                 model.Id,
                 $"OpenRouter · {model.Name} · Free",
@@ -459,55 +433,12 @@ public sealed class OpenRouterProvider :
                     FileInput: false,
                     ToolCalling: false,
                     ContextWindowTokens: model.Context),
-                CostClass.FreeTierWithLimits));
-        }
+                CostClass.FreeTierWithLimits))
+            .ToList();
 
         return verified
             .OrderBy(model => model.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
-    }
-
-    private async Task<IReadOnlyList<string>> ReadZeroPricedEndpointTagsAsync(
-        string apiKey,
-        string modelId,
-        CancellationToken cancellationToken)
-    {
-        if (!TryBuildEndpointPath(modelId, out var path))
-            return [];
-
-        var json = await GetJsonAsync(path, apiKey, cancellationToken).ConfigureAwait(false);
-        using var document = ParseJson(json, "OpenRouter returned invalid endpoint pricing metadata.");
-        if (!document.RootElement.TryGetProperty("data", out var data) ||
-            data.ValueKind != JsonValueKind.Object ||
-            !data.TryGetProperty("endpoints", out var endpoints) ||
-            endpoints.ValueKind != JsonValueKind.Array)
-            return [];
-
-        var tags = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var endpoint in endpoints.EnumerateArray())
-        {
-            if (endpoint.ValueKind != JsonValueKind.Object ||
-                !TryGetString(endpoint, "tag", out var tag) ||
-                !ProviderTagPattern.IsMatch(tag) ||
-                !HasMaxTokensParameter(endpoint) ||
-                !endpoint.TryGetProperty("pricing", out var pricing) ||
-                !IsZeroPriceMap(pricing, requireRequestPrice: true))
-                continue;
-            tags.Add(tag);
-        }
-
-        return tags.ToArray();
-    }
-
-
-    private static bool HasMaxTokensParameter(JsonElement endpoint)
-    {
-        if (!endpoint.TryGetProperty("supported_parameters", out var parameters) ||
-            parameters.ValueKind != JsonValueKind.Array)
-            return false;
-        return parameters.EnumerateArray().Any(item =>
-            item.ValueKind == JsonValueKind.String &&
-            string.Equals(item.GetString(), "max_tokens", StringComparison.Ordinal));
     }
 
     private async Task<string> GetJsonAsync(
@@ -594,22 +525,6 @@ public sealed class OpenRouterProvider :
                 CultureInfo.InvariantCulture,
                 out parsed);
         return false;
-    }
-
-    private static bool TryBuildEndpointPath(string modelId, out string path)
-    {
-        path = string.Empty;
-        var separator = modelId.IndexOf('/');
-        if (separator <= 0 || separator == modelId.Length - 1 ||
-            modelId.IndexOf('/', separator + 1) >= 0)
-            return false;
-
-        var author = modelId[..separator];
-        var slug = modelId[(separator + 1)..];
-        if (author.Any(char.IsControl) || slug.Any(char.IsControl))
-            return false;
-        path = $"models/{Uri.EscapeDataString(author)}/{Uri.EscapeDataString(slug)}/endpoints";
-        return true;
     }
 
     private static bool IsEligibleFreeModelId(string modelId) =>
