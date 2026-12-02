@@ -11,6 +11,49 @@ namespace AIOrchestrator.Core.Tests.Execution;
 public sealed class ProviderInvocationCoordinatorTests
 {
     [Fact]
+    public async Task LimitedFreeRoute_RefreshesQuotaImmediatelyBeforeDispatch()
+    {
+        var provider = new LimitedFreeStubProvider();
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var now = DateTimeOffset.UtcNow;
+        var account = new ProviderAccount(
+            Guid.NewGuid(), provider.ProviderId, "Limited free account",
+            ProviderAuthKind.ApiKey, ProviderConnectionState.Connected,
+            EntitlementState.Free, BillingState.FreeAllowance,
+            "limited-free-vault-ref", now.AddMinutes(-2), now, now.AddMinutes(-1));
+        var candidate = new ProviderCandidate(
+            new ModelDescriptor(provider.ProviderId, "free-model", "Limited free model",
+                new ModelCapabilities(true, true, true, false, false, false, 8192),
+                CostClass.FreeTierWithLimits),
+            ProviderHealth.Available,
+            CredentialAvailable: true,
+            UserEnabled: true,
+            CapabilityFit: true,
+            RemainingQuota: 5,
+            QuotaConfidence.Verified)
+        {
+            Origin = ProviderCandidateOrigin.ConnectedAccount,
+            Account = account,
+            QuotaEvidence = provider.Evidence(account, remaining: 5)
+        };
+        var accounts = new FakeAccountStore([account]);
+        var coordinator = new ProviderInvocationCoordinator(
+            registry, new InMemoryApprovalService(), accounts, new FixedCredentialProbe(true));
+        var route = new RoutingDecision(
+            provider.ProviderId, "free-model", [], "verified free route", false);
+
+        provider.RemainingQuota = 0;
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            CollectAsync(coordinator.StreamAsync(
+                route, candidate, UsagePolicyMode.FreeOnly, Request("free-model"),
+                null, CancellationToken.None)));
+
+        Assert.Equal(1, provider.QuotaProbeCount);
+        Assert.False(provider.WasInvoked);
+    }
+
+    [Fact]
     public async Task PaidRoute_DoesNotInvokeProviderWithoutApproval()
     {
         var provider = new StubProvider();
@@ -328,6 +371,58 @@ public sealed class ProviderInvocationCoordinatorTests
         {
             ProbeCount++;
             return Task.FromResult(available);
+        }
+    }
+
+    private sealed class LimitedFreeStubProvider : IAiProvider, IProviderQuotaEvidenceSource
+    {
+        public int RemainingQuota { get; set; } = 5;
+        public int QuotaProbeCount { get; private set; }
+        public bool WasInvoked { get; private set; }
+        public string ProviderId => "limited-free-provider";
+        public IReadOnlyList<ProviderAuthOption> SupportedAuthentication =>
+        [
+            new ProviderAuthOption(
+                ProviderAuthKind.ApiKey, "Limited free API key", true,
+                "https://provider.test/docs/authentication")
+        ];
+
+        public Task<IReadOnlyList<ModelDescriptor>> GetModelsAsync(CancellationToken cancellationToken)
+        {
+            IReadOnlyList<ModelDescriptor> models =
+            [
+                new ModelDescriptor(ProviderId, "free-model", "Limited free model",
+                    new ModelCapabilities(true, true, true, false, false, false, 8192),
+                    CostClass.FreeTierWithLimits)
+            ];
+            return Task.FromResult(models);
+        }
+
+        public Task<ProviderStatus> CheckHealthAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new ProviderStatus(
+                ProviderHealth.Available, DateTimeOffset.UtcNow, null));
+
+        public Task<ProviderQuotaEvidence?> GetQuotaEvidenceAsync(
+            ProviderAccount account, string modelId, CancellationToken cancellationToken)
+        {
+            QuotaProbeCount++;
+            var evidence = Evidence(account, RemainingQuota);
+            return Task.FromResult<ProviderQuotaEvidence?>(
+                string.Equals(evidence.ModelId, modelId, StringComparison.Ordinal) ? evidence : null);
+        }
+
+        public ProviderQuotaEvidence Evidence(ProviderAccount account, int remaining) =>
+            new(account.AccountId, ProviderId, "free-model", remaining,
+                QuotaConfidence.Verified, DateTimeOffset.UtcNow, null,
+                "https://provider.test/docs/quota", true);
+
+        public async IAsyncEnumerable<string> StreamAsync(
+            ProviderRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            WasInvoked = true;
+            await Task.Yield();
+            yield return "should-not-run";
         }
     }
 
