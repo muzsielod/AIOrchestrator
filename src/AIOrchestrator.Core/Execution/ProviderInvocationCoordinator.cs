@@ -60,7 +60,8 @@ public sealed class ProviderInvocationCoordinator
         RoutingPlan plan,
         ProviderRequest request,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken,
-        Action<string, string>? onRouteSucceeded = null)
+        Action<string, string>? onRouteSucceeded = null,
+        Func<ProviderCandidate, bool>? isCandidateDispatchAuthorized = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(request);
@@ -93,7 +94,8 @@ public sealed class ProviderInvocationCoordinator
 
             await using var enumerator = StreamAsync(
                 route, candidate, plan.Policy, candidateRequest,
-                paidCallApproval: null, cancellationToken).GetAsyncEnumerator(cancellationToken);
+                paidCallApproval: null, cancellationToken, isCandidateDispatchAuthorized)
+                .GetAsyncEnumerator(cancellationToken);
 
             while (true)
             {
@@ -135,7 +137,8 @@ public sealed class ProviderInvocationCoordinator
         UsagePolicyMode policy,
         ProviderRequest request,
         ProposedAction? paidCallApproval,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken,
+        Func<ProviderCandidate, bool>? isCandidateDispatchAuthorized = null)
     {
         ArgumentNullException.ThrowIfNull(route);
         ArgumentNullException.ThrowIfNull(candidate);
@@ -276,6 +279,13 @@ public sealed class ProviderInvocationCoordinator
                 throw new UnauthorizedAccessException(
                     "Provider invocation blocked: explicit approval for this exact paid or uncertain-cost call is required.");
             }
+        }
+
+        if (isCandidateDispatchAuthorized is not null &&
+            !isCandidateDispatchAuthorized(candidate))
+        {
+            throw new UnauthorizedAccessException(
+                "Provider invocation is no longer authorized by the current user/session consent.");
         }
 
         var providerStream = candidate.Account is not null &&
