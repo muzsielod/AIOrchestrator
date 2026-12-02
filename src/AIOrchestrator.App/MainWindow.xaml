@@ -340,7 +340,7 @@
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
                                                  Title="Strict FreeOnly eligibility"
-                                                 Message="Automatic routing requires is_free_tier=true, positive free-model daily allowance, an exact :free model ID, zero model pricing, and at least one upstream endpoint whose complete published price map is zero. Only verified provider tags are sent with allow_fallbacks=false. If any check is missing, stale or nonzero, no inference is sent." />
+                                                 Message="Automatic routing requires is_free_tier=true, a positive free-model daily allowance, an exact :free model ID, and a complete zero-priced model catalogue entry. OpenRouter documents :free variants as unbilled. The app never uses the dynamic openrouter/free alias. Unknown, stale or nonzero pricing or exhausted quota blocks the request." />
                                         <HyperlinkButton Content="Create or manage an OpenRouter API key"
                                                         NavigateUri="https://openrouter.ai/settings/keys"
                                                         HorizontalAlignment="Left" />
@@ -362,7 +362,7 @@
                                         <TextBlock Text="Verified zero-priced :free text models and eligible upstream endpoints"
                                                    FontWeight="SemiBold" />
                                         <StackPanel x:Name="OpenRouterModelItems" Spacing="6" />
-                                        <TextBlock Text="The free-model daily allowance is account-wide. The quota observation is refreshed during routing and again immediately before dispatch. Rate limits defer the request; ambiguous failures are never retried. OpenRouter and the selected upstream provider process cloud prompt content under their own policies."
+                                        <TextBlock Text="The free-model daily allowance is account-wide (shared across free models). The quota observation is refreshed during routing and again immediately before dispatch. Rate limits defer the request; ambiguous failures are never retried. OpenRouter selects the upstream host for the exact :free variant; review OpenRouter's and that host's data policies before sending prompts."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                     </StackPanel>
                                 </Border>
