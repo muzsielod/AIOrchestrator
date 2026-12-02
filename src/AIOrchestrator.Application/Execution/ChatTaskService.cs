@@ -174,8 +174,7 @@ public sealed class ChatTaskService
             (!string.Equals(selectedProviderId, "ollama-local", StringComparison.Ordinal) ||
              !string.Equals(automaticFallbackProviderId, OpenRouterProvider.ProviderIdValue, StringComparison.Ordinal) ||
              !automaticFallbackModelId!.EndsWith(":free", StringComparison.OrdinalIgnoreCase) ||
-             string.Equals(automaticFallbackModelId, "openrouter/free", StringComparison.OrdinalIgnoreCase) ||
-             string.Equals(automaticFallbackModelId, request.ModelId, StringComparison.Ordinal)))
+             string.Equals(automaticFallbackModelId, "openrouter/free", StringComparison.OrdinalIgnoreCase)))
             throw new UnauthorizedAccessException(
                 "Automatic chat fallback is limited to one explicitly selected OpenRouter :free model for a local Ollama primary route.");
 
@@ -214,7 +213,9 @@ public sealed class ChatTaskService
                     $"The selected cloud provider suggested waiting {response.WaitSuggestion.SuggestedDelay:g}. " +
                     "Cloud task checkpoint/resume is not enabled yet, so no automatic retry was scheduled. Retry manually after rechecking the provider and Free-tier allowance.",
                     null,
-                    IsStructured: false);
+                    IsStructured: false,
+                    ProviderId: invokedProviderId,
+                    ModelId: invokedModelId);
             }
 
             return response;
