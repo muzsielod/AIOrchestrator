@@ -2869,11 +2869,22 @@ public sealed partial class MainWindow : Window
             FontSize = 17,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
         });
-        details.Children.Add(new TextBlock { Text = $"Dependency: {item.DependencyId}", TextWrapping = TextWrapping.Wrap });
+        var isOpenRouterWait = item.DependencyId.StartsWith(
+            OpenRouterWaitDependencyProbe.DependencyPrefix, StringComparison.Ordinal);
+        details.Children.Add(new TextBlock
+        {
+            Text = isOpenRouterWait ? "Dependency: exact OpenRouter account and :free model" : $"Dependency: {item.DependencyId}",
+            TextWrapping = TextWrapping.Wrap
+        });
         details.Children.Add(new TextBlock { Text = $"Next check: {item.NextCheckAt.LocalDateTime:g}", Opacity = 0.75 });
         details.Children.Add(new TextBlock { Text = $"Attempts: {item.AttemptCount} / {item.MaximumAttempts}", Opacity = 0.75 });
         if (!string.IsNullOrWhiteSpace(item.DiagnosticCode))
-            details.Children.Add(new TextBlock { Text = $"Status: {item.DiagnosticCode}", Opacity = 0.7 });
+        {
+            var diagnostic = item.DiagnosticCode == OpenRouterWaitDependencyProbe.SessionConsentRequiredCode
+                ? "OpenRouter session consent is required before the one-time retry can resume."
+                : $"Status: {item.DiagnosticCode}";
+            details.Children.Add(new TextBlock { Text = diagnostic, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
+        }
 
         if (item.State == WaitState.Completed && !string.IsNullOrWhiteSpace(item.CheckpointReferenceId))
         {
@@ -2885,6 +2896,19 @@ public sealed partial class MainWindow : Window
             viewResult.Click += async (_, _) =>
                 await ViewResumeResultAsync(item.TaskId, item.CheckpointReferenceId);
             details.Children.Add(viewResult);
+        }
+
+        if (item.State == WaitState.NeedsAttention &&
+            isOpenRouterWait &&
+            string.Equals(item.DiagnosticCode, OpenRouterWaitDependencyProbe.SessionConsentRequiredCode, StringComparison.Ordinal))
+        {
+            var recheck = new Button
+            {
+                Content = "Recheck after enabling cloud consent",
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            recheck.Click += async (_, _) => await RequeueOpenRouterWaitAsync(item.WaitId);
+            details.Children.Add(recheck);
         }
 
         if (item.State is WaitState.Waiting or WaitState.ReadyToResume)
@@ -2900,6 +2924,55 @@ public sealed partial class MainWindow : Window
             Padding = new Thickness(20),
             Child = details
         };
+    }
+
+    private async Task RequeueOpenRouterWaitAsync(Guid waitId)
+    {
+        if (_runtime is null) return;
+        if (!_runtime.OpenRouterCandidateCatalog.IsSessionConsentEnabled)
+        {
+            ShowError(
+                "OpenRouter session consent is required",
+                "Open Chat & tasks, enable the OpenRouter cloud consent for this session, then return to this wait and recheck it.");
+            SelectNavigationItem("chat");
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Recheck this OpenRouter wait?",
+            Content = "The app will revalidate the original connected account, credential reference, exact :free model and current quota. If every FreeOnly check passes, one inference retry will be sent using the protected prompt. If it receives another HTTP 429 or an ambiguous result, automatic retry stops. No other model or paid route can be selected.",
+            PrimaryButtonText = "Recheck cloud wait",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            return;
+
+        try
+        {
+            var requeued = await _runtime.WaitingTasks.TryRequeueAfterUserActionAsync(
+                waitId,
+                OpenRouterWaitDependencyProbe.SessionConsentRequiredCode,
+                DateTimeOffset.UtcNow,
+                CancellationToken.None);
+            if (!requeued)
+            {
+                ShowError("Cloud wait was not requeued", "The wait no longer has the expected consent-required state. Refresh the wait queue.");
+                return;
+            }
+
+            StatusBar.Severity = InfoBarSeverity.Success;
+            StatusBar.Title = "OpenRouter wait requeued";
+            StatusBar.Message = "A fresh Free-tier account, model and quota check is now due. Provider invocation remains gated by current session consent.";
+            StatusBar.IsOpen = true;
+            await RefreshWaitsAsync();
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not requeue OpenRouter wait", exception.Message);
+        }
     }
 
     private async Task ViewResumeResultAsync(Guid taskId, string checkpointReferenceId)
