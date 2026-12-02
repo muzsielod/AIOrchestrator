@@ -66,6 +66,15 @@ public sealed class OpenRouterProviderCandidateCatalog : IProviderCandidateCatal
             if (health.Health != ProviderHealth.Available)
                 return candidates;
 
+            // CheckHealthAsync persists the timestamp of this official key validation.
+            // Use the refreshed account snapshot rather than the older plan-time metadata.
+            account = await _accounts.GetAsync(account.AccountId, cancellationToken).ConfigureAwait(false);
+            if (account is null ||
+                account.ConnectionState != ProviderConnectionState.Connected ||
+                account.Entitlement != EntitlementState.Free ||
+                account.Billing != BillingState.FreeAllowance)
+                return candidates;
+
             var models = await _openRouter.GetModelsAsync(cancellationToken).ConfigureAwait(false);
             var textModels = models.Where(model =>
                 model.CostClass == CostClass.FreeTierWithLimits &&
