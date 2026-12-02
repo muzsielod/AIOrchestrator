@@ -13,12 +13,12 @@ public sealed class GoogleCloudGeminiProjectVerificationService
 {
     private const int MaximumApiKeyCharacters = 2048;
     private const string QuotaExplanation =
-        "Gemini model-specific requests-per-minute, input-tokens-per-minute, requests-per-day limits, " +
-        "and remaining Free-tier allowance are not verified by this diagnostic. Google AI Studio remains " +
-        "the source for active Gemini API limits. Generic Cloud Monitoring quota metrics are not assumed " +
-        "to identify model-specific Free-tier allowance. Service Usage exposes configured limits, while the " +
-        "Cloud Monitoring rate-usage series are project/quota-metric observations and are not subtracted " +
-        "from model-dimensioned limits. Missing or delayed samples are not treated as zero.";
+        "Gemini model-specific RPM, input-token-per-minute, and requests-per-day limits are not fully " +
+        "verified by this diagnostic; Google AI Studio remains the source for active RPM/TPM/RPD ceilings. " +
+        "Cloud Monitoring exposes a model-labelled Free-tier request-usage metric, but this diagnostic " +
+        "retains raw DELTA samples and does not infer a complete daily total or remaining allowance from " +
+        "potentially delayed or incomplete telemetry. A missing series or HTTP 403 is unavailable evidence, " +
+        "not proof of zero usage or positive quota remaining.";
 
     private readonly GeminiDeveloperApiConnectionService _gemini;
     private readonly GoogleCloudBillingConnectionService _googleCloud;
