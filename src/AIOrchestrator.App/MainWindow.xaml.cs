@@ -216,8 +216,12 @@ public sealed partial class MainWindow : Window
             OpenRouterFallbackModelSelector.Items.Count > 0;
 
         OpenRouterFallbackConsentBox.IsEnabled = canOfferFallback;
-        if (!canOfferFallback && OpenRouterFallbackConsentBox.IsChecked == true)
-            OpenRouterFallbackConsentBox.IsChecked = false;
+        if (!canOfferFallback)
+        {
+            if (OpenRouterFallbackConsentBox.IsChecked == true)
+                OpenRouterFallbackConsentBox.IsChecked = false;
+            OpenRouterFallbackModelSelector.SelectedItem = null;
+        }
 
         OpenRouterFallbackModelSelector.IsEnabled =
             canOfferFallback && OpenRouterFallbackConsentBox.IsChecked == true;
