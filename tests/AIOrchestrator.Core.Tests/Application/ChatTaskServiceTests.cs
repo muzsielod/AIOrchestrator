@@ -50,6 +50,69 @@ public sealed class ChatTaskServiceTests
     }
 
     [Fact]
+    public async Task RejectsFallbackUnlessAnExactOpenRouterFreeModelIsSelected()
+    {
+        var handler = new ChatHandler();
+        using var provider = new OllamaLocalProvider(handler);
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var catalog = new LocalProviderCatalogService(provider);
+        var taskExecutor = new LocalTaskExecutionService(
+            catalog,
+            new DefaultProviderRouter(),
+            new ProviderInvocationCoordinator(registry, new InMemoryApprovalService()));
+        var chat = new ChatTaskService(catalog, taskExecutor);
+        var request = chat.CreateRequest("qwen2.5-coder:7b", [], "Hello");
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            chat.ExecuteAsync(
+                request,
+                CancellationToken.None,
+                requiredProviderId: "ollama-local",
+                automaticFallbackProviderId: "unregistered-cloud",
+                automaticFallbackModelId: "some-model:free"));
+
+        Assert.Null(handler.ChatRequest);
+    }
+
+    [Fact]
+    public async Task CloudRateLimitReturnsManualRetryGuidanceWithoutCreatingWaitSuggestion()
+    {
+        var provider = new RateLimitedTestProvider();
+        var candidate = new ProviderCandidate(
+            new ModelDescriptor(provider.ProviderId, "test-model:free", "Test model",
+                new ModelCapabilities(true, true, true, false, false, false, 8192),
+                CostClass.FreeVerified),
+            ProviderHealth.Available,
+            CredentialAvailable: true,
+            UserEnabled: true,
+            CapabilityFit: true,
+            RemainingQuota: null,
+            QuotaConfidence.Unknown)
+        {
+            Origin = ProviderCandidateOrigin.LocalEndpoint
+        };
+        var catalog = new FixedCatalog(candidate);
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var taskExecutor = new LocalTaskExecutionService(
+            catalog,
+            new DefaultProviderRouter(),
+            new ProviderInvocationCoordinator(registry, new InMemoryApprovalService()));
+        var chat = new ChatTaskService(catalog, taskExecutor);
+
+        var response = await chat.ExecuteAsync(
+            new ProviderRequest("test-model:free", "", "prompt", [], 64, JsonMode: true),
+            CancellationToken.None,
+            requiredProviderId: OpenRouterProvider.ProviderIdValue);
+
+        Assert.Null(response.WaitSuggestion);
+        Assert.Equal(WaitReason.ProviderRateLimit, response.WaitReason);
+        Assert.Contains("retry manually", response.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("never triggers cross-provider fallback", response.Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task RefusesToExecuteWhenTheSelectedModelIsNotInstalled()
     {
         var handler = new ChatHandler();
@@ -92,6 +155,42 @@ public sealed class ChatTaskServiceTests
         Assert.NotNull(response.WaitSuggestion);
         Assert.Equal(TimeSpan.FromSeconds(42), response.WaitSuggestion.SuggestedDelay);
         Assert.NotNull(handler.ChatRequest);
+    }
+
+    private sealed class FixedCatalog(ProviderCandidate candidate) : IProviderCandidateCatalog
+    {
+        public Task<IReadOnlyList<ProviderCandidate>> GetCandidatesAsync(
+            TaskRequirements requirements,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ProviderCandidate>>([candidate]);
+    }
+
+    private sealed class RateLimitedTestProvider : IAiProvider
+    {
+        public string ProviderId => OpenRouterProvider.ProviderIdValue;
+        public bool IsLocalEndpoint => true;
+        public IReadOnlyList<ProviderAuthOption> SupportedAuthentication => [];
+
+        public Task<IReadOnlyList<ModelDescriptor>> GetModelsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ModelDescriptor>>([]);
+
+        public Task<ProviderStatus> CheckHealthAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new ProviderStatus(ProviderHealth.Available, DateTimeOffset.UtcNow, null));
+
+        public async IAsyncEnumerable<string> StreamAsync(
+            ProviderRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new ProviderInvocationException(
+                ProviderId,
+                ProviderDispatchState.ResponseReceived,
+                ProviderInvocationFailureKind.RateLimited,
+                "test-rate-limited",
+                "The test cloud provider returned a rate limit.",
+                TimeSpan.FromSeconds(45));
+        }
     }
 
     private sealed class ChatHandler(
