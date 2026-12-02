@@ -20,9 +20,8 @@ public sealed record ChatFileAttachment(string FileName, string Content);
 public sealed record ChatTaskResponse(string Text, LlmWaitSuggestion? WaitSuggestion, bool IsStructured, WaitReason? WaitReason = null);
 
 /// <summary>
-/// Provides the first unified chat/task surface over the local Ollama route. Every request is
-/// constrained to a selected, installed, verified-free local model and passes through the
-/// regular FreeOnly router and last-mile invocation coordinator.
+/// Provides the local-first chat/task surface. Requests are constrained to the exact selected
+/// provider and model and pass through the regular FreeOnly router and last-mile invocation coordinator.
 /// </summary>
 public sealed class ChatTaskService
 {
