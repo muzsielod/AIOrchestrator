@@ -108,6 +108,7 @@ public sealed class ChatTaskServiceTests
 
         Assert.Null(response.WaitSuggestion);
         Assert.Equal(WaitReason.ProviderRateLimit, response.WaitReason);
+        Assert.Equal(OpenRouterProvider.ProviderIdValue, response.ProviderId);
         Assert.Contains("retry manually", response.Text.ToLowerInvariant());
         Assert.Contains("never triggers cross-provider fallback", response.Text.ToLowerInvariant());
     }
