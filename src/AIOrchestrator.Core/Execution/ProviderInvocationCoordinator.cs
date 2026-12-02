@@ -169,8 +169,24 @@ public sealed class ProviderInvocationCoordinator
         // Do current, read-only provider probes after account and credential revalidation.
         var liveStatus = await provider.CheckHealthAsync(cancellationToken).ConfigureAwait(false);
         if (liveStatus.Health != ProviderHealth.Available)
+        {
+            // A failed read-only health preflight proves that a local request was not dispatched.
+            // Only this positively identified local-unavailable state can advance to an explicit
+            // verified-free fallback. Cloud, rate-limited, unknown, and auth failures stay terminal.
+            if (candidate.Origin == ProviderCandidateOrigin.LocalEndpoint &&
+                liveStatus.Health == ProviderHealth.Unavailable)
+            {
+                throw new ProviderInvocationException(
+                    route.SelectedProviderId,
+                    ProviderDispatchState.NotDispatched,
+                    ProviderInvocationFailureKind.Transient,
+                    "local-provider-unavailable",
+                    "The local provider was unavailable before inference dispatch.");
+            }
+
             throw new UnauthorizedAccessException(
                 $"Provider invocation denied because current provider health is {liveStatus.Health}.");
+        }
 
         candidate = candidate with { Health = liveStatus.Health };
         if (candidate.Origin == ProviderCandidateOrigin.ConnectedAccount)
