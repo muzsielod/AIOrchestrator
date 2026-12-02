@@ -48,50 +48,21 @@ public sealed class OpenRouterProviderTests
               "context_length": 8192
             },
             {
-              "id": "openrouter/free",
-              "name": "Dynamic free alias",
+              "id": "test-provider/paid-variant:free",
+              "name": "Incorrectly priced free variant",
               "architecture": {
                 "input_modalities": ["text"],
                 "output_modalities": ["text"]
               },
               "pricing": {
                 "prompt": "0",
-                "completion": "0",
+                "completion": "0.000001",
                 "request": "0"
               },
+              "supported_parameters": ["max_tokens"],
               "context_length": 8192
             }
           ]
-        }
-        """;
-
-    private const string ZeroPricedEndpointJson = """
-        {
-          "data": {
-            "endpoints": [
-              {
-                "tag": "provider-a",
-                "provider_name": "Provider A",
-                "pricing": {
-                  "prompt": "0",
-                  "completion": "0",
-                  "request": "0"
-                },
-                "supported_parameters": ["max_tokens"],
-                "status": 0
-              },
-              {
-                "tag": "provider-paid",
-                "provider_name": "Provider Paid",
-                "pricing": {
-                  "prompt": "0.000001",
-                  "completion": "0",
-                  "request": "0"
-                },
-                "status": 0
-              }
-            ]
-          }
         }
         """;
 
@@ -119,8 +90,8 @@ public sealed class OpenRouterProviderTests
         Assert.Equal(apiKey, await secrets.RetrieveAsync(result.Account.SecretReferenceId, CancellationToken.None));
 
         Assert.All(handler.Requests, request => Assert.Equal(HttpMethod.Get, request.Method));
-        Assert.DoesNotContain(handler.Requests, request =>
-            request.Uri.AbsolutePath.EndsWith("/chat/completions", StringComparison.Ordinal));
+        Assert.All(handler.Requests, request =>
+            Assert.Contains(request.Uri.AbsolutePath, new[] { "/api/v1/key", "/api/v1/models" }));
     }
 
     [Fact]
@@ -170,9 +141,8 @@ public sealed class OpenRouterProviderTests
             using var body = JsonDocument.Parse(post.Body);
             var root = body.RootElement;
             Assert.Equal("test-provider/model-name:free", root.GetProperty("model").GetString());
-            var upstream = root.GetProperty("provider");
-            Assert.Equal("provider-a", Assert.Single(upstream.GetProperty("only").EnumerateArray()).GetString());
-            Assert.False(upstream.GetProperty("allow_fallbacks").GetBoolean());
+            Assert.EndsWith(":free", root.GetProperty("model").GetString());
+            Assert.False(root.TryGetProperty("provider", out _));
             Assert.Equal("json_object", root.GetProperty("response_format").GetProperty("type").GetString());
             Assert.DoesNotContain("openrouter/free", post.Body);
         }
@@ -203,17 +173,20 @@ public sealed class OpenRouterProviderTests
     }
 
     [Fact]
-    public async Task PaidUpstreamEndpointIsExcludedEvenWhenModelLevelPriceIsZero()
+    public async Task NonZeroPriceIsExcludedEvenWhenModelIdHasFreeSuffix()
     {
         var accounts = new FakeAccountStore();
         var secrets = new FakeSecretStore();
-        var handler = new OpenRouterHandler(allEndpointsZeroPriced: false);
+        var handler = new OpenRouterHandler();
         using var provider = new OpenRouterProvider(accounts, secrets, handler);
         var connection = new OpenRouterApiConnectionService(accounts, secrets, provider);
 
         var result = await connection.ConnectAsync("free-tier-key", CancellationToken.None);
 
-        Assert.Empty(result.Inspection.Models);
+        var model = Assert.Single(result.Inspection.Models);
+        Assert.Equal("test-provider/model-name:free", model.ModelId);
+        Assert.DoesNotContain(result.Inspection.Models,
+            item => item.ModelId == "test-provider/paid-variant:free");
         Assert.DoesNotContain(handler.Requests, item => item.Method == HttpMethod.Post);
     }
 
@@ -252,8 +225,7 @@ public sealed class OpenRouterProviderTests
     }
 
     private sealed class OpenRouterHandler(
-        bool isFreeTier = true,
-        bool allEndpointsZeroPriced = true) : HttpMessageHandler
+        bool isFreeTier = true) : HttpMessageHandler
     {
         public List<CapturedRequest> Requests { get; } = [];
 
@@ -277,30 +249,6 @@ public sealed class OpenRouterProviderTests
 
             if (request.RequestUri.AbsolutePath.EndsWith("/models", StringComparison.Ordinal))
                 return Json(ModelJson);
-
-            if (request.RequestUri.AbsolutePath.EndsWith("/endpoints", StringComparison.Ordinal))
-            {
-                if (allEndpointsZeroPriced)
-                    return Json(ZeroPricedEndpointJson);
-                const string paidEndpoint = """
-                    {
-                      "data": {
-                        "endpoints": [
-                          {
-                            "tag": "provider-paid",
-                            "provider_name": "Provider Paid",
-                            "pricing": {
-                              "prompt": "0.000001",
-                              "completion": "0",
-                              "request": "0"
-                            }
-                          }
-                        ]
-                      }
-                    }
-                    """;
-                return Json(paidEndpoint);
-            }
 
             if (request.Method == HttpMethod.Post &&
                 request.RequestUri.AbsolutePath.EndsWith("/chat/completions", StringComparison.Ordinal))
