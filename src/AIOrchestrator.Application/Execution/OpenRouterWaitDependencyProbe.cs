@@ -22,6 +22,7 @@ public sealed class OpenRouterWaitDependencyProbe : IWaitDependencyProbe
     private readonly OpenRouterProvider _provider;
     private readonly Func<bool> _sessionConsentEnabled;
     private readonly TimeProvider _timeProvider;
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(30);
 
     public OpenRouterWaitDependencyProbe(
         IProviderAccountStore accounts,
@@ -64,10 +65,14 @@ public sealed class OpenRouterWaitDependencyProbe : IWaitDependencyProbe
         if (!_sessionConsentEnabled())
             return new(DependencyAvailability.RequiresUserAction, null, SessionConsentRequiredCode);
 
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(ProbeTimeout);
+        var probeToken = timeout.Token;
+
         ProviderAccount? account;
         try
         {
-            account = await _accounts.GetAsync(accountId, cancellationToken).ConfigureAwait(false);
+            account = await _accounts.GetAsync(accountId, probeToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -88,14 +93,14 @@ public sealed class OpenRouterWaitDependencyProbe : IWaitDependencyProbe
 
         try
         {
-            if (!await _credentialAvailability.IsAvailableAsync(account, cancellationToken).ConfigureAwait(false))
+            if (!await _credentialAvailability.IsAvailableAsync(account, probeToken).ConfigureAwait(false))
                 return new(DependencyAvailability.RequiresUserAction, null, "openrouter_credential_unavailable");
 
             // This official metadata inspection verifies the current Free-tier flag and returns
             // only exact :free models with complete zero-priced model metadata.
-            var inspection = await _provider.InspectConnectedAccountAsync(account, cancellationToken)
+            var inspection = await _provider.InspectConnectedAccountAsync(account, probeToken)
                 .ConfigureAwait(false);
-            var refreshedAccount = await _accounts.GetAsync(accountId, cancellationToken).ConfigureAwait(false);
+            var refreshedAccount = await _accounts.GetAsync(accountId, probeToken).ConfigureAwait(false);
             if (refreshedAccount is null ||
                 refreshedAccount.AccountId != accountId ||
                 !string.Equals(refreshedAccount.SecretReferenceId, account.SecretReferenceId, StringComparison.Ordinal) ||
@@ -116,7 +121,7 @@ public sealed class OpenRouterWaitDependencyProbe : IWaitDependencyProbe
                 return new(DependencyAvailability.RequiresUserAction, null, "openrouter_exact_free_model_unavailable");
 
             var quota = await _provider.GetQuotaEvidenceAsync(
-                refreshedAccount, model.ModelId, cancellationToken).ConfigureAwait(false);
+                refreshedAccount, model.ModelId, probeToken).ConfigureAwait(false);
             if (quota is null || quota.AccountId != accountId ||
                 !string.Equals(quota.ProviderId, OpenRouterProvider.ProviderIdValue, StringComparison.Ordinal) ||
                 !string.Equals(quota.ModelId, model.ModelId, StringComparison.Ordinal) ||
@@ -137,6 +142,10 @@ public sealed class OpenRouterWaitDependencyProbe : IWaitDependencyProbe
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return new(DependencyAvailability.TemporarilyUnavailable, null, "openrouter_probe_timeout");
         }
         catch (HttpRequestException exception) when ((int?)exception.StatusCode == 429)
         {
