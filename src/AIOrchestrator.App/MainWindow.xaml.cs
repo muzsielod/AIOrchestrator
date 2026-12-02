@@ -387,6 +387,8 @@ public sealed partial class MainWindow : Window
         GitHubWorktreeTestOutputText.Text = string.Empty;
         GitHubWorktreeReviewStatusText.Text =
             "Select a detached worktree to inspect changes or run its tests.";
+        GitHubWorktreeContextStatusText.Text =
+            "File paths are resolved relative to the currently selected detached worktree.";
         UpdateGitHubLocalWorktreeButtons();
     }
 
