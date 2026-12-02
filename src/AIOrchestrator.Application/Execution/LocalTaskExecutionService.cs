@@ -52,9 +52,18 @@ public sealed class LocalTaskExecutionService
         try
         {
             var discoveredCandidates = await _catalog.GetCandidatesAsync(requirements, cancellationToken).ConfigureAwait(false);
+            var hasExactPrimary = !string.IsNullOrWhiteSpace(requiredModelId) &&
+                !string.IsNullOrWhiteSpace(requiredProviderId);
             IReadOnlyList<ProviderCandidate> candidates = discoveredCandidates
                 .Where(candidate =>
                 {
+                    // Without an exact provider/model selection or an explicit fallback pair,
+                    // generic local task calls may not pick up connected cloud accounts solely
+                    // because a session-level consent flag happens to be enabled.
+                    if (!hasFallbackModel && !hasExactPrimary &&
+                        candidate.Origin == ProviderCandidateOrigin.ConnectedAccount)
+                        return false;
+
                     var matchesPrimary =
                         (string.IsNullOrWhiteSpace(requiredModelId) ||
                          string.Equals(candidate.Model.ModelId, requiredModelId, StringComparison.Ordinal)) &&
@@ -82,7 +91,8 @@ public sealed class LocalTaskExecutionService
             if (plan.AutomaticFallbackCandidates.Count > 0)
             {
                 await foreach (var chunk in _invocations.StreamWithSafeFallbackAsync(
-                    plan, request, cancellationToken, onRouteSucceeded)
+                    plan, request, cancellationToken, onRouteSucceeded,
+                    _catalog.IsCandidateDispatchAuthorized)
                     .WithCancellation(cancellationToken).ConfigureAwait(false))
                     yield return chunk;
             }
@@ -99,7 +109,8 @@ public sealed class LocalTaskExecutionService
 
                 // Paid and unknown-cost proposals remain blocked; this service has no approval input.
                 await foreach (var chunk in _invocations.StreamAsync(
-                    route, candidate, policy, routedRequest, paidCallApproval: null, cancellationToken)
+                    route, candidate, policy, routedRequest, paidCallApproval: null, cancellationToken,
+                    _catalog.IsCandidateDispatchAuthorized)
                     .WithCancellation(cancellationToken).ConfigureAwait(false))
                     yield return chunk;
             }
