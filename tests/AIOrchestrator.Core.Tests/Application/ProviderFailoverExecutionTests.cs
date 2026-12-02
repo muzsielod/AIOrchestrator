@@ -183,6 +183,28 @@ public sealed class ProviderFailoverExecutionTests
     }
 
     [Fact]
+    public async Task GenericLocalTaskDoesNotPickUpConnectedCloudCandidatesFromSessionConsent()
+    {
+        var local = Candidate("provider-a", "model-a", CostClass.FreeVerified);
+        var cloud = Candidate("provider-b", "model-b", CostClass.FreeVerified) with
+        {
+            Origin = ProviderCandidateOrigin.ConnectedAccount
+        };
+        var catalog = new FixedCatalog([local, cloud]);
+        var router = new RecordingRouter();
+        var service = new LocalTaskExecutionService(
+            catalog,
+            router,
+            new ProviderInvocationCoordinator(new ProviderRegistry(), new InMemoryApprovalService()));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await CollectAsync(service.StreamAsync(
+                Requirements, Request(), UsagePolicyMode.FreeOnly, CancellationToken.None)));
+
+        Assert.Equal(["provider-a"], router.CandidateProviderIds);
+    }
+
+    [Fact]
     public async Task UnknownAndPaidCandidatesAreNeverIncludedInFreeOnlyFallbacks()
     {
         var free = new StubProvider("provider-free", Return("free"));
@@ -298,6 +320,26 @@ public sealed class ProviderFailoverExecutionTests
         public Task<IReadOnlyList<ProviderCandidate>> GetCandidatesAsync(
             TaskRequirements requirements, CancellationToken cancellationToken) =>
             Task.FromResult(candidates);
+    }
+
+    private sealed class RecordingRouter : IProviderRouter
+    {
+        public IReadOnlyList<string> CandidateProviderIds { get; private set; } = [];
+
+        public RoutingPlan Plan(
+            TaskRequirements requirements,
+            IReadOnlyList<ProviderCandidate> candidates,
+            UsagePolicyMode policy)
+        {
+            CandidateProviderIds = candidates.Select(candidate => candidate.Model.ProviderId).ToArray();
+            return new RoutingPlan(policy, [], [], [], "Test routing plan.");
+        }
+
+        public RoutingDecision Select(
+            TaskRequirements requirements,
+            IReadOnlyList<ProviderCandidate> candidates,
+            UsagePolicyMode policy) =>
+            new(null, null, [], "No route selected by the test router.", false);
     }
 
     private sealed class StubProvider(
