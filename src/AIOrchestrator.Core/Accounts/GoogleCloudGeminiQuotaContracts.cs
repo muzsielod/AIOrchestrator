@@ -23,13 +23,16 @@ public sealed record GeminiConfiguredQuotaBucket(
     IReadOnlyDictionary<string, string> Dimensions);
 
 /// <summary>
-/// One raw Cloud Monitoring DELTA sample. These service-wide quota metrics do not
-/// contain a documented model dimension, so a sample must never be subtracted from
-/// a model-dimensioned Service Usage bucket.
+/// One raw Cloud Monitoring DELTA sample from Gemini's documented per-model Free-tier
+/// request-usage metric. Samples are retained raw; the diagnostic does not infer a
+/// complete quota-day total or remaining quota from a partial telemetry window.
 /// </summary>
 public sealed record GeminiQuotaUsageSample(
     string QuotaMetric,
+    string Model,
+    string LimitName,
     string? Method,
+    string Location,
     DateTimeOffset StartTime,
     DateTimeOffset EndTime,
     long Usage);

@@ -9,14 +9,15 @@ using AIOrchestrator.Core.Accounts;
 namespace AIOrchestrator.Infrastructure.GoogleCloud;
 
 /// <summary>
-/// Reads configured Gemini quota buckets from Service Usage and raw project-level
-/// rate-quota samples from Cloud Monitoring. It deliberately does not calculate
-/// remaining quota because the Monitoring series are not model-dimensioned.
+/// Reads configured Gemini quota buckets from Service Usage and raw model-dimensioned
+/// Free-tier request-usage samples from Cloud Monitoring. It deliberately does not
+/// calculate remaining quota or infer a complete daily usage total from raw DELTA samples.
 /// </summary>
 public sealed class GoogleCloudGeminiQuotaDiagnosticsReader : IGoogleCloudGeminiQuotaDiagnosticsReader, IDisposable
 {
     private const string GeminiService = "generativelanguage.googleapis.com";
-    private const string RateUsageMetric = "serviceruntime.googleapis.com/quota/rate/net_usage";
+    private const string FreeTierRequestUsageMetric =
+        "generativelanguage.googleapis.com/quota/generate_content_free_tier_requests/usage";
     private const int MaximumResponseCharacters = 256 * 1024;
     private const int MaximumPages = 4;
     private const int MaximumConfiguredBuckets = 250;
@@ -65,14 +66,14 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReader : IGoogleCloudGemini
             throw new ArgumentException("The Google access token is invalid.", nameof(accessToken));
 
         var checkedAt = _timeProvider.GetUtcNow();
-        var windowStart = checkedAt.AddHours(-24);
+        var windowStart = GetPacificQuotaDayStartUtc(checkedAt);
 
         // These are independent read-only sources. A failure in either one must not
         // discard a successful project-binding/billing verification or the other source.
         var serviceUsageTask = ReadConfiguredBucketsAsync(
             projectNumber, accessToken, cancellationToken);
         var monitoringTask = ReadUsageSamplesAsync(
-            projectId, accessToken, windowStart, checkedAt, cancellationToken);
+            projectNumber, projectId, accessToken, windowStart, checkedAt, cancellationToken);
         await Task.WhenAll(serviceUsageTask, monitoringTask).ConfigureAwait(false);
 
         var configured = await serviceUsageTask.ConfigureAwait(false);
@@ -240,6 +241,7 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReader : IGoogleCloudGemini
     }
 
     private async Task<UsageSamplesRead> ReadUsageSamplesAsync(
+        string projectNumber,
         string projectId,
         string accessToken,
         DateTimeOffset windowStart,
@@ -248,10 +250,8 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReader : IGoogleCloudGemini
     {
         var samples = new List<GeminiQuotaUsageSample>();
         var filter =
-            $"metric.type = \"{RateUsageMetric}\" AND " +
-            "resource.type = \"consumer_quota\" AND " +
-            $"resource.labels.service = \"{GeminiService}\" AND " +
-            $"resource.labels.project_id = \"{projectId}\"";
+            $"metric.type = \"{FreeTierRequestUsageMetric}\" AND " +
+            $"resource.type = \"{GeminiService}/Location\"";
         var interval =
             "&interval.startTime=" + Uri.EscapeDataString(windowStart.ToString("O", CultureInfo.InvariantCulture)) +
             "&interval.endTime=" + Uri.EscapeDataString(windowEnd.ToString("O", CultureInfo.InvariantCulture));
@@ -277,8 +277,9 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReader : IGoogleCloudGemini
                     return new UsageSamplesRead(
                         partial ? GeminiQuotaDiagnosticSourceState.Incomplete : GeminiQuotaDiagnosticSourceState.Unavailable,
                         samples.ToArray(), truncated,
-                        $"Cloud Monitoring quota usage is unavailable (HTTP {response.StatusCode}); " +
-                        "check that the Monitoring API is enabled and the Google identity has monitoring.timeSeries.list permission.");
+                        $"Cloud Monitoring Free-tier request usage is unavailable (HTTP {response.StatusCode}); " +
+                        "check that the Monitoring API is enabled, the Google identity has monitoring.timeSeries.list permission, " +
+                        "and the read-only monitoring.read OAuth scope was granted. Some billing-disabled projects may receive 403 for this metric; this is unavailable evidence, not zero usage.");
                 }
 
                 using var document = JsonDocument.Parse(response.Body);
@@ -288,12 +289,20 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReader : IGoogleCloudGemini
                 {
                     foreach (var series in seriesArray.EnumerateArray())
                     {
-                        if (!IsExpectedProjectSeries(series, projectId)) continue;
+                        if (!IsExpectedGeminiSeries(series, projectId, projectNumber)) continue;
                         var metric = series.TryGetProperty("metric", out var metricElement)
                             ? metricElement : default;
-                        var quotaMetric = ReadLabel(metric, "quota_metric");
-                        if (string.IsNullOrWhiteSpace(quotaMetric)) continue;
+                        var model = ReadLabel(metric, "model");
+                        var limitName = ReadLabel(metric, "limit_name");
+                        if (string.IsNullOrWhiteSpace(model) || string.IsNullOrWhiteSpace(limitName))
+                        {
+                            truncated = true;
+                            continue;
+                        }
                         var method = ReadLabel(metric, "method");
+                        var resource = series.TryGetProperty("resource", out var resourceElement)
+                            ? resourceElement : default;
+                        var location = ReadLabel(resource, "location") ?? "unknown";
 
                         if (!series.TryGetProperty("points", out var points) ||
                             points.ValueKind != JsonValueKind.Array)
@@ -314,10 +323,11 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReader : IGoogleCloudGemini
                                 !TryReadInt64(valueElement, "int64Value", out var value))
                                 continue;
 
-                            // The GA rate/net_usage metric is DELTA. Preserve the raw
-                            // interval sample; do not aggregate it with model-specific limits.
+                            // Google's model-specific Free-tier request usage metric is
+                            // DELTA. Preserve each model/limit/method interval sample as-is.
                             samples.Add(new GeminiQuotaUsageSample(
-                                quotaMetric, method, start, end, value));
+                                FreeTierRequestUsageMetric, model, limitName, method, location,
+                                start, end, value));
                         }
 
                         if (truncated) break;
@@ -339,8 +349,8 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReader : IGoogleCloudGemini
                         samples.OrderBy(sample => sample.EndTime).ToArray(),
                         truncated,
                         samples.Count > 0
-                            ? "Raw project-level rate-quota usage samples were returned for the 24-hour window. The series are keyed by quota metric/method, not by Gemini model, and may lag by up to four minutes."
-                            : "Cloud Monitoring returned no matching quota-usage samples in the 24-hour window. Missing or delayed samples are not treated as zero usage.");
+                            ? "Raw model-specific Gemini Free-tier request-usage DELTA samples were returned since midnight Pacific. The metric is sampled every 60 seconds and can take up to 150 seconds to appear; samples are observations, not a certified complete daily total or remaining-quota value."
+                            : "Cloud Monitoring returned no model-specific Gemini Free-tier request-usage samples since midnight Pacific. NoData remains unknown and is not treated as zero usage or proof of quota remaining. Google may return 403 for this metric on some billing-disabled projects.");
 
                 if (truncated)
                     return new UsageSamplesRead(
@@ -386,19 +396,43 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReader : IGoogleCloudGemini
         }
     }
 
-    private static bool IsExpectedProjectSeries(JsonElement series, string projectId)
+    private static bool IsExpectedGeminiSeries(
+        JsonElement series, string projectId, string projectNumber)
     {
         if (!series.TryGetProperty("resource", out var resource) ||
             !resource.TryGetProperty("type", out var typeValue) ||
             typeValue.ValueKind != JsonValueKind.String ||
-            !string.Equals(typeValue.GetString(), "consumer_quota", StringComparison.Ordinal))
+            !string.Equals(typeValue.GetString(), GeminiService + "/Location", StringComparison.Ordinal))
             return false;
 
         if (!resource.TryGetProperty("labels", out var labels) ||
             labels.ValueKind != JsonValueKind.Object)
             return false;
-        return string.Equals(ReadString(labels, "project_id"), projectId, StringComparison.Ordinal) &&
-               string.Equals(ReadString(labels, "service"), GeminiService, StringComparison.Ordinal);
+
+        var resourceContainer = ReadString(labels, "resource_container");
+        if (string.IsNullOrWhiteSpace(resourceContainer)) return false;
+        return string.Equals(resourceContainer, projectId, StringComparison.Ordinal) ||
+               string.Equals(resourceContainer, projectNumber, StringComparison.Ordinal) ||
+               string.Equals(resourceContainer, "projects/" + projectId, StringComparison.Ordinal) ||
+               string.Equals(resourceContainer, "projects/" + projectNumber, StringComparison.Ordinal);
+    }
+
+    private static DateTimeOffset GetPacificQuotaDayStartUtc(DateTimeOffset checkedAt)
+    {
+        TimeZoneInfo pacific;
+        try
+        {
+            pacific = TimeZoneInfo.FindSystemTimeZoneById("America/Los_Angeles");
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            pacific = TimeZoneInfo.FindSystemTimeZoneById("Pacific Standard Time");
+        }
+        var pacificNow = TimeZoneInfo.ConvertTime(checkedAt, pacific);
+        var pacificMidnight = DateTime.SpecifyKind(
+            pacificNow.Date, DateTimeKind.Unspecified);
+        var utcMidnight = TimeZoneInfo.ConvertTimeToUtc(pacificMidnight, pacific);
+        return new DateTimeOffset(utcMidnight, TimeSpan.Zero);
     }
 
     private static Dictionary<string, string> ReadDimensions(JsonElement bucket)

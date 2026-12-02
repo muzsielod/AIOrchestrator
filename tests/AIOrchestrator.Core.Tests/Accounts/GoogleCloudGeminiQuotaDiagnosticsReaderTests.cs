@@ -7,7 +7,8 @@ namespace AIOrchestrator.Core.Tests.Accounts;
 
 public sealed class GoogleCloudGeminiQuotaDiagnosticsReaderTests
 {
-    private const string QuotaUsageMetric = "serviceruntime.googleapis.com/quota/rate/net_usage";
+    private const string QuotaUsageMetric =
+        "generativelanguage.googleapis.com/quota/generate_content_free_tier_requests/usage";
 
     [Fact]
     public async Task ReadsModelDimensionedConfiguredLimitSeparatelyFromProjectQuotaUsage()
@@ -16,7 +17,7 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReaderTests
         var serviceUsage = new CaptureHandler(
             """{"metrics":[{"metric":"generativelanguage.googleapis.com/generate_content_free_tier_requests","displayName":"Free tier requests","consumerQuotaLimits":[{"name":"GenerateRequestsPerDayPerProjectPerModel-FreeTier","unit":"1/d/{project}","isPrecise":true,"quotaBuckets":[{"effectiveLimit":"20","defaultLimit":"20","dimensions":{"model":"gemini-2.0-flash"}}]}]}]}""");
         var monitoring = new CaptureHandler(
-            """{"timeSeries":[{"metric":{"type":"serviceruntime.googleapis.com/quota/rate/net_usage","labels":{"quota_metric":"generativelanguage.googleapis.com/generate_content_free_tier_requests","method":"GenerateContent"}},"resource":{"type":"consumer_quota","labels":{"project_id":"gemini-project","service":"generativelanguage.googleapis.com","location":"global"}},"points":[{"interval":{"startTime":"2026-12-02T11:58:00Z","endTime":"2026-12-02T11:59:00Z"},"value":{"int64Value":"3"}}]}]}""");
+            """{"timeSeries":[{"metric":{"type":"generativelanguage.googleapis.com/quota/generate_content_free_tier_requests/usage","labels":{"model":"gemini-2.0-flash","limit_name":"GenerateRequestsPerDayPerProjectPerModel-FreeTier","method":"GenerateContent"}},"resource":{"type":"generativelanguage.googleapis.com/Location","labels":{"resource_container":"gemini-project","location":"global"}},"points":[{"interval":{"startTime":"2026-12-02T11:58:00Z","endTime":"2026-12-02T11:59:00Z"},"value":{"int64Value":"3"}}]}]}""");
 
         using var reader = new GoogleCloudGeminiQuotaDiagnosticsReader(
             serviceUsage, monitoring, new FixedTimeProvider(fixedNow));
@@ -33,7 +34,11 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReaderTests
 
         var sample = Assert.Single(result.UsageSamples);
         Assert.Equal(3, sample.Usage);
-        Assert.Equal("generativelanguage.googleapis.com/generate_content_free_tier_requests", sample.QuotaMetric);
+        Assert.Equal(QuotaUsageMetric, sample.QuotaMetric);
+        Assert.Equal("gemini-2.0-flash", sample.Model);
+        Assert.Equal("GenerateRequestsPerDayPerProjectPerModel-FreeTier", sample.LimitName);
+        Assert.Equal("GenerateContent", sample.Method);
+        Assert.Equal("global", sample.Location);
         Assert.Equal(GeminiQuotaDiagnosticSourceState.Available, result.MonitoringState);
 
         Assert.Equal(HttpMethod.Get, serviceUsage.Requests[0].Method);
@@ -47,10 +52,28 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReaderTests
         Assert.Contains("/v3/projects/gemini-project/timeSeries", monitoring.Requests[0].RequestUri.AbsolutePath);
         var query = Uri.UnescapeDataString(monitoring.Requests[0].RequestUri.Query);
         Assert.Contains(QuotaUsageMetric, query);
-        Assert.Contains("resource.labels.service = \"generativelanguage.googleapis.com\"", query);
-        Assert.Contains("resource.labels.project_id = \"gemini-project\"", query);
-        Assert.Contains("interval.startTime=2026-12-01", query);
-        Assert.Contains("interval.endTime=2026-12-02", query);
+        Assert.Contains("resource.type = \"generativelanguage.googleapis.com/Location\"", query);
+        Assert.Contains("interval.startTime=2026-12-02T08:00:00.0000000+00:00", query);
+        Assert.Contains("interval.endTime=2026-12-02T12:00:00.0000000+00:00", query);
+    }
+
+    [Fact]
+    public async Task QueryStartsAtPacificMidnightDuringDaylightSavingTime()
+    {
+        var now = DateTimeOffset.Parse("2026-07-02T12:00:00Z");
+        var monitoring = new CaptureHandler("""{"timeSeries":[]}""");
+        using var reader = new GoogleCloudGeminiQuotaDiagnosticsReader(
+            new CaptureHandler("""{"metrics":[]}"""),
+            monitoring,
+            new FixedTimeProvider(now));
+
+        var result = await reader.ReadAsync(
+            "123456789012", "gemini-project", "access-token", CancellationToken.None);
+
+        Assert.Equal(DateTimeOffset.Parse("2026-07-02T07:00:00Z"), result.MonitoringWindowStart);
+        var query = Uri.UnescapeDataString(monitoring.Requests[0].RequestUri!.Query);
+        Assert.Contains("interval.startTime=2026-07-02T07:00:00.0000000+00:00", query);
+        Assert.Equal(GeminiQuotaDiagnosticSourceState.NoData, result.MonitoringState);
     }
 
     [Fact]
@@ -69,6 +92,7 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReaderTests
         Assert.Equal(GeminiQuotaDiagnosticSourceState.NoData, result.MonitoringState);
         Assert.Empty(result.UsageSamples);
         Assert.Contains("not treated as zero", result.MonitoringExplanation);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-02T08:00:00Z"), result.MonitoringWindowStart);
     }
 
     [Fact]
@@ -88,13 +112,14 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReaderTests
         Assert.Equal(GeminiQuotaDiagnosticSourceState.Unavailable, result.MonitoringState);
         Assert.DoesNotContain("do not surface", result.MonitoringExplanation);
         Assert.Contains("HTTP 403", result.MonitoringExplanation);
+        Assert.Contains("billing-disabled", result.MonitoringExplanation);
     }
 
     [Fact]
     public async Task RejectsIncorrectProjectSeriesReturnedByMonitoring()
     {
         var monitoring = new CaptureHandler(
-            """{"timeSeries":[{"metric":{"type":"serviceruntime.googleapis.com/quota/rate/net_usage","labels":{"quota_metric":"some/metric"}},"resource":{"type":"consumer_quota","labels":{"project_id":"other-project","service":"generativelanguage.googleapis.com"}},"points":[{"interval":{"startTime":"2026-12-02T11:58:00Z","endTime":"2026-12-02T11:59:00Z"},"value":{"int64Value":"7"}}]}]}""");
+            """{"timeSeries":[{"metric":{"type":"generativelanguage.googleapis.com/quota/generate_content_free_tier_requests/usage","labels":{"model":"gemini-2.0-flash","limit_name":"FreeTierRpd"}},"resource":{"type":"generativelanguage.googleapis.com/Location","labels":{"resource_container":"other-project","location":"global"}},"points":[{"interval":{"startTime":"2026-12-02T11:58:00Z","endTime":"2026-12-02T11:59:00Z"},"value":{"int64Value":"7"}}]}]}""");
         using var reader = new GoogleCloudGeminiQuotaDiagnosticsReader(
             new CaptureHandler("""{"metrics":[]}"""),
             monitoring,

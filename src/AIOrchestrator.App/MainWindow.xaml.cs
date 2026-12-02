@@ -2206,20 +2206,23 @@ public sealed partial class MainWindow : Window
                   (result.QuotaDiagnostics.ConfiguredBucketsTruncated ? "; list truncated" : string.Empty);
             var latestUsage = result.QuotaDiagnostics.UsageSamples
                 .OrderByDescending(sample => sample.EndTime)
-                .FirstOrDefault();
-            var usageSummary = latestUsage is null
-                ? $"Cloud Monitoring ({result.QuotaDiagnostics.MonitoringState}): no matching usage samples."
-                : $"Cloud Monitoring ({result.QuotaDiagnostics.MonitoringState}): " +
-                  $"latest project/quota-metric interval sample was {latestUsage.Usage} " +
-                  $"for '{latestUsage.QuotaMetric}' ending {latestUsage.EndTime:yyyy-MM-dd HH:mm:ss 'UTC'}. " +
-                  "This metric has no documented model dimension.";
+                .Take(6)
+                .Select(sample =>
+                    $"{sample.Model}: {sample.Usage} Free-tier request(s) in {sample.StartTime:HH:mm:ss}–{sample.EndTime:HH:mm:ss} UTC " +
+                    $"(limit {sample.LimitName}; method {sample.Method ?? "not reported"}; location {sample.Location})")
+                .ToArray();
+            var usageSummary = latestUsage.Length == 0
+                ? $"Cloud Monitoring Free-tier request metric ({result.QuotaDiagnostics.MonitoringState}): no matching model-specific samples since midnight Pacific."
+                : $"Cloud Monitoring model-specific Free-tier request samples ({result.QuotaDiagnostics.MonitoringState}; latest 6): " +
+                  string.Join("; ", latestUsage) + ".";
+
             GoogleCloudGeminiProjectVerificationText.Text =
                 $"Key owner verified: project ID '{result.ProjectId}' (project number {result.ProjectNumber}). " +
                 $"{billingText} for that same project (checked {checkedAt}). " +
                 $"{configuredSummary} {usageSummary} " +
                 $"{result.QuotaDiagnostics.ServiceUsageExplanation} {result.QuotaDiagnostics.MonitoringExplanation} " +
                 $"Gemini quota confidence: {result.QuotaConfidence}. {result.QuotaExplanation} " +
-                "This diagnostic does not authorize inference; Gemini remains Unknown and excluded from FreeOnly routing.";
+                "Raw Free-tier request samples are not a certified complete daily total or remaining-quota value. This diagnostic does not authorize inference; Gemini remains Unknown and excluded from FreeOnly routing.";
         }
         catch (Exception exception)
         {
