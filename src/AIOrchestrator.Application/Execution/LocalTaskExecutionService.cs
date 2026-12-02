@@ -71,6 +71,14 @@ public sealed class LocalTaskExecutionService
                 throw new InvalidOperationException("The requested model is not currently eligible for this task.");
 
             var plan = _router.Plan(requirements, candidates, policy);
+            if (hasFallbackModel && !plan.AutomaticFallbackCandidates.Any(option =>
+                string.Equals(option.Candidate.Model.ProviderId, requiredProviderId, StringComparison.Ordinal) &&
+                string.Equals(option.Candidate.Model.ModelId, requiredModelId, StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException(
+                    "The selected primary model is not currently a verified-free, healthy route. The explicitly selected fallback will not be used without an eligible primary route.");
+            }
+
             if (plan.AutomaticFallbackCandidates.Count > 0)
             {
                 await foreach (var chunk in _invocations.StreamWithSafeFallbackAsync(
