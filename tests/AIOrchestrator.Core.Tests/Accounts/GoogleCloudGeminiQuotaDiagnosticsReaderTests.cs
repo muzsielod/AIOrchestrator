@@ -116,6 +116,23 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReaderTests
     }
 
     [Fact]
+    public async Task RejectsUnexpectedMetricTypeEvenWhenProjectMatches()
+    {
+        var monitoring = new CaptureHandler(
+            """{"timeSeries":[{"metric":{"type":"generativelanguage.googleapis.com/quota/other_requests/usage","labels":{"model":"gemini-2.0-flash","limit_name":"FreeTierRpd"}},"resource":{"type":"generativelanguage.googleapis.com/Location","labels":{"resource_container":"gemini-project","location":"global"}},"points":[{"interval":{"startTime":"2026-12-02T11:58:00Z","endTime":"2026-12-02T11:59:00Z"},"value":{"int64Value":"7"}}]}]}""");
+        using var reader = new GoogleCloudGeminiQuotaDiagnosticsReader(
+            new CaptureHandler("""{"metrics":[]}"""),
+            monitoring,
+            new FixedTimeProvider(DateTimeOffset.Parse("2026-12-02T12:00:00Z")));
+
+        var result = await reader.ReadAsync(
+            "123456789012", "gemini-project", "access-token", CancellationToken.None);
+
+        Assert.Empty(result.UsageSamples);
+        Assert.Equal(GeminiQuotaDiagnosticSourceState.NoData, result.MonitoringState);
+    }
+
+    [Fact]
     public async Task RejectsIncorrectProjectSeriesReturnedByMonitoring()
     {
         var monitoring = new CaptureHandler(
