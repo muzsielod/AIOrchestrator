@@ -123,6 +123,15 @@ public sealed class OpenRouterProvider :
 
             var key = await ReadCredentialAsync(account, cancellationToken).ConfigureAwait(false);
             var usage = await ReadKeyUsageAsync(key, cancellationToken).ConfigureAwait(false);
+            var validatedAccount = account with
+            {
+                Entitlement = usage.IsFreeTier ? EntitlementState.Free : EntitlementState.Unknown,
+                Billing = usage.IsFreeTier ? BillingState.FreeAllowance : BillingState.Unknown,
+                UpdatedAt = now,
+                LastValidatedAt = now
+            };
+            await _accounts.SaveAsync(validatedAccount, cancellationToken).ConfigureAwait(false);
+
             if (!usage.IsFreeTier)
                 return new ProviderStatus(ProviderHealth.BillingBlocked, now, "free-tier-not-verified");
             if (usage.RemainingFreeModelRequests <= 0)
