@@ -2445,7 +2445,7 @@ public sealed partial class MainWindow : Window
         var modelId = selectedModel?.Tag?.ToString();
         if (string.IsNullOrWhiteSpace(modelId))
         {
-            ShowError("No local model selected", "Start Ollama, install a local text model, and refresh the model list.");
+            ShowError("No eligible model selected", "Select an eligible local Ollama model or, after enabling cloud consent, explicitly choose a verified OpenRouter :free model.");
             return;
         }
 
@@ -2475,11 +2475,12 @@ public sealed partial class MainWindow : Window
         AddChatMessage("You", visibleUserMessage);
         AddTranscriptEntry("user", visibleUserMessage);
         var selectedModelName = selectedModel?.Content?.ToString() ?? modelId;
-        ChatAvailabilityText.Text = $"Running locally on {selectedModelName}…";
+        ChatAvailabilityText.Text = $"Running on {selectedModelName}…";
 
         try
         {
-            var response = await _runtime.ChatTasks.ExecuteAsync(request, CancellationToken.None);
+            var response = await _runtime.ChatTasks.ExecuteAsync(
+                request, CancellationToken.None, selectedModel?.Name);
             if (response.WaitSuggestion is not null)
             {
                 var suggestion = response.WaitSuggestion;
@@ -2520,7 +2521,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            ChatAvailabilityText.Text = "The local task did not complete.";
+            ChatAvailabilityText.Text = "The selected provider task did not complete.";
             ShowError("Chat task failed", exception.Message);
         }
         finally
