@@ -76,6 +76,41 @@ public sealed class ChatTaskServiceTests
     }
 
     [Fact]
+    public async Task RevokedSessionConsentBlocksCloudInvocationAtTheLastMile()
+    {
+        var provider = new RateLimitedTestProvider();
+        var candidate = new ProviderCandidate(
+            new ModelDescriptor(provider.ProviderId, "test-model:free", "Test model",
+                new ModelCapabilities(true, true, true, false, false, false, 8192),
+                CostClass.FreeVerified),
+            ProviderHealth.Available,
+            CredentialAvailable: true,
+            UserEnabled: true,
+            CapabilityFit: true,
+            RemainingQuota: null,
+            QuotaConfidence.Unknown)
+        {
+            Origin = ProviderCandidateOrigin.LocalEndpoint
+        };
+        var catalog = new FixedCatalog(candidate) { DispatchAuthorized = false };
+        var registry = new ProviderRegistry();
+        registry.Register(provider);
+        var taskExecutor = new LocalTaskExecutionService(
+            catalog,
+            new DefaultProviderRouter(),
+            new ProviderInvocationCoordinator(registry, new InMemoryApprovalService()));
+        var chat = new ChatTaskService(catalog, taskExecutor);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            chat.ExecuteAsync(
+                new ProviderRequest("test-model:free", "", "prompt", [], 64, JsonMode: true),
+                CancellationToken.None,
+                requiredProviderId: OpenRouterProvider.ProviderIdValue));
+
+        Assert.Equal(0, provider.InvocationCount);
+    }
+
+    [Fact]
     public async Task CloudRateLimitReturnsManualRetryGuidanceWithoutCreatingWaitSuggestion()
     {
         var provider = new RateLimitedTestProvider();
@@ -160,16 +195,21 @@ public sealed class ChatTaskServiceTests
 
     private sealed class FixedCatalog(ProviderCandidate candidate) : IProviderCandidateCatalog
     {
+        public bool DispatchAuthorized { get; set; } = true;
+
         public Task<IReadOnlyList<ProviderCandidate>> GetCandidatesAsync(
             TaskRequirements requirements,
             CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ProviderCandidate>>([candidate]);
+
+        public bool IsCandidateDispatchAuthorized(ProviderCandidate candidate) => DispatchAuthorized;
     }
 
     private sealed class RateLimitedTestProvider : IAiProvider
     {
         public string ProviderId => OpenRouterProvider.ProviderIdValue;
         public bool IsLocalEndpoint => true;
+        public int InvocationCount { get; private set; }
         public IReadOnlyList<ProviderAuthOption> SupportedAuthentication => [];
 
         public Task<IReadOnlyList<ModelDescriptor>> GetModelsAsync(CancellationToken cancellationToken) =>
@@ -185,6 +225,7 @@ public sealed class ChatTaskServiceTests
             await Task.Yield();
             if (cancellationToken.IsCancellationRequested)
                 yield break;
+            InvocationCount++;
             throw new ProviderInvocationException(
                 ProviderId,
                 ProviderDispatchState.ResponseReceived,
