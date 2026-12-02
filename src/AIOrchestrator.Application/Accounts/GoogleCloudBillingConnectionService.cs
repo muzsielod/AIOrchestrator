@@ -131,6 +131,13 @@ public sealed class GoogleCloudBillingConnectionService
             throw new ArgumentException("Enter a valid Google Cloud project ID (6–30 lowercase letters, digits, or hyphens).",
                 nameof(projectId));
 
+        var accessToken = await GetReadOnlyAccessTokenAsync(cancellationToken).ConfigureAwait(false);
+        return await _billingReader.GetBillingStatusAsync(
+            normalizedProjectId, accessToken, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task<string> GetReadOnlyAccessTokenAsync(CancellationToken cancellationToken)
+    {
         var account = await GetConnectedAccountAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("Connect a Google Cloud read-only account first.");
         var serializedCredentials = await _secrets.RetrieveAsync(account.SecretReferenceId, cancellationToken)
@@ -159,8 +166,7 @@ public sealed class GoogleCloudBillingConnectionService
         if (string.IsNullOrWhiteSpace(accessToken))
             throw new InvalidOperationException("Google did not provide a usable read-only access token.");
 
-        return await _billingReader.GetBillingStatusAsync(
-            normalizedProjectId, accessToken, cancellationToken).ConfigureAwait(false);
+        return accessToken;
     }
 
     public async Task DisconnectAsync(CancellationToken cancellationToken)

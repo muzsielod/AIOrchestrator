@@ -18,7 +18,7 @@ public sealed class GoogleCloudOAuthDesktopClient : IGoogleCloudOAuthClient, IDi
 {
     private const string AuthorizationEndpoint = "https://accounts.google.com/o/oauth2/v2/auth";
     private const string TokenEndpoint = "https://oauth2.googleapis.com/token";
-    private const string ReadOnlyScope = "https://www.googleapis.com/auth/cloud-billing.readonly";
+    private const string ReadOnlyScopes = "https://www.googleapis.com/auth/cloud-billing.readonly https://www.googleapis.com/auth/cloud-platform.read-only";
     private const int MaximumTokenResponseCharacters = 64 * 1024;
     private static readonly TimeSpan AuthorizationTimeout = TimeSpan.FromMinutes(3);
     private readonly HttpClient _httpClient;
@@ -51,7 +51,7 @@ public sealed class GoogleCloudOAuthDesktopClient : IGoogleCloudOAuthClient, IDi
             $"{AuthorizationEndpoint}?client_id={Uri.EscapeDataString(clientId)}" +
             $"&redirect_uri={Uri.EscapeDataString(redirectUri)}" +
             "&response_type=code" +
-            $"&scope={Uri.EscapeDataString(ReadOnlyScope)}" +
+            $"&scope={Uri.EscapeDataString(ReadOnlyScopes)}" +
             "&access_type=offline&prompt=consent" +
             $"&state={Uri.EscapeDataString(state)}" +
             $"&code_challenge={Uri.EscapeDataString(codeChallenge)}" +

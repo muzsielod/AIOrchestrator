@@ -975,6 +975,9 @@ public sealed partial class MainWindow : Window
     private async void OnInspectGoogleCloudBillingClick(object sender, RoutedEventArgs e) =>
         await InspectGoogleCloudBillingAsync();
 
+    private async void OnVerifyGoogleCloudGeminiProjectClick(object sender, RoutedEventArgs e) =>
+        await VerifyGoogleCloudGeminiProjectAsync();
+
     private async void OnPrepareGeminiInferenceClick(object sender, RoutedEventArgs e) =>
         await PrepareGeminiInferenceAsync();
 
@@ -2096,9 +2099,10 @@ public sealed partial class MainWindow : Window
         {
             await _runtime.GoogleCloudBillingConnection.ConnectAsync(clientId, CancellationToken.None);
             GoogleCloudBillingConnectionStatus.Text =
-                "Connected. The refresh credential is stored in Windows Credential Manager. Only Cloud Billing read access was requested.";
+                "Connected. The refresh credential is stored in Windows Credential Manager. Google requested Cloud Billing read-only and Cloud Platform read-only scopes for exact Gemini key-to-project binding and project inspection.";
             DisconnectGoogleCloudBillingButton.IsEnabled = true;
             InspectGoogleCloudBillingButton.IsEnabled = true;
+            VerifyGoogleCloudGeminiProjectButton.IsEnabled = true;
         }
         catch (Exception exception)
         {
@@ -2125,6 +2129,7 @@ public sealed partial class MainWindow : Window
                 : "Not connected";
             DisconnectGoogleCloudBillingButton.IsEnabled = connected;
             InspectGoogleCloudBillingButton.IsEnabled = connected;
+            VerifyGoogleCloudGeminiProjectButton.IsEnabled = connected;
         }
         catch (Exception exception)
         {
@@ -2168,6 +2173,40 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async Task VerifyGoogleCloudGeminiProjectAsync()
+    {
+        if (_runtime is null) return;
+
+        VerifyGoogleCloudGeminiProjectButton.IsEnabled = false;
+        GoogleCloudGeminiProjectVerificationText.Text =
+            "Resolving the connected Gemini API key's owner project and reading billing status…";
+        try
+        {
+            var result = await _runtime.GeminiProjectVerification.VerifyAsync(CancellationToken.None);
+            var checkedAt = result.CheckedAt.ToString("yyyy-MM-dd HH:mm:ss 'UTC'",
+                System.Globalization.CultureInfo.InvariantCulture);
+            var billingText = result.BillingEnabled
+                ? "Cloud Billing is enabled"
+                : "Cloud Billing is not enabled";
+            GoogleCloudGeminiProjectVerificationText.Text =
+                $"Key owner verified: project ID '{result.ProjectId}' (project number {result.ProjectNumber}). " +
+                $"{billingText} for that same project (checked {checkedAt}). " +
+                $"Gemini quota confidence: {result.QuotaConfidence}. {result.QuotaExplanation} " +
+                "This check does not authorize inference; Gemini remains Unknown and excluded from FreeOnly routing.";
+        }
+        catch (Exception exception)
+        {
+            GoogleCloudGeminiProjectVerificationText.Text =
+                "Gemini key-to-project binding or same-project billing could not be verified. " +
+                "No eligibility was granted and Gemini inference remains blocked.";
+            ShowError("Gemini project verification failed", exception.Message);
+        }
+        finally
+        {
+            VerifyGoogleCloudGeminiProjectButton.IsEnabled = true;
+        }
+    }
+
     private async Task DisconnectGoogleCloudBillingAsync()
     {
         if (_runtime is null) return;
@@ -2184,16 +2223,19 @@ public sealed partial class MainWindow : Window
 
         DisconnectGoogleCloudBillingButton.IsEnabled = false;
         InspectGoogleCloudBillingButton.IsEnabled = false;
+        VerifyGoogleCloudGeminiProjectButton.IsEnabled = false;
         try
         {
             await _runtime.GoogleCloudBillingConnection.DisconnectAsync(CancellationToken.None);
             GoogleCloudBillingConnectionStatus.Text = "Not connected";
             GoogleCloudBillingStatusText.Text = "No project inspected";
+            GoogleCloudGeminiProjectVerificationText.Text = "No Gemini project verified";
         }
         catch (Exception exception)
         {
             DisconnectGoogleCloudBillingButton.IsEnabled = true;
             InspectGoogleCloudBillingButton.IsEnabled = true;
+            VerifyGoogleCloudGeminiProjectButton.IsEnabled = true;
             ShowError("Could not disconnect Google Cloud", exception.Message);
         }
     }

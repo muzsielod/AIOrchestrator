@@ -10,7 +10,7 @@ A positive snapshot does not prove that additional paid usage or overages are di
 
 ## Gemini Developer API
 
-The page explicitly reports quota confidence as Unknown. The current integration has no verified reader for the actual per-project/per-model Gemini Developer API limits and remaining allowance. Consult the active limits in Google AI Studio. The separate Cloud Billing diagnostic does not establish API-key project binding, free-tier entitlement, model price, or remaining quota.
+The page explicitly reports quota confidence as Unknown. The read-only project diagnostic resolves the connected Gemini API key to its Google Cloud owner project through Google's API Keys lookup API, then reads Cloud Billing status for that exact project. This proves project binding and same-project billing state only; it does not establish Gemini Free-tier entitlement, exact model pricing, or remaining per-model allowance. Gemini's active RPM/TPM/RPD limits remain sourced from Google AI Studio. Generic Cloud Monitoring quota telemetry is not guaranteed for every API and is not treated as model-specific Gemini Free-tier evidence.
 
 ## Local Ollama
 
