@@ -28,8 +28,22 @@ public sealed class LocalTaskExecutionService
         UsagePolicyMode policy = UsagePolicyMode.FreeOnly,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default,
         string? requiredModelId = null,
-        string? requiredProviderId = null)
+        string? requiredProviderId = null,
+        string? automaticFallbackModelId = null,
+        string? automaticFallbackProviderId = null,
+        Action<string, string>? onRouteSucceeded = null)
     {
+        var hasFallbackModel = !string.IsNullOrWhiteSpace(automaticFallbackModelId);
+        var hasFallbackProvider = !string.IsNullOrWhiteSpace(automaticFallbackProviderId);
+        if (hasFallbackModel != hasFallbackProvider)
+            throw new ArgumentException("An automatic fallback requires both an exact provider ID and model ID.");
+        if (hasFallbackModel &&
+            (string.IsNullOrWhiteSpace(requiredModelId) ||
+             string.IsNullOrWhiteSpace(requiredProviderId) ||
+             string.Equals(requiredProviderId, automaticFallbackProviderId, StringComparison.Ordinal) &&
+             string.Equals(requiredModelId, automaticFallbackModelId, StringComparison.Ordinal)))
+            throw new ArgumentException("An automatic fallback requires a distinct, explicitly selected primary route.");
+
         var operationId = Guid.NewGuid();
         var stopwatch = Stopwatch.StartNew();
         await TryLogAsync(new OperationalLogEvent(operationId,
@@ -40,10 +54,17 @@ public sealed class LocalTaskExecutionService
             var discoveredCandidates = await _catalog.GetCandidatesAsync(requirements, cancellationToken).ConfigureAwait(false);
             IReadOnlyList<ProviderCandidate> candidates = discoveredCandidates
                 .Where(candidate =>
-                    (string.IsNullOrWhiteSpace(requiredModelId) ||
-                     string.Equals(candidate.Model.ModelId, requiredModelId, StringComparison.Ordinal)) &&
-                    (string.IsNullOrWhiteSpace(requiredProviderId) ||
-                     string.Equals(candidate.Model.ProviderId, requiredProviderId, StringComparison.Ordinal)))
+                {
+                    var matchesPrimary =
+                        (string.IsNullOrWhiteSpace(requiredModelId) ||
+                         string.Equals(candidate.Model.ModelId, requiredModelId, StringComparison.Ordinal)) &&
+                        (string.IsNullOrWhiteSpace(requiredProviderId) ||
+                         string.Equals(candidate.Model.ProviderId, requiredProviderId, StringComparison.Ordinal));
+                    var matchesExplicitFallback = hasFallbackModel &&
+                        string.Equals(candidate.Model.ModelId, automaticFallbackModelId, StringComparison.Ordinal) &&
+                        string.Equals(candidate.Model.ProviderId, automaticFallbackProviderId, StringComparison.Ordinal);
+                    return matchesPrimary || matchesExplicitFallback;
+                })
                 .ToArray();
 
             if (candidates.Count == 0)
@@ -53,7 +74,8 @@ public sealed class LocalTaskExecutionService
             if (plan.AutomaticFallbackCandidates.Count > 0)
             {
                 await foreach (var chunk in _invocations.StreamWithSafeFallbackAsync(
-                    plan, request, cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
+                    plan, request, cancellationToken, onRouteSucceeded)
+                    .WithCancellation(cancellationToken).ConfigureAwait(false))
                     yield return chunk;
             }
             else
