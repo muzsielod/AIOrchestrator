@@ -24,7 +24,7 @@ public sealed class CompositeWaitDependencyProbe : IWaitDependencyProbe
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(waitingTask);
-        if (waitingTask.DependencyId.StartsWith(OllamaWaitDependencyProbe.DaemonDependencyId, StringComparison.Ordinal) ||
+        if (string.Equals(waitingTask.DependencyId, OllamaWaitDependencyProbe.DaemonDependencyId, StringComparison.Ordinal) ||
             waitingTask.DependencyId.StartsWith("ollama-local:model:", StringComparison.Ordinal))
             return _ollama.CheckAsync(waitingTask, cancellationToken);
 
