@@ -189,11 +189,11 @@ public sealed partial class MainWindow : Window
         if (_runtime is null) return;
         var enabled = OpenRouterCloudConsentBox.IsChecked == true;
         _runtime.OpenRouterCandidateCatalog.SetSessionConsent(enabled);
-        if (!enabled)
-        {
-            OpenRouterFallbackConsentBox.IsChecked = false;
-            OpenRouterFallbackModelSelector.SelectedItem = null;
-        }
+        // Changing the broad cloud consent resets the independent fallback opt-in;
+        // the user must reselect an exact fallback after fresh live model discovery.
+        OpenRouterFallbackConsentBox.IsChecked = false;
+        OpenRouterFallbackModelSelector.SelectedItem = null;
+        OpenRouterFallbackModelSelector.Items.Clear();
         UpdateChatFallbackControls();
         _ = RefreshChatModelsAsync();
     }
