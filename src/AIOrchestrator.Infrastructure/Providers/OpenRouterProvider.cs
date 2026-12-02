@@ -489,6 +489,7 @@ public sealed class OpenRouterProvider :
             if (endpoint.ValueKind != JsonValueKind.Object ||
                 !TryGetString(endpoint, "tag", out var tag) ||
                 !ProviderTagPattern.IsMatch(tag) ||
+                !HasMaxTokensParameter(endpoint) ||
                 !endpoint.TryGetProperty("pricing", out var pricing) ||
                 !IsZeroPriceMap(pricing, requireRequestPrice: true))
                 continue;
@@ -496,6 +497,17 @@ public sealed class OpenRouterProvider :
         }
 
         return tags.ToArray();
+    }
+
+
+    private static bool HasMaxTokensParameter(JsonElement endpoint)
+    {
+        if (!endpoint.TryGetProperty("supported_parameters", out var parameters) ||
+            parameters.ValueKind != JsonValueKind.Array)
+            return false;
+        return parameters.EnumerateArray().Any(item =>
+            item.ValueKind == JsonValueKind.String &&
+            string.Equals(item.GetString(), "max_tokens", StringComparison.Ordinal));
     }
 
     private async Task<string> GetJsonAsync(
@@ -526,7 +538,16 @@ public sealed class OpenRouterProvider :
             outputs.ValueKind != JsonValueKind.Array)
             return false;
 
-        return ContainsText(inputs) && ContainsText(outputs);
+        if (!ContainsText(inputs) || !ContainsText(outputs) ||
+            !model.TryGetProperty("supported_parameters", out var parameters) ||
+            parameters.ValueKind != JsonValueKind.Array)
+            return false;
+
+        // The adapter sends one bounded max_tokens field; models that do not advertise it
+        // are excluded rather than relying on provider-specific implicit defaults.
+        return parameters.EnumerateArray().Any(item =>
+            item.ValueKind == JsonValueKind.String &&
+            string.Equals(item.GetString(), "max_tokens", StringComparison.Ordinal));
     }
 
     private static bool ContainsText(JsonElement modalities) =>
@@ -654,7 +675,7 @@ public sealed class OpenRouterProvider :
         return output.ToString();
     }
 
-    private static ProviderQuotaEvidence? CreateQuotaEvidence(
+    private ProviderQuotaEvidence? CreateQuotaEvidence(
         ProviderAccount account,
         string modelId,
         OpenRouterKeyUsage usage)
@@ -668,10 +689,10 @@ public sealed class OpenRouterProvider :
             modelId,
             usage.RemainingFreeModelRequests,
             QuotaConfidence.Verified,
-            DateTimeOffset.UtcNow,
-            ResetsAt: null,
+            _timeProvider.GetUtcNow(),
+            null,
             "https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key",
-            IsOfficiallyDocumented: true);
+            true);
     }
 
     private static TimeSpan? GetRetryAfter(HttpResponseMessage response)
