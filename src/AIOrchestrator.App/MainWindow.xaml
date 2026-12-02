@@ -48,7 +48,7 @@
                                            FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
                                          Title="Protected by default"
-                                         Message="Automatic chat/task routing uses installed local Ollama models only. Gemini and OpenAI API text generation require separate one-use approvals and may incur charges." />
+                                         Message="Chat is local-first through Ollama. OpenRouter Free-tier cloud inference is optional, requires explicit session consent and a deliberate model selection, and is restricted to verified zero-priced :free models. Gemini and OpenAI API generation still require separate one-use approvals and may incur charges." />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="8">
@@ -71,7 +71,7 @@
                                 </StackPanel>
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
                                          Title="Local by default · cloud requires session consent"
-                                         Message="Ollama remains available locally. OpenRouter :free models are listed only while you explicitly enable cloud use below, select a cloud model, and the account/model/upstream prices and daily allowance all pass live checks. No paid model or automatic paid fallback is permitted." />
+                                         Message="Ollama remains available locally. OpenRouter :free models are listed only while you explicitly enable cloud use below and the account flag, model price map and daily allowance pass live checks. You must select a cloud model deliberately. No paid model substitution is permitted." />
                                 <CheckBox x:Name="OpenRouterCloudConsentBox"
                                           Content="Allow OpenRouter Free-tier routing for this session"
                                           IsChecked="False"
@@ -222,7 +222,7 @@
 
                             <StackPanel x:Name="ProvidersPanel" Spacing="16" Visibility="Collapsed">
                                 <TextBlock Text="Providers" FontSize="30" FontWeight="SemiBold" />
-                                <TextBlock Text="Manage local and cloud provider connections. Chat inference remains local Ollama only in this milestone."
+                                <TextBlock Text="Manage local and cloud provider connections. Chat inference is local-first; OpenRouter Free-tier cloud inference is optional and requires session consent."
                                            TextWrapping="Wrap" Opacity="0.8" />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
@@ -336,7 +336,7 @@
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="OpenRouter Free-tier inference" FontSize="19" FontWeight="SemiBold" />
-                                        <TextBlock Text="Connect an OpenRouter API key. The key is stored in Windows Credential Manager and validated with read-only key, model and per-model-endpoint metadata requests."
+                                        <TextBlock Text="Connect an OpenRouter API key. The key is stored in Windows Credential Manager and validated with read-only key and model-catalog metadata requests."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
                                                  Title="Strict FreeOnly eligibility"
@@ -359,10 +359,10 @@
                                         <TextBlock x:Name="OpenRouterConnectionStatus"
                                                    Text="Not connected"
                                                    TextWrapping="Wrap" Opacity="0.8" />
-                                        <TextBlock Text="Verified zero-priced :free text models and eligible upstream endpoints"
+                                        <TextBlock Text="Verified zero-priced :free text models with supported chat parameters"
                                                    FontWeight="SemiBold" />
                                         <StackPanel x:Name="OpenRouterModelItems" Spacing="6" />
-                                        <TextBlock Text="The free-model daily allowance is account-wide (shared across free models). The quota observation is refreshed during routing and again immediately before dispatch. Rate limits defer the request; ambiguous failures are never retried. OpenRouter selects the upstream host for the exact :free variant; review OpenRouter's and that host's data policies before sending prompts."
+                                        <TextBlock Text="The free-model daily allowance is account-wide (shared across free models). The quota observation is refreshed during routing and again immediately before dispatch. HTTP 429 is displayed as manual-retry guidance; cloud wait/resume is not enabled yet. Ambiguous failures are never retried. OpenRouter selects the upstream host for the exact :free variant; review OpenRouter's and that host's data policies before sending prompts."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                     </StackPanel>
                                 </Border>
