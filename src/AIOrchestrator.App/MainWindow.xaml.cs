@@ -824,13 +824,13 @@ public sealed partial class MainWindow : Window
 
     private async Task LoadGitHubWorktreeContextAsync()
     {
-        if (_runtime is null ||
+        if (_runtime is null || _collaborationCancellation is not null ||
             (GitHubLocalWorktreesList.SelectedItem as ListViewItem)?.Tag is not GitHubDisposableWorktreeInfo worktree ||
             !worktree.IsDetached)
             return;
 
         var selectedPaths = GitHubWorktreeContextPathsBox.Text.Split(
-            new[] { '\\r', '\\n' },
+            new[] { '\r', '\n' },
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (selectedPaths.Length == 0)
         {
@@ -2649,6 +2649,7 @@ public sealed partial class MainWindow : Window
         ChatModelSelector.IsEnabled = false;
         CollaborativeAgentTaskBox.IsEnabled = false;
         CollaborativeAgentContextBox.IsEnabled = false;
+        UpdateGitHubLocalWorktreeButtons();
 
         try
         {
@@ -2685,6 +2686,7 @@ public sealed partial class MainWindow : Window
             ChatModelSelector.IsEnabled = true;
             CollaborativeAgentTaskBox.IsEnabled = true;
             CollaborativeAgentContextBox.IsEnabled = true;
+            UpdateGitHubLocalWorktreeButtons();
         }
     }
 
