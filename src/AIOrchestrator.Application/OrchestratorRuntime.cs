@@ -66,6 +66,7 @@ public sealed class OrchestratorRuntime : IDisposable
         Secrets = secrets;
         Approvals = approvals;
         ApprovalInbox = new ApprovalInboxService(approvals);
+        PaidCallApprovals = new PaidCallApprovalService(approvals);
         AuditEvents = auditEvents;
         Database = database;
         LocalDataBackups = localDataBackups;
@@ -121,6 +122,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public ISecretStore Secrets { get; }
     public IApprovalService Approvals { get; }
     public ApprovalInboxService ApprovalInbox { get; }
+    public PaidCallApprovalService PaidCallApprovals { get; }
     public IAuditEventStore AuditEvents { get; }
     public SqliteOrchestratorDatabase Database { get; }
     public LocalDataBackupService LocalDataBackups { get; }
