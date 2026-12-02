@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
     private readonly List<ChatFileAttachment> _chatAttachments = [];
     private OrchestratorRuntime? _runtime;
     private bool _chatBusy;
+    private bool _refreshingChatModels;
     private CancellationTokenSource? _collaborationCancellation;
     private CancellationTokenSource? _githubConnectionCancellation;
     private CancellationTokenSource? _githubWorkspaceCancellation;
@@ -200,8 +201,11 @@ public sealed partial class MainWindow : Window
     private void OnOpenRouterFallbackConsentChanged(object sender, RoutedEventArgs e) =>
         UpdateChatFallbackControls();
 
-    private void OnChatModelSelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        UpdateChatFallbackControls();
+    private void OnChatModelSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_refreshingChatModels)
+            UpdateChatFallbackControls();
+    }
 
     private void UpdateChatFallbackControls()
     {
@@ -2195,6 +2199,7 @@ public sealed partial class MainWindow : Window
         if (_runtime is null) return;
         try
         {
+            _refreshingChatModels = true;
             RefreshChatModelsButton.IsEnabled = false;
             var selectedItem = ChatModelSelector.SelectedItem as ComboBoxItem;
             var selectedModel = selectedItem?.Tag?.ToString();
@@ -2258,7 +2263,9 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
+            _refreshingChatModels = false;
             RefreshChatModelsButton.IsEnabled = true;
+            UpdateChatFallbackControls();
         }
     }
 
