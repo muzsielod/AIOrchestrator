@@ -1525,7 +1525,7 @@ public sealed partial class MainWindow : Window
                 ? $"Connected · Free-tier flag verified · daily free-model requests: {quota.RemainingFreeModelRequests:N0} remaining of {quota.FreeModelRequestLimit:N0}. Only :free models with complete zero-priced model catalogue entries are eligible."
                 : "Connected for inspection, but this key is not eligible for automatic FreeOnly routing. The provider did not report is_free_tier=true; entitlement and billing remain Unknown.";
             DisconnectOpenRouterButton.IsEnabled = true;
-            DisplayOpenRouterModels(result.Inspection.Models);
+            DisplayOpenRouterModels(quota.IsFreeTier ? result.Inspection.Models : []);
             await RefreshChatModelsAsync();
         }
         catch (Exception exception)
@@ -1571,7 +1571,7 @@ public sealed partial class MainWindow : Window
             OpenRouterConnectionStatus.Text = quota.IsFreeTier
                 ? $"Credential validated · Free-tier flag verified · daily free-model requests: {quota.RemainingFreeModelRequests:N0} remaining of {quota.FreeModelRequestLimit:N0}."
                 : "Credential validated, but is_free_tier is false. This account is excluded from automatic FreeOnly routing; no entitlement or billing assumption is made.";
-            DisplayOpenRouterModels(inspection.Models);
+            DisplayOpenRouterModels(quota.IsFreeTier ? inspection.Models : []);
         }
         catch (Exception exception)
         {
