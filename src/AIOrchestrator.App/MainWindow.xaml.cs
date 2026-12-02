@@ -163,6 +163,80 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async void OnCreatePaidCallApprovalClick(object sender, RoutedEventArgs e) =>
+        await CreatePaidCallApprovalAsync();
+
+    private async Task CreatePaidCallApprovalAsync()
+    {
+        if (_runtime is null) return;
+
+        var provider = PaidCallProviderBox.Text.Trim();
+        var model = PaidCallModelBox.Text.Trim();
+        var reason = PaidCallReasonBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(provider) ||
+            string.IsNullOrWhiteSpace(model) ||
+            string.IsNullOrWhiteSpace(reason))
+        {
+            ShowError("Missing request details", "Provider, exact model, and reason are required.");
+            return;
+        }
+
+        decimal? estimate = null;
+        if (!string.IsNullOrWhiteSpace(PaidCallCostBox.Text))
+        {
+            if (!decimal.TryParse(PaidCallCostBox.Text,
+                    System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.InvariantCulture, out var parsed) || parsed < 0)
+            {
+                ShowError("Invalid cost estimate", "Enter a non-negative decimal using invariant format, or leave it blank if unknown.");
+                return;
+            }
+            estimate = parsed;
+        }
+
+        var currency = PaidCallCurrencyBox.Text.Trim().ToUpperInvariant();
+        if (estimate is not null &&
+            (currency.Length != 3 || currency.Any(character => character is < 'A' or > 'Z')))
+        {
+            ShowError("Invalid currency", "Enter a three-letter currency code such as USD when providing a cost estimate.");
+            return;
+        }
+
+        var estimateText = estimate is null
+            ? "UNKNOWN — this is not verified free."
+            : $"{estimate.Value.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)} {currency} (estimate only)";
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Create paid-call approval request?",
+            Content = $"Provider: {provider}\nModel: {model}\nEstimated cost: {estimateText}\nReason: {reason}\n\nThis only creates a pending approval record. Approving it records consent for this exact action; it does not execute a provider call or enable billing.",
+            PrimaryButtonText = "Create request",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        try
+        {
+            await _runtime.PaidCallApprovals.RequestAsync(provider, model, reason,
+                estimate, estimate is null ? null : currency, CancellationToken.None);
+            PaidCallProviderBox.Text = string.Empty;
+            PaidCallModelBox.Text = string.Empty;
+            PaidCallReasonBox.Text = string.Empty;
+            PaidCallCostBox.Text = string.Empty;
+            PaidCallCurrencyBox.Text = string.Empty;
+            StatusBar.Severity = InfoBarSeverity.Success;
+            StatusBar.Title = "Approval request created";
+            StatusBar.Message = "No provider request was executed. Review the exact action in the approval inbox.";
+            StatusBar.IsOpen = true;
+            await RefreshApprovalsAsync();
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not create paid-call approval", exception.Message);
+        }
+    }
+
     private async void OnRefreshClick(object sender, RoutedEventArgs e) =>
         await RefreshApprovalsAsync();
 
