@@ -118,7 +118,7 @@ public sealed class OpenRouterProviderTests
     }
 
     [Fact]
-    public async Task StreamingUsesOnlyZeroPricedProvidersAndDisablesProviderFallbacks()
+    public async Task StreamingUsesExactFreeVariantWithoutDynamicModelAlias()
     {
         var (provider, _, _, account, handler) = await CreateConnectedProviderAsync();
         using (provider)
@@ -141,7 +141,6 @@ public sealed class OpenRouterProviderTests
             using var body = JsonDocument.Parse(post.Body);
             var root = body.RootElement;
             Assert.Equal("test-provider/model-name:free", root.GetProperty("model").GetString());
-            Assert.EndsWith(":free", root.GetProperty("model").GetString());
             Assert.False(root.TryGetProperty("provider", out _));
             Assert.Equal("json_object", root.GetProperty("response_format").GetProperty("type").GetString());
             Assert.DoesNotContain("openrouter/free", post.Body);
@@ -173,7 +172,7 @@ public sealed class OpenRouterProviderTests
     }
 
     [Fact]
-    public async Task NonZeroPriceIsExcludedEvenWhenModelIdHasFreeSuffix()
+    public async Task NonZeroPublishedModelPriceIsExcludedEvenWithFreeSuffix()
     {
         var accounts = new FakeAccountStore();
         var secrets = new FakeSecretStore();
