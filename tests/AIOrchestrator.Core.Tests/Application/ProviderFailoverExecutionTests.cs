@@ -55,12 +55,43 @@ public sealed class ProviderFailoverExecutionTests
                 invokedModelId = modelId;
             }));
 
-        Assert.Equal(["fallback result"], chunks);
+        Assert.Equal(new[] { "fallback result" }, chunks);
         Assert.Equal(0, primary.InvocationCount);
         Assert.Equal(1, fallback.InvocationCount);
         Assert.Equal("model-b", fallback.LastModelId);
         Assert.Equal("provider-b", invokedProviderId);
         Assert.Equal("model-b", invokedModelId);
+    }
+
+    [Fact]
+    public async Task RevokedFallbackConsentBlocksTheSecondaryProviderAtDispatch()
+    {
+        var primary = new StubProvider("provider-a", Throw(
+            Failure("provider-a", ProviderDispatchState.NotDispatched, ProviderInvocationFailureKind.Transient)));
+        var fallback = new StubProvider("provider-b", Return("must not run"));
+        var catalog = new FixedCatalog([
+            Candidate("provider-a", "model-a", CostClass.FreeVerified),
+            Candidate("provider-b", "model-b", CostClass.FreeVerified)
+        ])
+        {
+            DispatchAuthorization = candidate =>
+                !string.Equals(candidate.Model.ProviderId, "provider-b", StringComparison.Ordinal)
+        };
+        var service = CreateService([primary, fallback], catalog);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
+            await CollectAsync(service.StreamAsync(
+                Requirements,
+                Request(),
+                UsagePolicyMode.FreeOnly,
+                CancellationToken.None,
+                requiredModelId: "model-a",
+                requiredProviderId: "provider-a",
+                automaticFallbackModelId: "model-b",
+                automaticFallbackProviderId: "provider-b")));
+
+        Assert.Equal(1, primary.InvocationCount);
+        Assert.Equal(0, fallback.InvocationCount);
     }
 
     [Fact]
@@ -317,9 +348,14 @@ public sealed class ProviderFailoverExecutionTests
 
     private sealed class FixedCatalog(IReadOnlyList<ProviderCandidate> candidates) : IProviderCandidateCatalog
     {
+        public Func<ProviderCandidate, bool> DispatchAuthorization { get; set; } = _ => true;
+
         public Task<IReadOnlyList<ProviderCandidate>> GetCandidatesAsync(
             TaskRequirements requirements, CancellationToken cancellationToken) =>
             Task.FromResult(candidates);
+
+        public bool IsCandidateDispatchAuthorized(ProviderCandidate candidate) =>
+            DispatchAuthorization(candidate);
     }
 
     private sealed class RecordingRouter : IProviderRouter
