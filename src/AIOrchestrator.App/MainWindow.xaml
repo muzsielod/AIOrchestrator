@@ -77,7 +77,7 @@
                                           IsChecked="False"
                                           Checked="OnOpenRouterCloudConsentChanged"
                                           Unchecked="OnOpenRouterCloudConsentChanged" />
-                                <TextBlock Text="Cloud privacy notice: when you select an OpenRouter model or enable the separate fallback option below, the selected chat prompt, conversation history and attached-file contents may be sent to OpenRouter and its selected upstream provider. Review both providers' data handling before enabling. Consent resets when the app closes; disable it at any time."
+                                <TextBlock Text="Cloud privacy notice: when you select an OpenRouter model or enable the separate fallback option below, the selected chat prompt, conversation history and attached-file contents may be sent to OpenRouter and its selected upstream provider. Review both providers' data handling before enabling. Consent resets when the app closes and is rechecked before dispatch; disabling it blocks subsequent cloud dispatches, but cannot recall a request already sent upstream."
                                            TextWrapping="Wrap" Opacity="0.8" />
                                 <Grid ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
