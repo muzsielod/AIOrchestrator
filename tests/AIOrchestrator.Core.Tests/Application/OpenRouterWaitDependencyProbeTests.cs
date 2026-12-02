@@ -248,7 +248,6 @@ public sealed class OpenRouterWaitDependencyProbeTests
         var accounts = new FakeAccountStore();
         var secrets = new FakeSecretStore();
         var account = CreateAccount();
-        await secrets.StoreAsync(ApiKey, "unused", CancellationToken.None);
         secrets.Set(account.SecretReferenceId, ApiKey);
         await accounts.SaveAsync(account, CancellationToken.None);
         var handler = new ProbeHandler(isFreeTier, remainingRequests);
