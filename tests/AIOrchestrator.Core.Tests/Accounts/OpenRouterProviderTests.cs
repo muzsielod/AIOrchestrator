@@ -148,6 +148,28 @@ public sealed class OpenRouterProviderTests
     }
 
     [Fact]
+    public async Task RevokedSessionConsentBlocksOpenRouterPostAfterMetadataRevalidation()
+    {
+        var (provider, _, _, account, handler) = await CreateConnectedProviderAsync();
+        using (provider)
+        {
+            provider.SetSessionConsentCheck(() => false);
+            handler.Requests.Clear();
+            var request = new ProviderRequest(
+                "test-provider/model-name:free", "", "private prompt", [], 64);
+
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
+            {
+                await foreach (var _ in provider.StreamAsync(request, account, CancellationToken.None)) { }
+            });
+
+            Assert.Contains(handler.Requests, item =>
+                item.Method == HttpMethod.Get && item.Uri.AbsolutePath.EndsWith("/key", StringComparison.Ordinal));
+            Assert.DoesNotContain(handler.Requests, item => item.Method == HttpMethod.Post);
+        }
+    }
+
+    [Fact]
     public async Task KeyWithoutFreeTierFlagCannotInvokeEvenWhenFreeModelQuotaIsPositive()
     {
         var accounts = new FakeAccountStore();
