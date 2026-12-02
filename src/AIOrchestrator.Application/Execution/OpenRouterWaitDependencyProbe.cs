@@ -78,6 +78,10 @@ public sealed class OpenRouterWaitDependencyProbe : IWaitDependencyProbe
         {
             throw;
         }
+        catch (OperationCanceledException)
+        {
+            return new(DependencyAvailability.TemporarilyUnavailable, null, "openrouter_probe_timeout");
+        }
         catch (Exception)
         {
             return new(DependencyAvailability.TemporarilyUnavailable, null, "openrouter_account_store_unavailable");
@@ -134,7 +138,9 @@ public sealed class OpenRouterWaitDependencyProbe : IWaitDependencyProbe
                 now - quota.ObservedAt > TimeSpan.FromMinutes(5))
                 return new(DependencyAvailability.TemporarilyUnavailable, null, "openrouter_quota_evidence_stale");
 
-            if (quota.RemainingQuota <= 0 || inspection.KeyUsage.RemainingFreeModelRequests <= 0)
+            if (quota.RemainingQuota is not int remainingQuota ||
+                remainingQuota <= 0 ||
+                inspection.KeyUsage.RemainingFreeModelRequests <= 0)
                 return new(DependencyAvailability.TemporarilyUnavailable, null, "openrouter_free_quota_exhausted");
 
             return new(DependencyAvailability.Available, null, null);
