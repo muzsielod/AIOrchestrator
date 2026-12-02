@@ -94,7 +94,7 @@ public sealed class GitHubLocalWorkspaceContextServiceTests
     }
 
     [Fact]
-    public async Task EnforcesMaximumExplicitFileCountAndContextSize()
+    public async Task EnforcesMaximumExplicitFileCount()
     {
         var root = CreateRoot();
         try
@@ -107,6 +107,31 @@ public sealed class GitHubLocalWorkspaceContextServiceTests
                 service.ReadSelectedWorktreeFilesAsync(layout.WorktreeId, tooMany, CancellationToken.None));
             await Assert.ThrowsAsync<ArgumentException>(() =>
                 service.ReadSelectedWorktreeFilesAsync(layout.WorktreeId, [], CancellationToken.None));
+        }
+        finally
+        {
+            DeleteRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task OmitsWholeFileWhenSerializedContextWouldExceedSharedContextBudget()
+    {
+        var root = CreateRoot();
+        try
+        {
+            var layout = CreateWorktree(root);
+            await File.WriteAllTextAsync(
+                Path.Combine(layout.WorktreePath, "large-context.txt"), new string('a', 4_100));
+            var service = CreateService(root, layout);
+
+            var result = await service.ReadSelectedWorktreeFilesAsync(
+                layout.WorktreeId, ["large-context.txt"], CancellationToken.None);
+
+            Assert.Empty(result.Files);
+            Assert.Empty(result.PromptContext);
+            Assert.Contains(result.SkippedFiles, item =>
+                item.Contains("shared-context character limit", StringComparison.Ordinal));
         }
         finally
         {
