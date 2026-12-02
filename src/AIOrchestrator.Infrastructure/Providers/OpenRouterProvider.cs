@@ -362,6 +362,18 @@ public sealed class OpenRouterProvider :
             !string.Equals(current.SecretReferenceId, expected.SecretReferenceId, StringComparison.Ordinal))
             throw new UnauthorizedAccessException(
                 "The OpenRouter account or credential reference changed before dispatch.");
+
+        if (current.Entitlement != EntitlementState.Free ||
+            current.Billing != BillingState.FreeAllowance ||
+            current.LastValidatedAt is not DateTimeOffset validatedAt)
+            throw new UnauthorizedAccessException(
+                "The OpenRouter account is not currently recorded as an officially verified Free-tier account.");
+
+        var validationAge = _timeProvider.GetUtcNow() - validatedAt;
+        if (validationAge < TimeSpan.Zero || validationAge > TimeSpan.FromHours(24))
+            throw new UnauthorizedAccessException(
+                "OpenRouter account validation is stale. Reconnect or refresh the Free-tier account before dispatch.");
+
         return current;
     }
 
