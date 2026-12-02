@@ -74,6 +74,75 @@ public sealed class SqlitePersistenceTests
     }
 
     [Fact]
+    public async Task OpenRouterWaitCanOnlyBeRequeuedAfterExplicitConsentRecovery()
+    {
+        var path = NewDatabasePath();
+        try
+        {
+            var database = new SqliteOrchestratorDatabase(path);
+            var store = new SqliteWaitingTaskStore(database);
+            await store.ScheduleAsync(new WaitScheduleRequest(
+                Guid.NewGuid(),
+                WaitReason.ProviderRateLimit,
+                "openrouter-free:" + Guid.NewGuid().ToString("N") + ":" + new string('A', 64) + ":" + new string('B', 64),
+                DateTimeOffset.UtcNow.AddMinutes(1),
+                DateTimeOffset.UtcNow.AddMinutes(1),
+                20,
+                Guid.NewGuid().ToString("N"),
+                "user_accepted_openrouter_retry"), CancellationToken.None);
+
+            var item = Assert.Single(await store.GetRecentAsync(10, CancellationToken.None));
+            await store.FailAsync(item.WaitId, "openrouter_session_consent_required", needsAttention: true, CancellationToken.None);
+
+            Assert.False(await store.TryRequeueAfterUserActionAsync(
+                item.WaitId, "resume_outcome_indeterminate", DateTimeOffset.UtcNow, CancellationToken.None));
+
+            Assert.True(await store.TryRequeueAfterUserActionAsync(
+                item.WaitId, "openrouter_session_consent_required", DateTimeOffset.UtcNow, CancellationToken.None));
+
+            var requeued = Assert.Single(await store.GetRecentAsync(10, CancellationToken.None));
+            Assert.Equal(WaitState.Waiting, requeued.State);
+            Assert.Equal(0, requeued.AttemptCount);
+            Assert.Null(requeued.DiagnosticCode);
+            Assert.Null(requeued.LeaseExpiresAt);
+        }
+        finally { DeleteDatabase(path); }
+    }
+
+    [Fact]
+    public async Task OpenRouterConsentRequeueRejectsLocalWaitsAndIndeterminateResumeFailures()
+    {
+        var path = NewDatabasePath();
+        try
+        {
+            var store = new SqliteWaitingTaskStore(new SqliteOrchestratorDatabase(path));
+            await store.ScheduleAsync(new WaitScheduleRequest(
+                Guid.NewGuid(), WaitReason.ProviderRateLimit, "ollama-local:model:qwen",
+                null, DateTimeOffset.UtcNow.AddMinutes(1), 20,
+                Guid.NewGuid().ToString("N"), "local-wait"), CancellationToken.None);
+            await store.ScheduleAsync(new WaitScheduleRequest(
+                Guid.NewGuid(), WaitReason.ProviderRateLimit,
+                "openrouter-free:" + Guid.NewGuid().ToString("N") + ":" + new string('A', 64) + ":" + new string('B', 64),
+                null, DateTimeOffset.UtcNow.AddMinutes(1), 20,
+                Guid.NewGuid().ToString("N"), "cloud-wait"), CancellationToken.None);
+
+            var waits = await store.GetRecentAsync(10, CancellationToken.None);
+            var local = Assert.Single(waits.Where(item => item.DependencyId.StartsWith("ollama-local:", StringComparison.Ordinal)));
+            var cloud = Assert.Single(waits.Where(item => item.DependencyId.StartsWith("openrouter-free:", StringComparison.Ordinal)));
+            await store.FailAsync(local.WaitId, "openrouter_session_consent_required", needsAttention: true, CancellationToken.None);
+            await store.FailAsync(cloud.WaitId, "resume_outcome_indeterminate", needsAttention: true, CancellationToken.None);
+
+            Assert.False(await store.TryRequeueAfterUserActionAsync(
+                local.WaitId, "openrouter_session_consent_required", DateTimeOffset.UtcNow, CancellationToken.None));
+            Assert.False(await store.TryRequeueAfterUserActionAsync(
+                cloud.WaitId, "openrouter_session_consent_required", DateTimeOffset.UtcNow, CancellationToken.None));
+            Assert.All(await store.GetRecentAsync(10, CancellationToken.None),
+                item => Assert.Equal(WaitState.NeedsAttention, item.State));
+        }
+        finally { DeleteDatabase(path); }
+    }
+
+    [Fact]
     public async Task ProviderAccountsRoundTripWithoutStoringCredentials()
     {
         var path = NewDatabasePath();

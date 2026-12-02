@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using AIOrchestrator.Application.Providers;
+using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Core.Routing;
@@ -24,7 +25,9 @@ public sealed record ChatTaskResponse(
     bool IsStructured,
     WaitReason? WaitReason = null,
     string? ProviderId = null,
-    string? ModelId = null);
+    string? ModelId = null,
+    Guid? ProviderAccountId = null,
+    string? CredentialReferenceId = null);
 
 /// <summary>
 /// Provides the local-first chat/task surface. Requests are constrained to the exact selected
@@ -180,6 +183,7 @@ public sealed class ChatTaskService
 
         string? invokedProviderId = null;
         string? invokedModelId = null;
+        ProviderAccount? invokedAccount = null;
         try
         {
             var output = new StringBuilder();
@@ -193,6 +197,12 @@ public sealed class ChatTaskService
                 {
                     invokedProviderId = providerId;
                     invokedModelId = modelId;
+                },
+                onRouteDispatching: candidate =>
+                {
+                    invokedProviderId = candidate.Model.ProviderId;
+                    invokedModelId = candidate.Model.ModelId;
+                    invokedAccount = candidate.Account;
                 })
                 .WithCancellation(cancellationToken).ConfigureAwait(false))
             {
@@ -230,13 +240,31 @@ public sealed class ChatTaskService
             if (delay > WaitProposalService.MaximumDelay)
                 delay = WaitProposalService.MaximumDelay;
 
+            if (string.Equals(exception.ProviderId, OpenRouterProvider.ProviderIdValue, StringComparison.Ordinal) &&
+                string.Equals(invokedProviderId, exception.ProviderId, StringComparison.Ordinal) &&
+                invokedAccount is not null &&
+                invokedModelId is not null)
+            {
+                return new ChatTaskResponse(
+                    string.Empty,
+                    new LlmWaitSuggestion(delay,
+                        "OpenRouter returned HTTP 429. The exact account, credential reference, Free-tier allowance and :free model will be rechecked before one user-approved retry."),
+                    IsStructured: true,
+                    WaitReason.ProviderRateLimit,
+                    ProviderId: exception.ProviderId,
+                    ModelId: invokedModelId,
+                    ProviderAccountId: invokedAccount.AccountId,
+                    CredentialReferenceId: invokedAccount.SecretReferenceId);
+            }
+
             return new ChatTaskResponse(
                 $"Provider '{exception.ProviderId}' returned HTTP 429. Wait at least {delay:g}, then retry manually. " +
-                "A cloud rate limit never triggers cross-provider fallback or an automatic retry. Cloud checkpoint resumption is not enabled; no retry was scheduled.",
+                "A cloud rate limit never triggers cross-provider fallback or an automatic retry. No provider checkpoint was created.",
                 null,
                 IsStructured: false,
                 WaitReason.ProviderRateLimit,
-                ProviderId: exception.ProviderId);
+                ProviderId: exception.ProviderId,
+                ModelId: invokedModelId);
         }
         catch (ProviderInvocationException exception) when (exception.IsDeferrableRateLimit)
         {

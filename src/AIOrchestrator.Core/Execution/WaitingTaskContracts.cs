@@ -65,4 +65,16 @@ public interface IWaitingTaskStore
     Task CompleteAsync(Guid waitId, CancellationToken cancellationToken);
     Task CancelAsync(Guid waitId, CancellationToken cancellationToken);
     Task FailAsync(Guid waitId, string diagnosticCode, bool needsAttention, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Requeues only a NeedsAttention item with the exact expected diagnostic after the user
+    /// satisfies a provider-consent requirement. Implementations must not requeue an
+    /// indeterminate resume outcome.
+    /// </summary>
+    Task<bool> TryRequeueAfterUserActionAsync(
+        Guid waitId,
+        string expectedDiagnosticCode,
+        DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(false);
 }

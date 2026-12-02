@@ -61,7 +61,8 @@ public sealed class ProviderInvocationCoordinator
         ProviderRequest request,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken,
         Action<string, string>? onRouteSucceeded = null,
-        Func<ProviderCandidate, bool>? isCandidateDispatchAuthorized = null)
+        Func<ProviderCandidate, bool>? isCandidateDispatchAuthorized = null,
+        Action<ProviderCandidate>? onRouteDispatching = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(request);
@@ -94,7 +95,7 @@ public sealed class ProviderInvocationCoordinator
 
             await using var enumerator = StreamAsync(
                 route, candidate, plan.Policy, candidateRequest,
-                paidCallApproval: null, cancellationToken, isCandidateDispatchAuthorized)
+                paidCallApproval: null, cancellationToken, isCandidateDispatchAuthorized, onRouteDispatching)
                 .GetAsyncEnumerator(cancellationToken);
 
             while (true)
@@ -138,7 +139,8 @@ public sealed class ProviderInvocationCoordinator
         ProviderRequest request,
         ProposedAction? paidCallApproval,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken,
-        Func<ProviderCandidate, bool>? isCandidateDispatchAuthorized = null)
+        Func<ProviderCandidate, bool>? isCandidateDispatchAuthorized = null,
+        Action<ProviderCandidate>? onRouteDispatching = null)
     {
         ArgumentNullException.ThrowIfNull(route);
         ArgumentNullException.ThrowIfNull(candidate);
@@ -287,6 +289,10 @@ public sealed class ProviderInvocationCoordinator
             throw new UnauthorizedAccessException(
                 "Provider invocation is no longer authorized by the current user/session consent.");
         }
+
+        // This callback runs only after route, account, credential, health, model, quota,
+        // billing, and session-consent checks have passed, immediately before adapter dispatch.
+        onRouteDispatching?.Invoke(candidate);
 
         var providerStream = candidate.Account is not null &&
             provider is IAccountBoundAiProvider accountBoundProvider

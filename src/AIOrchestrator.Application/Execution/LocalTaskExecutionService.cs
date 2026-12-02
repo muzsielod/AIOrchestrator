@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using AIOrchestrator.Application.Providers;
+using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Diagnostics;
 using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Core.Providers;
@@ -31,8 +32,15 @@ public sealed class LocalTaskExecutionService
         string? requiredProviderId = null,
         string? automaticFallbackModelId = null,
         string? automaticFallbackProviderId = null,
-        Action<string, string>? onRouteSucceeded = null)
+        Action<string, string>? onRouteSucceeded = null,
+        Guid? requiredAccountId = null,
+        string? requiredCredentialReferenceId = null,
+        Action<ProviderCandidate>? onRouteDispatching = null)
     {
+        if (requiredAccountId.HasValue != !string.IsNullOrWhiteSpace(requiredCredentialReferenceId) ||
+            requiredAccountId == Guid.Empty)
+            throw new ArgumentException("An exact cloud resume requires both an account ID and credential reference.");
+
         var hasFallbackModel = !string.IsNullOrWhiteSpace(automaticFallbackModelId);
         var hasFallbackProvider = !string.IsNullOrWhiteSpace(automaticFallbackProviderId);
         if (hasFallbackModel != hasFallbackProvider)
@@ -68,7 +76,11 @@ public sealed class LocalTaskExecutionService
                         (string.IsNullOrWhiteSpace(requiredModelId) ||
                          string.Equals(candidate.Model.ModelId, requiredModelId, StringComparison.Ordinal)) &&
                         (string.IsNullOrWhiteSpace(requiredProviderId) ||
-                         string.Equals(candidate.Model.ProviderId, requiredProviderId, StringComparison.Ordinal));
+                         string.Equals(candidate.Model.ProviderId, requiredProviderId, StringComparison.Ordinal)) &&
+                        (!requiredAccountId.HasValue ||
+                         candidate.Account is ProviderAccount account &&
+                         account.AccountId == requiredAccountId.Value &&
+                         string.Equals(account.SecretReferenceId, requiredCredentialReferenceId, StringComparison.Ordinal));
                     var matchesExplicitFallback = hasFallbackModel &&
                         string.Equals(candidate.Model.ModelId, automaticFallbackModelId, StringComparison.Ordinal) &&
                         string.Equals(candidate.Model.ProviderId, automaticFallbackProviderId, StringComparison.Ordinal);
@@ -92,7 +104,7 @@ public sealed class LocalTaskExecutionService
             {
                 await foreach (var chunk in _invocations.StreamWithSafeFallbackAsync(
                     plan, request, cancellationToken, onRouteSucceeded,
-                    _catalog.IsCandidateDispatchAuthorized)
+                    _catalog.IsCandidateDispatchAuthorized, onRouteDispatching)
                     .WithCancellation(cancellationToken).ConfigureAwait(false))
                     yield return chunk;
             }
@@ -110,7 +122,7 @@ public sealed class LocalTaskExecutionService
                 // Paid and unknown-cost proposals remain blocked; this service has no approval input.
                 await foreach (var chunk in _invocations.StreamAsync(
                     route, candidate, policy, routedRequest, paidCallApproval: null, cancellationToken,
-                    _catalog.IsCandidateDispatchAuthorized)
+                    _catalog.IsCandidateDispatchAuthorized, onRouteDispatching)
                     .WithCancellation(cancellationToken).ConfigureAwait(false))
                     yield return chunk;
             }

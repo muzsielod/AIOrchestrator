@@ -149,6 +149,41 @@ public sealed class SqliteWaitingTaskStore : IWaitingTaskStore
             diagnosticCode, cancellationToken);
     }
 
+    public async Task<bool> TryRequeueAfterUserActionAsync(
+        Guid waitId,
+        string expectedDiagnosticCode,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (waitId == Guid.Empty)
+            throw new ArgumentException("Wait ID is required.", nameof(waitId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedDiagnosticCode);
+        if (!string.Equals(expectedDiagnosticCode, "openrouter_session_consent_required", StringComparison.Ordinal))
+            return false;
+
+        await using var connection = await _database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE waiting_tasks SET
+                state = $waiting,
+                next_check_at = $now,
+                attempt_count = 0,
+                diagnostic_code = NULL,
+                lease_expires_at = NULL,
+                updated_at = $now
+            WHERE wait_id = $id
+              AND state = $needsAttention
+              AND diagnostic_code = $diagnostic
+              AND dependency_id LIKE 'openrouter-free:%';
+            """;
+        command.Parameters.AddWithValue("$waiting", (int)WaitState.Waiting);
+        command.Parameters.AddWithValue("$now", Db(now));
+        command.Parameters.AddWithValue("$id", waitId.ToString("D"));
+        command.Parameters.AddWithValue("$needsAttention", (int)WaitState.NeedsAttention);
+        command.Parameters.AddWithValue("$diagnostic", expectedDiagnosticCode);
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
+    }
+
     private Task TerminalAsync(Guid id, WaitState state, string? diagnostic, CancellationToken ct) =>
         UpdateAsync(id, """
             UPDATE waiting_tasks SET state = $state, diagnostic_code = $diagnostic,
