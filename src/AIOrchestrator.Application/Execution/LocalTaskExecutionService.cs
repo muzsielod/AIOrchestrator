@@ -77,8 +77,9 @@ public sealed class LocalTaskExecutionService
                         (string.IsNullOrWhiteSpace(requiredProviderId) ||
                          string.Equals(candidate.Model.ProviderId, requiredProviderId, StringComparison.Ordinal)) &&
                         (!requiredAccountId.HasValue ||
-                         candidate.Account?.AccountId == requiredAccountId.Value &&
-                         string.Equals(candidate.Account.SecretReferenceId, requiredCredentialReferenceId, StringComparison.Ordinal));
+                         candidate.Account is ProviderAccount account &&
+                         account.AccountId == requiredAccountId.Value &&
+                         string.Equals(account.SecretReferenceId, requiredCredentialReferenceId, StringComparison.Ordinal));
                     var matchesExplicitFallback = hasFallbackModel &&
                         string.Equals(candidate.Model.ModelId, automaticFallbackModelId, StringComparison.Ordinal) &&
                         string.Equals(candidate.Model.ProviderId, automaticFallbackProviderId, StringComparison.Ordinal);
