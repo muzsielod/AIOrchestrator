@@ -592,7 +592,7 @@ public sealed class OpenRouterProvider :
         return false;
     }
 
-    private static bool IsEligibleFreeModelId(string modelId) =>
+    public static bool IsEligibleFreeModelId(string modelId) =>
         !string.IsNullOrWhiteSpace(modelId) &&
         modelId.Length <= 256 &&
         !modelId.Any(char.IsControl) &&
