@@ -23,7 +23,7 @@ OpenRouter documents \`:free\` model variants as unbilled and rate-limited. Its 
 
 ### Why the adapter does not enumerate upstream endpoints
 
-OpenRouter's per-model endpoint listing API documents a 403 response stating that only management keys can perform that operation. AI Orchestrator does not request or store this higher-privilege credential. Instead, it accepts only a pinned \`:free\` model variant with an all-zero published model price map, which OpenRouter documents as unbilled. The application therefore delegates upstream-host selection to OpenRouter for that exact free variant; it does not claim to pin a specific upstream provider or inspect provider-specific endpoint prices.
+OpenRouter's per-model endpoint listing API documents a 403 response stating that only management keys can perform that operation. AI Orchestrator does not request or store this higher-privilege credential. Instead, it accepts only a pinned \`:free\` model variant with an all-zero published model price map, which OpenRouter documents as unbilled. The application therefore delegates upstream-host selection to OpenRouter for that exact free variant; it does not claim to pin a specific upstream provider or inspect provider-specific endpoint prices. Requests set `provider.require_parameters=true`, so OpenRouter only routes to endpoints that support the parameters used by the chat request.
 
 If OpenRouter's documented \`:free\` semantics or model price data change, the model is excluded until the adapter and policy are reviewed. A normal API key cannot be treated as proof of upstream-host identity.
 
@@ -37,7 +37,7 @@ The candidate catalog rechecks the Free-tier key flag, the daily allowance, mode
 - refreshes the account-wide free-model allowance and binds the fresh observation to the selected account/model;
 - reevaluates the existing FreeOnly billing policy before calling the adapter.
 
-The adapter repeats the account/key/quota/model checks immediately before submitting \`POST /api/v1/chat/completions\`. It sends the exact selected \`:free\` model ID. It never substitutes another model and never retries a request. A 429 is exposed as a rate-limit wait suggestion; the user must confirm any wait. Other errors are treated as potentially dispatched, so automatic failover does not retry them.
+The adapter repeats the account/key/quota/model checks immediately before submitting \`POST /api/v1/chat/completions\`. It sends the exact selected \`:free\` model ID. It never substitutes another model and never retries a request. A 429 is surfaced as manual-retry guidance. Cloud wait-queue dependency checks and checkpoint resumption are not enabled yet, so the app does not create an automatic cloud retry. Other errors are treated as potentially dispatched, so automatic failover does not retry them.
 
 The adapter supports bounded text-only streaming. It does not support image input, file-upload APIs, tool execution, or paid fallback. Text attachments from chat are serialized into the user prompt and leave the machine with that prompt.
 
