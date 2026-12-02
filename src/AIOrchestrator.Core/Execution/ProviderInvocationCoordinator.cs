@@ -183,6 +183,39 @@ public sealed class ProviderInvocationCoordinator
                     "The selected connected-provider model's current capabilities no longer satisfy its approved routing descriptor.");
 
             candidate = candidate with { Model = liveModel };
+
+            // Limited free-tier eligibility is time-sensitive. Refresh the official quota
+            // endpoint after account, credentials, health, and model metadata have been rechecked.
+            // A stale plan's positive quota observation must never authorize the dispatch.
+            if (liveModel.CostClass == CostClass.FreeTierWithLimits)
+            {
+                if (candidate.Account is null || provider is not IProviderQuotaEvidenceSource quotaSource)
+                    throw new UnauthorizedAccessException(
+                        "Limited free-tier invocation requires a provider-specific live quota evidence source.");
+
+                ProviderQuotaEvidence? currentEvidence;
+                try
+                {
+                    currentEvidence = await quotaSource.GetQuotaEvidenceAsync(
+                        candidate.Account, route.SelectedModelId, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception)
+                {
+                    throw new UnauthorizedAccessException(
+                        "The provider's free quota could not be revalidated. No inference request was sent.", exception);
+                }
+
+                candidate = candidate with
+                {
+                    QuotaEvidence = currentEvidence,
+                    RemainingQuota = currentEvidence?.RemainingQuota,
+                    QuotaConfidence = currentEvidence?.Confidence ?? QuotaConfidence.Unknown
+                };
+            }
         }
 
         var billing = _billingPolicy.Evaluate(candidate, policy);
@@ -204,7 +237,12 @@ public sealed class ProviderInvocationCoordinator
             }
         }
 
-        await foreach (var chunk in provider.StreamAsync(request, cancellationToken)
+        var providerStream = candidate.Account is not null &&
+            provider is IAccountBoundAiProvider accountBoundProvider
+                ? accountBoundProvider.StreamAsync(request, candidate.Account, cancellationToken)
+                : provider.StreamAsync(request, cancellationToken);
+
+        await foreach (var chunk in providerStream
             .WithCancellation(cancellationToken).ConfigureAwait(false))
         {
             yield return chunk;
