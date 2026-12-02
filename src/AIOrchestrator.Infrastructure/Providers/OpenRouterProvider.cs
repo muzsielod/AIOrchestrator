@@ -250,7 +250,8 @@ public sealed class OpenRouterProvider :
             ["model"] = request.ModelId,
             ["messages"] = messages,
             ["max_tokens"] = request.MaxOutputTokens,
-            ["stream"] = true
+            ["stream"] = true,
+            ["provider"] = new { require_parameters = true }
         };
         if (request.JsonMode)
             body["response_format"] = new { type = "json_object" };
@@ -483,11 +484,14 @@ public sealed class OpenRouterProvider :
             parameters.ValueKind != JsonValueKind.Array)
             return false;
 
-        // The adapter sends one bounded max_tokens field; models that do not advertise it
-        // are excluded rather than relying on provider-specific implicit defaults.
-        return parameters.EnumerateArray().Any(item =>
-            item.ValueKind == JsonValueKind.String &&
-            string.Equals(item.GetString(), "max_tokens", StringComparison.Ordinal));
+        // The request always includes max_tokens and JSON mode. OpenRouter exposes
+        // structured_outputs as the catalogue capability and require_parameters=true below
+        // constrains actual endpoint selection to hosts supporting the request parameters.
+        var supported = parameters.EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.String)
+            .Select(item => item.GetString())
+            .ToHashSet(StringComparer.Ordinal);
+        return supported.Contains("max_tokens") && supported.Contains("structured_outputs");
     }
 
     private static bool ContainsText(JsonElement modalities) =>
