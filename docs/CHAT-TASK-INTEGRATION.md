@@ -4,13 +4,13 @@
 
 The WinUI **Chat & tasks** page is local-first and backed by installed Ollama text models. When the user explicitly enables session-only cloud consent, it can also list OpenRouter models whose exact `:free` model ID, zero-priced catalogue and Free-tier key quota pass live checks. Cloud models are not selected implicitly. See [OPENROUTER-FREE-TIER.md](OPENROUTER-FREE-TIER.md) for the account and pricing gate.
 
-A user selects the model for each turn. The chat request is constrained to that exact model; the executor does not silently substitute another model if it becomes unavailable. Requests use the existing `LocalTaskExecutionService`, `DefaultProviderRouter`, and `ProviderInvocationCoordinator`, with `UsagePolicyMode.FreeOnly`. The Ollama adapter accepts loopback HTTP only.
+A user selects a provider/model for each turn. The chat request is constrained to that exact provider and model; an identical model ID from another provider cannot substitute for the user's selection. Requests use the existing `LocalTaskExecutionService`, `DefaultProviderRouter`, and `ProviderInvocationCoordinator`, with `UsagePolicyMode.FreeOnly`. The Ollama adapter accepts loopback HTTP only; the OpenRouter adapter uses HTTPS and is limited to verified Free-tier `:free` models under the additional gates in the dedicated provider guide.
 
-This milestone does not add cloud-provider inference, file attachments, image input, tool execution, GitHub actions, project indexing, or multi-agent execution. Conversation transcript state is held in memory for the current app session and is not written to SQLite or operational logs.
+This milestone adds one explicitly selected OpenRouter Free-tier cloud route, but not automatic cross-provider cloud failover, cloud task resumption, image input, tool execution, GitHub actions, or project indexing. Existing bounded text-file attachment support remains available; when OpenRouter is selected, attachment text is included in the cloud prompt. Conversation transcript state is held in memory for the current app session and is not written to SQLite or operational logs.
 
 ## Structured assistant protocol
 
-Chat requests use Ollama JSON mode and a strict response envelope:
+Chat requests use JSON mode (Ollama's local JSON mode or OpenRouter's OpenAI-compatible `response_format`) and a strict response envelope:
 
 - Normal response: `{"type":"message","text":"..."}`
 - Wait proposal: `{"type":"wait","delaySeconds":120,"explanation":"..."}`
@@ -24,8 +24,8 @@ The model cannot supply TaskId, dependency ID, provider ID, policy, checkpoint r
 For an accepted wait:
 1. The host binds the current request and conversation context to a new task ID and the selected provider and exact model ID. Cloud selection is passed explicitly; an identical model ID from another provider cannot substitute for the user's selection.
 2. The checkpoint payload is protected using Windows DPAPI CurrentUser. SQLite stores only scheduling metadata and an opaque checkpoint reference.
-3. At the due time, the background worker performs a fresh read-only check of the Ollama daemon and selected model.
-4. Replay re-enters normal local task execution under FreeOnly and is constrained to the same selected model. A missing model, unsafe condition, interrupted ambiguous dispatch, or failed result persistence does not trigger a cloud fallback.
+3. At the due time, the background worker currently performs a fresh read-only check of the Ollama daemon and selected model.
+4. Replay re-enters the normal FreeOnly execution path and is constrained to the same provider/model. This checkpoint pipeline currently accepts local Ollama waits only; OpenRouter 429 responses and cloud-authored wait proposals are shown as manual-retry guidance and do not enter the local wait queue. A missing model, unsafe condition, interrupted ambiguous dispatch, or failed result persistence does not trigger a cloud fallback.
 5. The result is saved as a separately DPAPI-protected payload. The wait queue exposes a **View replay result** action for completed tasks; the UI loads by exact TaskId and checkpoint-reference pair and clears the returned byte buffer after display.
 
 The executor retains its at-most-once dispatch behavior. If a replay was interrupted after its durable Started claim, the app moves it to Needs Attention rather than automatically dispatching it again.
@@ -36,7 +36,7 @@ With an Ollama selection, prompts remain on the configured loopback endpoint. Wi
 
 The transcript is session-only. Completed replay results remain protected at rest, but a result-retention and deletion interface is not yet included. A replay that returns another wait envelope is shown as a suggestion in the result viewer; unattended follow-up waits are not scheduled automatically and require a new, explicit user interaction.
 
-No cloud API, paid model, Copilot credit, trial, overage, or paid fallback is enabled by this feature.
+No paid model, Copilot credit, trial, overage, or paid fallback is enabled by this feature. The opt-in OpenRouter route is a cloud API path but remains restricted to an officially flagged Free-tier key, positive daily allowance, exact `:free` model ID and zero-priced model catalogue entry.
 
 
 ## Collaborative local roles
