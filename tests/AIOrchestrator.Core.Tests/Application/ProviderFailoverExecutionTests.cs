@@ -32,6 +32,63 @@ public sealed class ProviderFailoverExecutionTests
     }
 
     [Fact]
+    public async Task LocalHealthFailureBeforeDispatchFallsThroughAndReportsTheActualRoute()
+    {
+        var primary = new StubProvider("provider-a", Return("must not run"), ProviderHealth.Unavailable);
+        var fallback = new StubProvider("provider-b", Return("fallback result"));
+        var service = CreateService([primary, fallback]);
+        string? invokedProviderId = null;
+        string? invokedModelId = null;
+
+        var chunks = await CollectAsync(service.StreamAsync(
+            Requirements,
+            Request(),
+            UsagePolicyMode.FreeOnly,
+            CancellationToken.None,
+            requiredModelId: "model-a",
+            requiredProviderId: "provider-a",
+            automaticFallbackModelId: "model-b",
+            automaticFallbackProviderId: "provider-b",
+            onRouteSucceeded: (providerId, modelId) =>
+            {
+                invokedProviderId = providerId;
+                invokedModelId = modelId;
+            }));
+
+        Assert.Equal(["fallback result"], chunks);
+        Assert.Equal(0, primary.InvocationCount);
+        Assert.Equal(1, fallback.InvocationCount);
+        Assert.Equal("model-b", fallback.LastModelId);
+        Assert.Equal("provider-b", invokedProviderId);
+        Assert.Equal("model-b", invokedModelId);
+    }
+
+    [Fact]
+    public async Task MissingPrimaryCandidateDoesNotInvokeExplicitFallback()
+    {
+        var primary = new StubProvider("provider-a", Return("primary must not run"));
+        var fallback = new StubProvider("provider-b", Return("fallback must not run"));
+        var catalog = new FixedCatalog([
+            Candidate("provider-b", "model-b", CostClass.FreeVerified)
+        ]);
+        var service = CreateService([primary, fallback], catalog);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await CollectAsync(service.StreamAsync(
+                Requirements,
+                Request(),
+                UsagePolicyMode.FreeOnly,
+                CancellationToken.None,
+                requiredModelId: "model-a",
+                requiredProviderId: "provider-a",
+                automaticFallbackModelId: "model-b",
+                automaticFallbackProviderId: "provider-b")));
+
+        Assert.Equal(0, primary.InvocationCount);
+        Assert.Equal(0, fallback.InvocationCount);
+    }
+
+    [Fact]
     public async Task PossiblyDispatchedTransientFailureDoesNotTryAnotherProvider()
     {
         var primary = new StubProvider("provider-a", Throw(
@@ -223,10 +280,14 @@ public sealed class ProviderFailoverExecutionTests
 
     private sealed class StubProvider(
         string providerId,
-        Func<ProviderRequest, CancellationToken, IAsyncEnumerable<string>> stream) : IAiProvider
+        Func<ProviderRequest, CancellationToken, IAsyncEnumerable<string>> stream,
+        ProviderHealth health = ProviderHealth.Available) : IAiProvider
     {
-        public StubProvider(string providerId, IAsyncEnumerable<string> stream)
-            : this(providerId, (_, _) => stream)
+        public StubProvider(
+            string providerId,
+            IAsyncEnumerable<string> stream,
+            ProviderHealth health = ProviderHealth.Available)
+            : this(providerId, (_, _) => stream, health)
         {
         }
 
@@ -240,7 +301,7 @@ public sealed class ProviderFailoverExecutionTests
             Task.FromResult<IReadOnlyList<ModelDescriptor>>([]);
 
         public Task<ProviderStatus> CheckHealthAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new ProviderStatus(ProviderHealth.Available, DateTimeOffset.UtcNow, null));
+            Task.FromResult(new ProviderStatus(health, DateTimeOffset.UtcNow, null));
 
         public IAsyncEnumerable<string> StreamAsync(
             ProviderRequest request, CancellationToken cancellationToken)
