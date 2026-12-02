@@ -64,6 +64,28 @@ public sealed class ProviderFailoverExecutionTests
     }
 
     [Fact]
+    public async Task RateLimitedLocalHealthPreflightDoesNotTriggerFallback()
+    {
+        var primary = new StubProvider("provider-a", Return("must not run"), ProviderHealth.RateLimited);
+        var fallback = new StubProvider("provider-b", Return("must not run"));
+        var service = CreateService([primary, fallback]);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
+            await CollectAsync(service.StreamAsync(
+                Requirements,
+                Request(),
+                UsagePolicyMode.FreeOnly,
+                CancellationToken.None,
+                requiredModelId: "model-a",
+                requiredProviderId: "provider-a",
+                automaticFallbackModelId: "model-b",
+                automaticFallbackProviderId: "provider-b")));
+
+        Assert.Equal(0, primary.InvocationCount);
+        Assert.Equal(0, fallback.InvocationCount);
+    }
+
+    [Fact]
     public async Task MissingPrimaryCandidateDoesNotInvokeExplicitFallback()
     {
         var primary = new StubProvider("provider-a", Return("primary must not run"));
