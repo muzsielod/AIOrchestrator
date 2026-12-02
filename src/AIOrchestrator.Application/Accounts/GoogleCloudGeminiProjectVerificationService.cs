@@ -20,7 +20,6 @@ public sealed class GoogleCloudGeminiProjectVerificationService
 
     private readonly GeminiDeveloperApiConnectionService _gemini;
     private readonly GoogleCloudBillingConnectionService _googleCloud;
-    private readonly IProviderAccountStore _accounts;
     private readonly ISecretStore _secrets;
     private readonly IGoogleCloudApiKeyProjectReader _apiKeyProjectReader;
     private readonly IGoogleCloudProjectIdentityReader _projectIdentityReader;
@@ -29,7 +28,6 @@ public sealed class GoogleCloudGeminiProjectVerificationService
     public GoogleCloudGeminiProjectVerificationService(
         GeminiDeveloperApiConnectionService gemini,
         GoogleCloudBillingConnectionService googleCloud,
-        IProviderAccountStore accounts,
         ISecretStore secrets,
         IGoogleCloudApiKeyProjectReader apiKeyProjectReader,
         IGoogleCloudProjectIdentityReader projectIdentityReader,
@@ -37,7 +35,6 @@ public sealed class GoogleCloudGeminiProjectVerificationService
     {
         _gemini = gemini ?? throw new ArgumentNullException(nameof(gemini));
         _googleCloud = googleCloud ?? throw new ArgumentNullException(nameof(googleCloud));
-        _accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
         _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
         _apiKeyProjectReader = apiKeyProjectReader ?? throw new ArgumentNullException(nameof(apiKeyProjectReader));
         _projectIdentityReader = projectIdentityReader ?? throw new ArgumentNullException(nameof(projectIdentityReader));
