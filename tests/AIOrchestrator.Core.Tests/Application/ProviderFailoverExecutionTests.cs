@@ -25,7 +25,7 @@ public sealed class ProviderFailoverExecutionTests
         var chunks = await CollectAsync(service.StreamAsync(
             Requirements, Request(), UsagePolicyMode.FreeOnly, CancellationToken.None));
 
-        Assert.Equal(["fallback result"], chunks);
+        Assert.Equal(new[] { "fallback result" }, chunks);
         Assert.Equal(1, primary.InvocationCount);
         Assert.Equal(1, fallback.InvocationCount);
         Assert.Equal("model-b", fallback.LastModelId);
@@ -201,7 +201,7 @@ public sealed class ProviderFailoverExecutionTests
             await CollectAsync(service.StreamAsync(
                 Requirements, Request(), UsagePolicyMode.FreeOnly, CancellationToken.None)));
 
-        Assert.Equal(["provider-a"], router.CandidateProviderIds);
+        Assert.Equal(new[] { "provider-a" }, router.CandidateProviderIds);
     }
 
     [Fact]
