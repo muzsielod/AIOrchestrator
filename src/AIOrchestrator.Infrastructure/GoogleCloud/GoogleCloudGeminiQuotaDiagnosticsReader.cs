@@ -399,6 +399,15 @@ public sealed class GoogleCloudGeminiQuotaDiagnosticsReader : IGoogleCloudGemini
     private static bool IsExpectedGeminiSeries(
         JsonElement series, string projectId, string projectNumber)
     {
+        // Do not rely solely on the server-side filter: validate the returned metric
+        // type before preserving its points as Gemini Free-tier usage evidence.
+        if (!series.TryGetProperty("metric", out var metric) ||
+            !string.Equals(
+                ReadString(metric, "type"),
+                FreeTierRequestUsageMetric,
+                StringComparison.Ordinal))
+            return false;
+
         if (!series.TryGetProperty("resource", out var resource) ||
             !resource.TryGetProperty("type", out var typeValue) ||
             typeValue.ValueKind != JsonValueKind.String ||
