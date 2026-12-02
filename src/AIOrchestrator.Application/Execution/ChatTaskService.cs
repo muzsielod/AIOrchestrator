@@ -70,10 +70,13 @@ public sealed class ChatTaskService
                 candidate.Model.Capabilities.TextOutput &&
                 (candidate.Model.CostClass == CostClass.FreeVerified ||
                  candidate.Model.CostClass == CostClass.FreeTierWithLimits &&
-                 candidate.QuotaEvidence?.Confidence == QuotaConfidence.Verified &&
-                 candidate.QuotaEvidence.RemainingQuota is > 0 &&
-                 candidate.QuotaEvidence.ObservedAt <= DateTimeOffset.UtcNow &&
-                 DateTimeOffset.UtcNow - candidate.QuotaEvidence.ObservedAt <= TimeSpan.FromMinutes(5)))
+                 candidate.QuotaEvidence is
+                 {
+                     Confidence: QuotaConfidence.Verified,
+                     RemainingQuota: > 0
+                 } evidence &&
+                 evidence.ObservedAt <= DateTimeOffset.UtcNow &&
+                 DateTimeOffset.UtcNow - evidence.ObservedAt <= TimeSpan.FromMinutes(5)))
             .Select(candidate => candidate.Model)
             .OrderBy(model => model.ProviderId == "ollama-local" ? 0 : 1)
             .ThenBy(model => model.DisplayName, StringComparer.OrdinalIgnoreCase)
