@@ -27,7 +27,8 @@ public sealed class LocalTaskExecutionService
         TaskRequirements requirements, ProviderRequest request,
         UsagePolicyMode policy = UsagePolicyMode.FreeOnly,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default,
-        string? requiredModelId = null)
+        string? requiredModelId = null,
+        string? requiredProviderId = null)
     {
         var operationId = Guid.NewGuid();
         var stopwatch = Stopwatch.StartNew();
@@ -37,10 +38,13 @@ public sealed class LocalTaskExecutionService
         try
         {
             var discoveredCandidates = await _catalog.GetCandidatesAsync(requirements, cancellationToken).ConfigureAwait(false);
-            IReadOnlyList<ProviderCandidate> candidates = string.IsNullOrWhiteSpace(requiredModelId)
-                ? discoveredCandidates
-                : discoveredCandidates.Where(candidate =>
-                    string.Equals(candidate.Model.ModelId, requiredModelId, StringComparison.Ordinal)).ToArray();
+            IReadOnlyList<ProviderCandidate> candidates = discoveredCandidates
+                .Where(candidate =>
+                    (string.IsNullOrWhiteSpace(requiredModelId) ||
+                     string.Equals(candidate.Model.ModelId, requiredModelId, StringComparison.Ordinal)) &&
+                    (string.IsNullOrWhiteSpace(requiredProviderId) ||
+                     string.Equals(candidate.Model.ProviderId, requiredProviderId, StringComparison.Ordinal)))
+                .ToArray();
 
             if (candidates.Count == 0)
                 throw new InvalidOperationException("The requested model is not currently eligible for this task.");

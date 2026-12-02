@@ -40,6 +40,9 @@ public sealed class OrchestratorRuntime : IDisposable
         OpenAiApiConnectionService openAiApiConnection,
         AnthropicApiConnectionService anthropicApiConnection,
         DeepSeekApiConnectionService deepSeekApiConnection,
+        OpenRouterApiConnectionService openRouterApiConnection,
+        OpenRouterProvider openRouterProvider,
+        OpenRouterProviderCandidateCatalog openRouterCandidateCatalog,
         GoogleCloudBillingConnectionService googleCloudBillingConnection,
         GoogleCloudOAuthDesktopClient googleCloudOAuth, GoogleCloudProjectBillingReader googleCloudBillingReader,
         JsonlOperationalLogger operationalLogger,
@@ -83,6 +86,9 @@ public sealed class OrchestratorRuntime : IDisposable
         OpenAiApiConnection = openAiApiConnection;
         AnthropicApiConnection = anthropicApiConnection;
         DeepSeekApiConnection = deepSeekApiConnection;
+        OpenRouterApiConnection = openRouterApiConnection;
+        OpenRouterProvider = openRouterProvider;
+        OpenRouterCandidateCatalog = openRouterCandidateCatalog;
         GoogleCloudBillingConnection = googleCloudBillingConnection;
         _googleCloudOAuth = googleCloudOAuth;
         _googleCloudBillingReader = googleCloudBillingReader;
@@ -135,6 +141,9 @@ public sealed class OrchestratorRuntime : IDisposable
     public OpenAiApiConnectionService OpenAiApiConnection { get; }
     public AnthropicApiConnectionService AnthropicApiConnection { get; }
     public DeepSeekApiConnectionService DeepSeekApiConnection { get; }
+    public OpenRouterApiConnectionService OpenRouterApiConnection { get; }
+    public OpenRouterProvider OpenRouterProvider { get; }
+    public OpenRouterProviderCandidateCatalog OpenRouterCandidateCatalog { get; }
     public GoogleCloudBillingConnectionService GoogleCloudBillingConnection { get; }
     public IOperationalLogger OperationalLogger { get; }
     public GitHubCopilotQuotaReader CopilotQuota { get; } = new();
@@ -185,10 +194,19 @@ public sealed class OrchestratorRuntime : IDisposable
             var ollama = new OllamaLocalProvider(ollamaHandler, ollamaEndpoint);
             providers.Register(ollama);
             var localCatalog = new LocalProviderCatalogService(ollama, enableLocalOllama);
+            var openRouterProvider = new OpenRouterProvider(accounts, secrets);
+            providers.Register(openRouterProvider);
+            var credentialAvailability = new SecretStoreProviderCredentialAvailabilityProbe(secrets);
+            var openRouterCandidateCatalog = new OpenRouterProviderCandidateCatalog(
+                localCatalog, openRouterProvider, accounts, credentialAvailability);
+            var openRouterApiConnection = new OpenRouterApiConnectionService(
+                accounts, secrets, openRouterProvider);
             var router = new DefaultProviderRouter();
-            var invocations = new ProviderInvocationCoordinator(providers, approvals, accounts, new SecretStoreProviderCredentialAvailabilityProbe(secrets));
-            var localTasks = new LocalTaskExecutionService(localCatalog, router, invocations, operationalLogger);
-            var chatTasks = new ChatTaskService(localCatalog, localTasks);
+            var invocations = new ProviderInvocationCoordinator(
+                providers, approvals, accounts, credentialAvailability);
+            var localTasks = new LocalTaskExecutionService(
+                openRouterCandidateCatalog, router, invocations, operationalLogger);
+            var chatTasks = new ChatTaskService(openRouterCandidateCatalog, localTasks);
             var geminiDeveloperApiConnection = new GeminiDeveloperApiConnectionService(accounts, secrets);
             var openAiApiConnection = new OpenAiApiConnectionService(accounts, secrets);
             var anthropicApiConnection = new AnthropicApiConnectionService(accounts, secrets);
@@ -235,7 +253,9 @@ public sealed class OrchestratorRuntime : IDisposable
             var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
                 new SqliteAuditEventStore(database), database, localDataBackups, waitingTasks, checkpoints, resumeExecutions,
                 resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
-                geminiDeveloperApiConnection, openAiApiConnection, anthropicApiConnection, deepSeekApiConnection, googleCloudBillingConnection, googleCloudOAuth,
+                geminiDeveloperApiConnection, openAiApiConnection, anthropicApiConnection, deepSeekApiConnection,
+                openRouterApiConnection, openRouterProvider, openRouterCandidateCatalog,
+                googleCloudBillingConnection, googleCloudOAuth,
                 googleCloudBillingReader, operationalLogger, copilotConnection,
                 githubAppConnection, githubAppDeviceFlow, githubAppRepositoryClient, githubRepositorySelectionStore,
                 gitCommandRunner, dotnetTestRunner, Path.Combine(root, "Workspaces", "GitHub"));
@@ -266,6 +286,7 @@ public sealed class OrchestratorRuntime : IDisposable
             if (WaitResumeWorker is not null)
                 await WaitResumeWorker.DisposeAsync().ConfigureAwait(false);
             Ollama.Dispose();
+            OpenRouterProvider.Dispose();
             _googleCloudOAuth.Dispose();
             _googleCloudBillingReader.Dispose();
             _githubAppTokens.Dispose();

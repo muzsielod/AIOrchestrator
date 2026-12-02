@@ -48,7 +48,7 @@
                                            FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
                                          Title="Protected by default"
-                                         Message="Automatic chat/task routing uses installed local Ollama models only. Gemini and OpenAI API text generation require separate one-use approvals and may incur charges." />
+                                         Message="Chat is local-first through Ollama. OpenRouter Free-tier cloud inference is optional, requires explicit session consent and a deliberate model selection, and is restricted to verified zero-priced :free models. Gemini and OpenAI API generation still require separate one-use approvals and may incur charges." />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="8">
@@ -66,19 +66,26 @@
                             <StackPanel x:Name="ChatPanel" Spacing="16" Visibility="Collapsed">
                                 <StackPanel Spacing="4">
                                     <TextBlock Text="Chat &amp; tasks" FontSize="30" FontWeight="SemiBold" />
-                                    <TextBlock Text="A single local chat surface for questions and text-only development tasks. Conversation history stays in memory for this app session."
+                                    <TextBlock Text="A local-first chat surface with optional, explicitly enabled OpenRouter Free-tier models. Conversation history stays in memory for this app session."
                                                FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
-                                         Title="Local-only execution"
-                                         Message="Only installed Ollama text models marked verified-free are listed. Attachments are local UTF-8 text files only; no cloud API, paid model, tool execution, or GitHub action is available. Model output is untrusted; wait proposals always require your confirmation." />
+                                         Title="Local by default · cloud requires session consent"
+                                         Message="Ollama remains available locally. OpenRouter :free models are listed only while you explicitly enable cloud use below and the account flag, model price map and daily allowance pass live checks. You must select a cloud model deliberately. No paid model substitution is permitted." />
+                                <CheckBox x:Name="OpenRouterCloudConsentBox"
+                                          Content="Allow OpenRouter Free-tier routing for this session"
+                                          IsChecked="False"
+                                          Checked="OnOpenRouterCloudConsentChanged"
+                                          Unchecked="OnOpenRouterCloudConsentChanged" />
+                                <TextBlock Text="Cloud privacy notice: enabling this sends your selected chat prompt, conversation history and any attached-file contents to OpenRouter and the selected upstream provider. Review both providers' data handling before enabling. Consent resets when the app closes; disable it at any time."
+                                           TextWrapping="Wrap" Opacity="0.8" />
                                 <Grid ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <ComboBox x:Name="ChatModelSelector" Grid.Column="0"
-                                              PlaceholderText="Select an installed local model" />
+                                              PlaceholderText="Select an eligible local or OpenRouter Free model" />
                                     <Button x:Name="RefreshChatModelsButton" Grid.Column="1"
                                             Content="Refresh models" Click="OnRefreshChatModelsClick" />
                                 </Grid>
@@ -88,7 +95,7 @@
                                     <ScrollViewer x:Name="ChatHistoryScroll" Height="360"
                                                   VerticalScrollBarVisibility="Auto">
                                         <StackPanel x:Name="ChatMessages" Spacing="10">
-                                            <TextBlock Text="Select a local model and send a message to begin."
+                                            <TextBlock Text="Select an eligible model and send a message to begin."
                                                        Opacity="0.7" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </ScrollViewer>
@@ -215,7 +222,7 @@
 
                             <StackPanel x:Name="ProvidersPanel" Spacing="16" Visibility="Collapsed">
                                 <TextBlock Text="Providers" FontSize="30" FontWeight="SemiBold" />
-                                <TextBlock Text="Manage local and cloud provider connections. Chat inference remains local Ollama only in this milestone."
+                                <TextBlock Text="Manage local and cloud provider connections. Chat inference is local-first; OpenRouter Free-tier cloud inference is optional and requires session consent."
                                            TextWrapping="Wrap" Opacity="0.8" />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
@@ -323,6 +330,40 @@
                                         <TextBlock x:Name="OpenAiInferenceStatusText" TextWrapping="Wrap" Opacity="0.8" />
                                         <TextBlock x:Name="OpenAiInferenceOutputText" TextWrapping="Wrap"
                                                    IsTextSelectionEnabled="True" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="OpenRouter Free-tier inference" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect an OpenRouter API key. The key is stored in Windows Credential Manager and validated with read-only key and model-catalog metadata requests."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="Strict FreeOnly eligibility"
+                                                 Message="Automatic routing requires is_free_tier=true, a positive free-model daily allowance, an exact :free model ID, and a complete zero-priced model catalogue entry. OpenRouter documents :free variants as unbilled. The app never uses the dynamic openrouter/free alias. Unknown, stale or nonzero pricing or exhausted quota blocks the request." />
+                                        <HyperlinkButton Content="Create or manage an OpenRouter API key"
+                                                        NavigateUri="https://openrouter.ai/settings/keys"
+                                                        HorizontalAlignment="Left" />
+                                        <PasswordBox x:Name="OpenRouterApiKeyBox"
+                                                     PlaceholderText="Paste your OpenRouter API key"
+                                                     MaxLength="2048" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectOpenRouterButton"
+                                                    Content="Connect and verify Free-tier eligibility"
+                                                    Click="OnOpenRouterConnectClick" />
+                                            <Button x:Name="DisconnectOpenRouterButton"
+                                                    Content="Disconnect"
+                                                    Click="OnOpenRouterDisconnectClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="OpenRouterConnectionStatus"
+                                                   Text="Not connected"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Verified zero-priced :free text models with supported chat parameters"
+                                                   FontWeight="SemiBold" />
+                                        <StackPanel x:Name="OpenRouterModelItems" Spacing="6" />
+                                        <TextBlock Text="The free-model daily allowance is account-wide (shared across free models). The quota observation is refreshed during routing and again immediately before dispatch. HTTP 429 is displayed as manual-retry guidance; cloud wait/resume is not enabled yet. Ambiguous failures are never retried. OpenRouter selects the upstream host for the exact :free variant; review OpenRouter's and that host's data policies before sending prompts."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
                                     </StackPanel>
                                 </Border>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"

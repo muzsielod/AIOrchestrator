@@ -167,6 +167,23 @@ public sealed class ProviderInvocationCoordinator
         candidate = candidate with { Health = liveStatus.Health };
         if (candidate.Origin == ProviderCandidateOrigin.ConnectedAccount)
         {
+            // Some providers (including OpenRouter) refresh LastValidatedAt from an official
+            // account metadata probe. Re-read the same account after the probe so the billing
+            // evaluator receives that new timestamp, while still rejecting account replacement.
+            var refreshedAccount = candidate.Account is null || _accounts is null
+                ? null
+                : await _accounts.GetAsync(candidate.Account.AccountId, cancellationToken).ConfigureAwait(false);
+            if (refreshedAccount is null ||
+                refreshedAccount.AccountId != candidate.Account!.AccountId ||
+                !string.Equals(refreshedAccount.ProviderId, candidate.Account.ProviderId, StringComparison.Ordinal) ||
+                refreshedAccount.AuthenticationKind != candidate.Account.AuthenticationKind ||
+                !string.Equals(refreshedAccount.SecretReferenceId, candidate.Account.SecretReferenceId, StringComparison.Ordinal) ||
+                refreshedAccount.ConnectionState != ProviderConnectionState.Connected)
+                throw new UnauthorizedAccessException(
+                    "The provider account changed during dispatch preflight. No inference request was sent.");
+
+            candidate = candidate with { Account = refreshedAccount };
+
             // Model listing is metadata-only. Re-evaluate the exact model's current cost class
             // and capabilities so a stale routing plan cannot retain a former FreeVerified label.
             var liveModels = await provider.GetModelsAsync(cancellationToken).ConfigureAwait(false);
@@ -183,6 +200,39 @@ public sealed class ProviderInvocationCoordinator
                     "The selected connected-provider model's current capabilities no longer satisfy its approved routing descriptor.");
 
             candidate = candidate with { Model = liveModel };
+
+            // Limited free-tier eligibility is time-sensitive. Refresh the official quota
+            // endpoint after account, credentials, health, and model metadata have been rechecked.
+            // A stale plan's positive quota observation must never authorize the dispatch.
+            if (liveModel.CostClass == CostClass.FreeTierWithLimits)
+            {
+                if (candidate.Account is null || provider is not IProviderQuotaEvidenceSource quotaSource)
+                    throw new UnauthorizedAccessException(
+                        "Limited free-tier invocation requires a provider-specific live quota evidence source.");
+
+                ProviderQuotaEvidence? currentEvidence;
+                try
+                {
+                    currentEvidence = await quotaSource.GetQuotaEvidenceAsync(
+                        candidate.Account, route.SelectedModelId, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception)
+                {
+                    throw new UnauthorizedAccessException(
+                        "The provider's free quota could not be revalidated. No inference request was sent.", exception);
+                }
+
+                candidate = candidate with
+                {
+                    QuotaEvidence = currentEvidence,
+                    RemainingQuota = currentEvidence?.RemainingQuota,
+                    QuotaConfidence = currentEvidence?.Confidence ?? QuotaConfidence.Unknown
+                };
+            }
         }
 
         var billing = _billingPolicy.Evaluate(candidate, policy);
@@ -204,7 +254,12 @@ public sealed class ProviderInvocationCoordinator
             }
         }
 
-        await foreach (var chunk in provider.StreamAsync(request, cancellationToken)
+        var providerStream = candidate.Account is not null &&
+            provider is IAccountBoundAiProvider accountBoundProvider
+                ? accountBoundProvider.StreamAsync(request, candidate.Account, cancellationToken)
+                : provider.StreamAsync(request, cancellationToken);
+
+        await foreach (var chunk in providerStream
             .WithCancellation(cancellationToken).ConfigureAwait(false))
         {
             yield return chunk;
