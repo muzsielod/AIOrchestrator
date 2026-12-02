@@ -2175,13 +2175,18 @@ public sealed partial class MainWindow : Window
                 ChatModelSelector.Items.Add(new ComboBoxItem
                 {
                     Content = model.DisplayName,
-                    Tag = model.ModelId
+                    Tag = model.ModelId,
+                    Name = model.ProviderId
                 });
             }
 
             var preferred = ChatModelSelector.Items.OfType<ComboBoxItem>()
                 .FirstOrDefault(item => string.Equals(item.Tag?.ToString(), selectedModel, StringComparison.Ordinal));
-            ChatModelSelector.SelectedItem = preferred ?? ChatModelSelector.Items.OfType<ComboBoxItem>().FirstOrDefault();
+            // Never select a cloud model implicitly. Keep an existing explicit choice,
+            // or select a local Ollama model by default; cloud requires a deliberate user click.
+            var firstLocal = ChatModelSelector.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item => string.Equals(item.Name, "ollama-local", StringComparison.Ordinal));
+            ChatModelSelector.SelectedItem = preferred ?? firstLocal;
             var localCount = models.Count(model => string.Equals(model.ProviderId, "ollama-local", StringComparison.Ordinal));
             var cloudCount = models.Count(model => string.Equals(model.ProviderId, OpenRouterApiConnectionService.ProviderId, StringComparison.Ordinal));
             ChatAvailabilityText.Text = models.Count == 0
