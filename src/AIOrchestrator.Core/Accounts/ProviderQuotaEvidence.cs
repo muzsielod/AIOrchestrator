@@ -17,3 +17,16 @@ public sealed record ProviderQuotaEvidence(
     DateTimeOffset? ResetsAt,
     string EvidenceUri,
     bool IsOfficiallyDocumented);
+
+
+/// <summary>
+/// Supplies a fresh, account- and model-bound quota observation. Limited free-tier routes
+/// must obtain a new observation both when candidates are planned and immediately before dispatch.
+/// </summary>
+public interface IProviderQuotaEvidenceSource
+{
+    Task<ProviderQuotaEvidence?> GetQuotaEvidenceAsync(
+        ProviderAccount account,
+        string modelId,
+        CancellationToken cancellationToken);
+}
