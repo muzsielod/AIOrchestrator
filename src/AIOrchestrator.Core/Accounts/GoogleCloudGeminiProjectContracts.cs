@@ -33,4 +33,5 @@ public sealed record GoogleCloudGeminiProjectVerificationResult(
     bool BillingEnabled,
     DateTimeOffset CheckedAt,
     GeminiQuotaConfidence QuotaConfidence,
-    string QuotaExplanation);
+    string QuotaExplanation,
+    GeminiQuotaDiagnostics QuotaDiagnostics);

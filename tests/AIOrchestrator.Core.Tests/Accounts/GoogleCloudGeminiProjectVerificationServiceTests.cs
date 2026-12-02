@@ -29,8 +29,9 @@ public sealed class GoogleCloudGeminiProjectVerificationServiceTests
         var keyReader = new FakeKeyProjectReader("123456789012");
         var projectReader = new FakeProjectReader(
             new GoogleCloudProjectIdentity("123456789012", "actual-gemini-project"));
+        var quotaReader = new FakeQuotaDiagnosticsReader();
         var service = new GoogleCloudGeminiProjectVerificationService(
-            geminiConnection, googleCloud, secrets, keyReader, projectReader, billingReader);
+            geminiConnection, googleCloud, secrets, keyReader, projectReader, billingReader, quotaReader);
 
         var result = await service.VerifyAsync(CancellationToken.None);
 
@@ -41,9 +42,14 @@ public sealed class GoogleCloudGeminiProjectVerificationServiceTests
         Assert.Equal("access-token-test", billingReader.LastAccessToken);
         Assert.Equal("123456789012", result.ProjectNumber);
         Assert.Equal("actual-gemini-project", result.ProjectId);
+        Assert.Equal("123456789012", quotaReader.LastProjectNumber);
+        Assert.Equal("actual-gemini-project", quotaReader.LastProjectId);
+        Assert.Equal("access-token-test", quotaReader.LastAccessToken);
         Assert.True(result.BillingEnabled);
         Assert.Equal(GeminiQuotaConfidence.Unknown, result.QuotaConfidence);
         Assert.Contains("AI Studio", result.QuotaExplanation);
+        Assert.Equal(GeminiQuotaDiagnosticSourceState.NoData, result.QuotaDiagnostics.ServiceUsageState);
+        Assert.Equal(GeminiQuotaDiagnosticSourceState.NoData, result.QuotaDiagnostics.MonitoringState);
 
         var persistedGemini = await accounts.GetAsync(gemini.Account.AccountId, CancellationToken.None);
         Assert.NotNull(persistedGemini);
@@ -68,7 +74,7 @@ public sealed class GoogleCloudGeminiProjectVerificationServiceTests
         var service = new GoogleCloudGeminiProjectVerificationService(
             geminiConnection, googleCloud, secrets, keyReader,
             new FakeProjectReader(new GoogleCloudProjectIdentity("123456789012", "my-gemini-project")),
-            billingReader);
+            billingReader, new FakeQuotaDiagnosticsReader());
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.VerifyAsync(CancellationToken.None));
 
@@ -100,7 +106,7 @@ public sealed class GoogleCloudGeminiProjectVerificationServiceTests
         var service = new GoogleCloudGeminiProjectVerificationService(
             geminiConnection, googleCloud, secrets, keyReader,
             new FakeProjectReader(new GoogleCloudProjectIdentity("123456789012", "my-gemini-project")),
-            billingReader);
+            billingReader, new FakeQuotaDiagnosticsReader());
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.VerifyAsync(CancellationToken.None));
     }
@@ -156,6 +162,28 @@ public sealed class GoogleCloudGeminiProjectVerificationServiceTests
             LastAccessToken = accessToken;
             return Task.FromResult(new GoogleCloudProjectBillingStatus(
                 projectId, true, DateTimeOffset.Parse("2026-12-02T10:00:00Z")));
+        }
+    }
+
+    private sealed class FakeQuotaDiagnosticsReader : IGoogleCloudGeminiQuotaDiagnosticsReader
+    {
+        public string? LastProjectNumber { get; private set; }
+        public string? LastProjectId { get; private set; }
+        public string? LastAccessToken { get; private set; }
+
+        public Task<GeminiQuotaDiagnostics> ReadAsync(
+            string projectNumber, string projectId, string accessToken, CancellationToken cancellationToken)
+        {
+            LastProjectNumber = projectNumber;
+            LastProjectId = projectId;
+            LastAccessToken = accessToken;
+            var now = DateTimeOffset.Parse("2026-12-02T10:00:00Z");
+            return Task.FromResult(new GeminiQuotaDiagnostics(
+                now, now.AddHours(-24), now,
+                GeminiQuotaDiagnosticSourceState.NoData, [], false,
+                "No configured quota buckets.",
+                GeminiQuotaDiagnosticSourceState.NoData, [], false,
+                "No quota usage samples."));
         }
     }
 

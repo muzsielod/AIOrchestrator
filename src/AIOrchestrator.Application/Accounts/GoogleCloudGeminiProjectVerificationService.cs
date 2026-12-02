@@ -13,10 +13,12 @@ public sealed class GoogleCloudGeminiProjectVerificationService
 {
     private const int MaximumApiKeyCharacters = 2048;
     private const string QuotaExplanation =
-        "Gemini model-specific requests-per-minute, input-tokens-per-minute, requests-per-day limits, " +
-        "and remaining Free-tier allowance are not verified by this diagnostic. Google AI Studio remains " +
-        "the source for active Gemini API limits. Generic Cloud Monitoring quota metrics are not assumed " +
-        "to exist for this service or to identify model-specific Free-tier allowance.";
+        "Gemini model-specific RPM, input-token-per-minute, and requests-per-day limits are not fully " +
+        "verified by this diagnostic; Google AI Studio remains the source for active RPM/TPM/RPD ceilings. " +
+        "Cloud Monitoring exposes a model-labelled Free-tier request-usage metric, but this diagnostic " +
+        "retains raw DELTA samples and does not infer a complete daily total or remaining allowance from " +
+        "potentially delayed or incomplete telemetry. A missing series or HTTP 403 is unavailable evidence, " +
+        "not proof of zero usage or positive quota remaining.";
 
     private readonly GeminiDeveloperApiConnectionService _gemini;
     private readonly GoogleCloudBillingConnectionService _googleCloud;
@@ -24,6 +26,7 @@ public sealed class GoogleCloudGeminiProjectVerificationService
     private readonly IGoogleCloudApiKeyProjectReader _apiKeyProjectReader;
     private readonly IGoogleCloudProjectIdentityReader _projectIdentityReader;
     private readonly IGoogleCloudProjectBillingReader _billingReader;
+    private readonly IGoogleCloudGeminiQuotaDiagnosticsReader _quotaDiagnosticsReader;
 
     public GoogleCloudGeminiProjectVerificationService(
         GeminiDeveloperApiConnectionService gemini,
@@ -31,7 +34,8 @@ public sealed class GoogleCloudGeminiProjectVerificationService
         ISecretStore secrets,
         IGoogleCloudApiKeyProjectReader apiKeyProjectReader,
         IGoogleCloudProjectIdentityReader projectIdentityReader,
-        IGoogleCloudProjectBillingReader billingReader)
+        IGoogleCloudProjectBillingReader billingReader,
+        IGoogleCloudGeminiQuotaDiagnosticsReader quotaDiagnosticsReader)
     {
         _gemini = gemini ?? throw new ArgumentNullException(nameof(gemini));
         _googleCloud = googleCloud ?? throw new ArgumentNullException(nameof(googleCloud));
@@ -39,6 +43,7 @@ public sealed class GoogleCloudGeminiProjectVerificationService
         _apiKeyProjectReader = apiKeyProjectReader ?? throw new ArgumentNullException(nameof(apiKeyProjectReader));
         _projectIdentityReader = projectIdentityReader ?? throw new ArgumentNullException(nameof(projectIdentityReader));
         _billingReader = billingReader ?? throw new ArgumentNullException(nameof(billingReader));
+        _quotaDiagnosticsReader = quotaDiagnosticsReader ?? throw new ArgumentNullException(nameof(quotaDiagnosticsReader));
     }
 
     public async Task<GoogleCloudGeminiProjectVerificationResult> VerifyAsync(
@@ -81,6 +86,9 @@ public sealed class GoogleCloudGeminiProjectVerificationService
         if (!string.Equals(billing.ProjectId, project.ProjectId, StringComparison.Ordinal))
             throw new InvalidDataException("The Cloud Billing response did not match the Gemini API key's owning project.");
 
+        var quotaDiagnostics = await _quotaDiagnosticsReader.ReadAsync(
+            project.ProjectNumber, project.ProjectId, accessToken, cancellationToken).ConfigureAwait(false);
+
         // Account and credential replacement during remote checks invalidates the observation.
         var currentGemini = await _gemini.GetConnectedAccountAsync(cancellationToken).ConfigureAwait(false);
         var currentCloud = await _googleCloud.GetConnectedAccountAsync(cancellationToken).ConfigureAwait(false);
@@ -99,7 +107,7 @@ public sealed class GoogleCloudGeminiProjectVerificationService
 
         return new GoogleCloudGeminiProjectVerificationResult(
             project.ProjectNumber, project.ProjectId, billing.BillingEnabled, billing.CheckedAt,
-            GeminiQuotaConfidence.Unknown, QuotaExplanation);
+            GeminiQuotaConfidence.Unknown, QuotaExplanation, quotaDiagnostics);
     }
 
     private static bool FixedTimeEquals(string expected, string? actual)

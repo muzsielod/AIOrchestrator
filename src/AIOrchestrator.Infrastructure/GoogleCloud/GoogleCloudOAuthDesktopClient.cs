@@ -18,7 +18,7 @@ public sealed class GoogleCloudOAuthDesktopClient : IGoogleCloudOAuthClient, IDi
 {
     private const string AuthorizationEndpoint = "https://accounts.google.com/o/oauth2/v2/auth";
     private const string TokenEndpoint = "https://oauth2.googleapis.com/token";
-    private const string ReadOnlyScopes = "https://www.googleapis.com/auth/cloud-billing.readonly https://www.googleapis.com/auth/cloud-platform.read-only";
+    private const string ReadOnlyScopes = "https://www.googleapis.com/auth/cloud-billing.readonly https://www.googleapis.com/auth/cloud-platform.read-only https://www.googleapis.com/auth/monitoring.read";
     private const int MaximumTokenResponseCharacters = 64 * 1024;
     private static readonly TimeSpan AuthorizationTimeout = TimeSpan.FromMinutes(3);
     private readonly HttpClient _httpClient;

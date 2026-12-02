@@ -2188,11 +2188,41 @@ public sealed partial class MainWindow : Window
             var billingText = result.BillingEnabled
                 ? "Cloud Billing is enabled"
                 : "Cloud Billing is not enabled";
+            var configuredBuckets = result.QuotaDiagnostics.ConfiguredBuckets
+                .OrderByDescending(bucket => bucket.QuotaMetric.Contains("free", StringComparison.OrdinalIgnoreCase))
+                .ThenBy(bucket => bucket.QuotaMetric, StringComparer.Ordinal)
+                .Take(6)
+                .Select(bucket =>
+                {
+                    var model = bucket.Dimensions.TryGetValue("model", out var modelDimension)
+                        ? modelDimension
+                        : "project-default";
+                    return $"{model}: {bucket.LimitName} effective {bucket.EffectiveLimit} {bucket.Unit}";
+                });
+            var configuredSummary = result.QuotaDiagnostics.ConfiguredBuckets.Count == 0
+                ? $"Service Usage ({result.QuotaDiagnostics.ServiceUsageState}) returned no configured Gemini quota buckets."
+                : $"Configured quota buckets ({result.QuotaDiagnostics.ServiceUsageState}; showing up to 6 of {result.QuotaDiagnostics.ConfiguredBuckets.Count}): " +
+                  string.Join("; ", configuredBuckets) +
+                  (result.QuotaDiagnostics.ConfiguredBucketsTruncated ? "; list truncated" : string.Empty);
+            var latestUsage = result.QuotaDiagnostics.UsageSamples
+                .OrderByDescending(sample => sample.EndTime)
+                .Take(6)
+                .Select(sample =>
+                    $"{sample.Model}: {sample.Usage} Free-tier request(s) in {sample.StartTime:HH:mm:ss}–{sample.EndTime:HH:mm:ss} UTC " +
+                    $"(limit {sample.LimitName}; method {sample.Method ?? "not reported"}; location {sample.Location})")
+                .ToArray();
+            var usageSummary = latestUsage.Length == 0
+                ? $"Cloud Monitoring Free-tier request metric ({result.QuotaDiagnostics.MonitoringState}): no matching model-specific samples since midnight Pacific."
+                : $"Cloud Monitoring model-specific Free-tier request samples ({result.QuotaDiagnostics.MonitoringState}; latest 6): " +
+                  string.Join("; ", latestUsage) + ".";
+
             GoogleCloudGeminiProjectVerificationText.Text =
                 $"Key owner verified: project ID '{result.ProjectId}' (project number {result.ProjectNumber}). " +
                 $"{billingText} for that same project (checked {checkedAt}). " +
+                $"{configuredSummary} {usageSummary} " +
+                $"{result.QuotaDiagnostics.ServiceUsageExplanation} {result.QuotaDiagnostics.MonitoringExplanation} " +
                 $"Gemini quota confidence: {result.QuotaConfidence}. {result.QuotaExplanation} " +
-                "This check does not authorize inference; Gemini remains Unknown and excluded from FreeOnly routing.";
+                "Raw Free-tier request samples are not a certified complete daily total or remaining-quota value. This diagnostic does not authorize inference; Gemini remains Unknown and excluded from FreeOnly routing.";
         }
         catch (Exception exception)
         {
