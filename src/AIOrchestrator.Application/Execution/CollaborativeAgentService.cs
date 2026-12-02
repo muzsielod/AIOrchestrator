@@ -35,7 +35,7 @@ public sealed class LocalCollaborativeAgentModelExecutor : ICollaborativeAgentMo
         _tasks.StreamAsync(
             new AIOrchestrator.Core.Routing.TaskRequirements(false, false, false, null, "chat"),
             request, AIOrchestrator.Core.Routing.UsagePolicyMode.FreeOnly,
-            cancellationToken, requiredModelId: modelId);
+            cancellationToken, requiredModelId: modelId, requiredProviderId: "ollama-local");
 }
 
 /// <summary>
