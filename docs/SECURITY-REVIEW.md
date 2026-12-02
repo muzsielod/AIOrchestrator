@@ -26,7 +26,7 @@ The application never changes GitHub App permissions, grants repository access, 
 ### Cost and execution boundaries
 
 - AI inference remains local Ollama through FreeOnly. No cloud AI inference, paid API fallback, or Copilot inference is enabled.
-- Per-task/monthly AI spending budgets and the explicit paid-call UI are not implemented; paid/unknown AI calls remain unavailable.
+- Per-task/monthly AI spending budgets are not implemented. The generic paid-call request UI creates a short-lived approval record only; neither creating nor approving the record executes inference, changes billing settings, or enables paid/unknown-cost routes. Existing provider execution remains governed by each separately reviewed one-use inference service and its last-mile checks.
 - Workflow dispatch can consume GitHub Actions minutes or invoke paid downstream services. The app cannot verify the account's plan, remaining minutes, spending limits, workflow contents, or downstream charges. Each dispatch requires an explicit confirmation that discloses this limitation; the user must check billing before approving.
 - The .NET test runner is not a sandbox. It runs repository-defined MSBuild targets and tests, which may execute arbitrary local code or access the network. It requires explicit confirmation, a fixed command, NuGet.org-only restore configuration, a timeout, and bounded output. Test only trusted repositories.
 - Collaborative roles are non-executing prompt roles on one verified-free local model. They cannot edit files, call tools, execute tests, or perform GitHub writes.

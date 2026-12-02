@@ -54,6 +54,7 @@
 - [ ] Broader cloud failover beyond the scoped Ollama-to-OpenRouter chat fallback and one-time OpenRouter 429 retry; additional cloud providers, generic cross-provider plans and their provider-specific billing/quota/deferral controls remain disabled.
 - [x] Read-only usage and quota confidence dashboard with Copilot quota snapshot, explicit Gemini Unknown state, and no inference authorization.
 - [x] One-use explicit Gemini text-generation approval UI; request SHA-256 binds exact prompt/model/configuration, prompt remains session-memory-only, account/model are revalidated before one non-retried request; Gemini remains Unknown cost and requires AskBeforePaid (PR #40).
+- [x] Generic paid/uncertain-cost call approval request UI with an exact-action fingerprint, optional estimate/explicit Unknown cost, five-minute expiry, and no provider execution path; approval records consent only (PR #54).
 
 ## Phase 4 — GitHub integration
 - [x] GitHub App device-flow user authorization and identity validation; token bundle stored in Windows Credential Manager.
