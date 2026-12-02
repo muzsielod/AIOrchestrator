@@ -108,8 +108,8 @@ public sealed class ChatTaskServiceTests
 
         Assert.Null(response.WaitSuggestion);
         Assert.Equal(WaitReason.ProviderRateLimit, response.WaitReason);
-        Assert.Contains("retry manually", response.Text, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("never triggers cross-provider fallback", response.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("retry manually", response.Text.ToLowerInvariant());
+        Assert.Contains("never triggers cross-provider fallback", response.Text.ToLowerInvariant());
     }
 
     [Fact]
@@ -182,7 +182,8 @@ public sealed class ChatTaskServiceTests
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
             await Task.Yield();
-            cancellationToken.ThrowIfCancellationRequested();
+            if (cancellationToken.IsCancellationRequested)
+                yield break;
             throw new ProviderInvocationException(
                 ProviderId,
                 ProviderDispatchState.ResponseReceived,
