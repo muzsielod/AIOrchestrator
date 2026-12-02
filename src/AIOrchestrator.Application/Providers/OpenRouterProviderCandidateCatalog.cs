@@ -28,12 +28,17 @@ public sealed class OpenRouterProviderCandidateCatalog : IProviderCandidateCatal
         _openRouter = openRouter ?? throw new ArgumentNullException(nameof(openRouter));
         _accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
         _credentialAvailability = credentialAvailability ?? throw new ArgumentNullException(nameof(credentialAvailability));
+        _openRouter.SetSessionConsentCheck(() => IsSessionConsentEnabled);
     }
 
     public bool IsSessionConsentEnabled => Volatile.Read(ref _sessionConsent) == 1;
 
     public void SetSessionConsent(bool enabled) =>
         Volatile.Write(ref _sessionConsent, enabled ? 1 : 0);
+
+    public bool IsCandidateDispatchAuthorized(ProviderCandidate candidate) =>
+        !string.Equals(candidate.Model.ProviderId, OpenRouterProvider.ProviderIdValue, StringComparison.Ordinal) ||
+        IsSessionConsentEnabled;
 
     public async Task<IReadOnlyList<ProviderCandidate>> GetCandidatesAsync(
         TaskRequirements requirements,

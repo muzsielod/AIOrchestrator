@@ -59,7 +59,9 @@ public sealed class ProviderInvocationCoordinator
     public async IAsyncEnumerable<string> StreamWithSafeFallbackAsync(
         RoutingPlan plan,
         ProviderRequest request,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken,
+        Action<string, string>? onRouteSucceeded = null,
+        Func<ProviderCandidate, bool>? isCandidateDispatchAuthorized = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(request);
@@ -88,10 +90,12 @@ public sealed class ProviderInvocationCoordinator
                 RequiresPaidApproval: false);
             var candidateRequest = request with { ModelId = modelId };
             var emittedChunk = false;
+            var routeSucceeded = false;
 
             await using var enumerator = StreamAsync(
                 route, candidate, plan.Policy, candidateRequest,
-                paidCallApproval: null, cancellationToken).GetAsyncEnumerator(cancellationToken);
+                paidCallApproval: null, cancellationToken, isCandidateDispatchAuthorized)
+                .GetAsyncEnumerator(cancellationToken);
 
             while (true)
             {
@@ -105,6 +109,12 @@ public sealed class ProviderInvocationCoordinator
                 {
                     lastSafeFailure = exception;
                     break;
+                }
+
+                if (!routeSucceeded)
+                {
+                    onRouteSucceeded?.Invoke(providerId, modelId);
+                    routeSucceeded = true;
                 }
 
                 if (!hasNext)
@@ -127,7 +137,8 @@ public sealed class ProviderInvocationCoordinator
         UsagePolicyMode policy,
         ProviderRequest request,
         ProposedAction? paidCallApproval,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken,
+        Func<ProviderCandidate, bool>? isCandidateDispatchAuthorized = null)
     {
         ArgumentNullException.ThrowIfNull(route);
         ArgumentNullException.ThrowIfNull(candidate);
@@ -161,8 +172,24 @@ public sealed class ProviderInvocationCoordinator
         // Do current, read-only provider probes after account and credential revalidation.
         var liveStatus = await provider.CheckHealthAsync(cancellationToken).ConfigureAwait(false);
         if (liveStatus.Health != ProviderHealth.Available)
+        {
+            // A failed read-only health preflight proves that a local request was not dispatched.
+            // Only this positively identified local-unavailable state can advance to an explicit
+            // verified-free fallback. Cloud, rate-limited, unknown, and auth failures stay terminal.
+            if (candidate.Origin == ProviderCandidateOrigin.LocalEndpoint &&
+                liveStatus.Health == ProviderHealth.Unavailable)
+            {
+                throw new ProviderInvocationException(
+                    route.SelectedProviderId,
+                    ProviderDispatchState.NotDispatched,
+                    ProviderInvocationFailureKind.Transient,
+                    "local-provider-unavailable",
+                    "The local provider was unavailable before inference dispatch.");
+            }
+
             throw new UnauthorizedAccessException(
                 $"Provider invocation denied because current provider health is {liveStatus.Health}.");
+        }
 
         candidate = candidate with { Health = liveStatus.Health };
         if (candidate.Origin == ProviderCandidateOrigin.ConnectedAccount)
@@ -252,6 +279,13 @@ public sealed class ProviderInvocationCoordinator
                 throw new UnauthorizedAccessException(
                     "Provider invocation blocked: explicit approval for this exact paid or uncertain-cost call is required.");
             }
+        }
+
+        if (isCandidateDispatchAuthorized is not null &&
+            !isCandidateDispatchAuthorized(candidate))
+        {
+            throw new UnauthorizedAccessException(
+                "Provider invocation is no longer authorized by the current user/session consent.");
         }
 
         var providerStream = candidate.Account is not null &&

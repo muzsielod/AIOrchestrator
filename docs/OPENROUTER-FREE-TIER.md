@@ -7,8 +7,9 @@ AI Orchestrator supports OpenRouter as an optional cloud text-inference route. T
 The chat route remains local-first:
 - OpenRouter consent is off by default and is held in memory for the current desktop session only.
 - Enabling consent only makes eligible OpenRouter models available in the selector. It does not automatically select a cloud model.
-- The user must explicitly select an OpenRouter model. Ollama remains preferred and is selected by default when available.
-- Disabling consent immediately removes OpenRouter candidates from subsequent routing plans. Closing the app resets consent.
+- Ollama remains preferred and is selected by default when available. The user may select OpenRouter as the primary model, or separately enable the default-off fallback option and select one exact OpenRouter model to follow the selected local Ollama primary.
+- A fallback is not selected by implication: the separate checkbox and exact model selection are required in addition to session cloud consent.
+- Disabling consent immediately removes OpenRouter candidates from subsequent routing plans and clears fallback consent/selection. Closing the app resets consent and fallback selection.
 
 ## Evidence required for automatic FreeOnly routing
 
@@ -37,7 +38,7 @@ The candidate catalog rechecks the Free-tier key flag, the daily allowance, mode
 - refreshes the account-wide free-model allowance and binds the fresh observation to the selected account/model;
 - reevaluates the existing FreeOnly billing policy before calling the adapter.
 
-The adapter repeats the account/key/quota/model checks immediately before submitting \`POST /api/v1/chat/completions\`. It sends the exact selected \`:free\` model ID. It never substitutes another model and never retries a request. A 429 is surfaced as manual-retry guidance. Cloud wait-queue dependency checks and checkpoint resumption are not enabled yet, so the app does not create an automatic cloud retry. Other errors are treated as potentially dispatched, so automatic failover does not retry them.
+The adapter repeats the account/key/quota/model checks immediately before submitting the chat-completions request. It sends the exact selected :free model ID. When used as fallback, it can only follow the exact local Ollama primary explicitly selected in the UI, after that primary passes current discovery and FreeOnly routing and its last-mile check proves a pre-dispatch transient failure. The selected fallback model is never replaced with another model, and no retry is attempted. Session consent is rechecked at the last-mile dispatch boundary; revoking consent before provider invocation blocks the call. A request already submitted upstream cannot be recalled. A 429 is surfaced as manual-retry guidance and never triggers provider switching. Cloud wait-queue dependency checks and checkpoint resumption are not enabled yet, so the app does not create an automatic cloud retry. Other errors are treated as potentially dispatched, so automatic failover does not retry them.
 
 The adapter supports bounded text-only streaming. It does not support image input, file-upload APIs, tool execution, or paid fallback. Text attachments from chat are serialized into the user prompt and leave the machine with that prompt.
 
@@ -45,7 +46,7 @@ The adapter supports bounded text-only streaming. It does not support image inpu
 
 OpenRouter is a cloud intermediary and selects the upstream host for the selected free model. The prompt, session transcript and included attachment content are sent to OpenRouter and may be processed by that upstream provider. Their retention, training, moderation and regional handling policies can differ. The app does not establish zero-data-retention status or enforce a particular upstream host's privacy policy.
 
-Before enabling session consent, review OpenRouter's current privacy documentation and the applicable model/provider information. Do not send secrets, credentials, private source code or regulated data unless those disclosures are acceptable. The app does not persist the consent choice; it resets at process restart.
+Before enabling session consent or the separate fallback option, review OpenRouter's current privacy documentation and the applicable model/provider information. If the selected OpenRouter model is used as primary or fallback, the user prompt, conversation transcript and attached text are sent to OpenRouter and may be processed by its chosen upstream host. Do not send secrets, credentials, private source code or regulated data unless those disclosures are acceptable. The app does not persist the consent choice; it resets at process restart.
 
 ## Validation
 

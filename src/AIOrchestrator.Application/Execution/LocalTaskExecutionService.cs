@@ -28,8 +28,22 @@ public sealed class LocalTaskExecutionService
         UsagePolicyMode policy = UsagePolicyMode.FreeOnly,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default,
         string? requiredModelId = null,
-        string? requiredProviderId = null)
+        string? requiredProviderId = null,
+        string? automaticFallbackModelId = null,
+        string? automaticFallbackProviderId = null,
+        Action<string, string>? onRouteSucceeded = null)
     {
+        var hasFallbackModel = !string.IsNullOrWhiteSpace(automaticFallbackModelId);
+        var hasFallbackProvider = !string.IsNullOrWhiteSpace(automaticFallbackProviderId);
+        if (hasFallbackModel != hasFallbackProvider)
+            throw new ArgumentException("An automatic fallback requires both an exact provider ID and model ID.");
+        if (hasFallbackModel &&
+            (string.IsNullOrWhiteSpace(requiredModelId) ||
+             string.IsNullOrWhiteSpace(requiredProviderId) ||
+             string.Equals(requiredProviderId, automaticFallbackProviderId, StringComparison.Ordinal) &&
+             string.Equals(requiredModelId, automaticFallbackModelId, StringComparison.Ordinal)))
+            throw new ArgumentException("An automatic fallback requires a distinct, explicitly selected primary route.");
+
         var operationId = Guid.NewGuid();
         var stopwatch = Stopwatch.StartNew();
         await TryLogAsync(new OperationalLogEvent(operationId,
@@ -38,22 +52,48 @@ public sealed class LocalTaskExecutionService
         try
         {
             var discoveredCandidates = await _catalog.GetCandidatesAsync(requirements, cancellationToken).ConfigureAwait(false);
+            var hasExactPrimary = !string.IsNullOrWhiteSpace(requiredModelId) &&
+                !string.IsNullOrWhiteSpace(requiredProviderId);
             IReadOnlyList<ProviderCandidate> candidates = discoveredCandidates
                 .Where(candidate =>
-                    (string.IsNullOrWhiteSpace(requiredModelId) ||
-                     string.Equals(candidate.Model.ModelId, requiredModelId, StringComparison.Ordinal)) &&
-                    (string.IsNullOrWhiteSpace(requiredProviderId) ||
-                     string.Equals(candidate.Model.ProviderId, requiredProviderId, StringComparison.Ordinal)))
+                {
+                    // Without an exact provider/model selection or an explicit fallback pair,
+                    // generic local task calls may not pick up connected cloud accounts solely
+                    // because a session-level consent flag happens to be enabled.
+                    if (!hasFallbackModel && !hasExactPrimary &&
+                        candidate.Origin == ProviderCandidateOrigin.ConnectedAccount)
+                        return false;
+
+                    var matchesPrimary =
+                        (string.IsNullOrWhiteSpace(requiredModelId) ||
+                         string.Equals(candidate.Model.ModelId, requiredModelId, StringComparison.Ordinal)) &&
+                        (string.IsNullOrWhiteSpace(requiredProviderId) ||
+                         string.Equals(candidate.Model.ProviderId, requiredProviderId, StringComparison.Ordinal));
+                    var matchesExplicitFallback = hasFallbackModel &&
+                        string.Equals(candidate.Model.ModelId, automaticFallbackModelId, StringComparison.Ordinal) &&
+                        string.Equals(candidate.Model.ProviderId, automaticFallbackProviderId, StringComparison.Ordinal);
+                    return matchesPrimary || matchesExplicitFallback;
+                })
                 .ToArray();
 
             if (candidates.Count == 0)
                 throw new InvalidOperationException("The requested model is not currently eligible for this task.");
 
             var plan = _router.Plan(requirements, candidates, policy);
+            if (hasFallbackModel && !plan.AutomaticFallbackCandidates.Any(option =>
+                string.Equals(option.Candidate.Model.ProviderId, requiredProviderId, StringComparison.Ordinal) &&
+                string.Equals(option.Candidate.Model.ModelId, requiredModelId, StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException(
+                    "The selected primary model is not currently a verified-free, healthy route. The explicitly selected fallback will not be used without an eligible primary route.");
+            }
+
             if (plan.AutomaticFallbackCandidates.Count > 0)
             {
                 await foreach (var chunk in _invocations.StreamWithSafeFallbackAsync(
-                    plan, request, cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
+                    plan, request, cancellationToken, onRouteSucceeded,
+                    _catalog.IsCandidateDispatchAuthorized)
+                    .WithCancellation(cancellationToken).ConfigureAwait(false))
                     yield return chunk;
             }
             else
@@ -69,7 +109,8 @@ public sealed class LocalTaskExecutionService
 
                 // Paid and unknown-cost proposals remain blocked; this service has no approval input.
                 await foreach (var chunk in _invocations.StreamAsync(
-                    route, candidate, policy, routedRequest, paidCallApproval: null, cancellationToken)
+                    route, candidate, policy, routedRequest, paidCallApproval: null, cancellationToken,
+                    _catalog.IsCandidateDispatchAuthorized)
                     .WithCancellation(cancellationToken).ConfigureAwait(false))
                     yield return chunk;
             }

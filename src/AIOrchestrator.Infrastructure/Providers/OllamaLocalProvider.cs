@@ -68,8 +68,15 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
         try
         {
             using var response = await _httpClient.GetAsync("api/version", cancellationToken).ConfigureAwait(false);
+            var health = response.StatusCode switch
+            {
+                HttpStatusCode.TooManyRequests => ProviderHealth.RateLimited,
+                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => ProviderHealth.AuthenticationRequired,
+                _ when response.IsSuccessStatusCode => ProviderHealth.Available,
+                _ => ProviderHealth.Unavailable
+            };
             return new ProviderStatus(
-                response.IsSuccessStatusCode ? ProviderHealth.Available : ProviderHealth.Unavailable,
+                health,
                 DateTimeOffset.UtcNow,
                 response.IsSuccessStatusCode ? null : $"http-{(int)response.StatusCode}");
         }

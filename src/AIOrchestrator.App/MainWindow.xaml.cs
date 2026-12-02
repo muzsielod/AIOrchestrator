@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
     private readonly List<ChatFileAttachment> _chatAttachments = [];
     private OrchestratorRuntime? _runtime;
     private bool _chatBusy;
+    private bool _refreshingChatModels;
     private CancellationTokenSource? _collaborationCancellation;
     private CancellationTokenSource? _githubConnectionCancellation;
     private CancellationTokenSource? _githubWorkspaceCancellation;
@@ -186,8 +187,44 @@ public sealed partial class MainWindow : Window
     private void OnOpenRouterCloudConsentChanged(object sender, RoutedEventArgs e)
     {
         if (_runtime is null) return;
-        _runtime.OpenRouterCandidateCatalog.SetSessionConsent(OpenRouterCloudConsentBox.IsChecked == true);
+        var enabled = OpenRouterCloudConsentBox.IsChecked == true;
+        _runtime.OpenRouterCandidateCatalog.SetSessionConsent(enabled);
+        // Changing the broad cloud consent resets the independent fallback opt-in;
+        // the user must reselect an exact fallback after fresh live model discovery.
+        OpenRouterFallbackConsentBox.IsChecked = false;
+        OpenRouterFallbackModelSelector.SelectedItem = null;
+        OpenRouterFallbackModelSelector.Items.Clear();
+        UpdateChatFallbackControls();
         _ = RefreshChatModelsAsync();
+    }
+
+    private void OnOpenRouterFallbackConsentChanged(object sender, RoutedEventArgs e) =>
+        UpdateChatFallbackControls();
+
+    private void OnChatModelSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_refreshingChatModels)
+            UpdateChatFallbackControls();
+    }
+
+    private void UpdateChatFallbackControls()
+    {
+        var selectedPrimary = ChatModelSelector.SelectedItem as ComboBoxItem;
+        var canOfferFallback =
+            OpenRouterCloudConsentBox.IsChecked == true &&
+            string.Equals(selectedPrimary?.Name, "ollama-local", StringComparison.Ordinal) &&
+            OpenRouterFallbackModelSelector.Items.Count > 0;
+
+        OpenRouterFallbackConsentBox.IsEnabled = canOfferFallback;
+        if (!canOfferFallback)
+        {
+            if (OpenRouterFallbackConsentBox.IsChecked == true)
+                OpenRouterFallbackConsentBox.IsChecked = false;
+            OpenRouterFallbackModelSelector.SelectedItem = null;
+        }
+
+        OpenRouterFallbackModelSelector.IsEnabled =
+            canOfferFallback && OpenRouterFallbackConsentBox.IsChecked == true;
     }
 
     private async void OnAnthropicConnectClick(object sender, RoutedEventArgs e) =>
@@ -2166,10 +2203,13 @@ public sealed partial class MainWindow : Window
         if (_runtime is null) return;
         try
         {
+            _refreshingChatModels = true;
             RefreshChatModelsButton.IsEnabled = false;
             var selectedItem = ChatModelSelector.SelectedItem as ComboBoxItem;
             var selectedModel = selectedItem?.Tag?.ToString();
             var selectedProvider = selectedItem?.Name;
+            var selectedFallbackItem = OpenRouterFallbackModelSelector.SelectedItem as ComboBoxItem;
+            var selectedFallbackModel = selectedFallbackItem?.Tag?.ToString();
             var models = await _runtime.ChatTasks.GetAvailableModelsAsync(CancellationToken.None);
             ChatModelSelector.Items.Clear();
             foreach (var model in models)
@@ -2191,11 +2231,35 @@ public sealed partial class MainWindow : Window
             var firstLocal = ChatModelSelector.Items.OfType<ComboBoxItem>()
                 .FirstOrDefault(item => string.Equals(item.Name, "ollama-local", StringComparison.Ordinal));
             ChatModelSelector.SelectedItem = preferred ?? firstLocal;
+
+            var fallbackModels = models.Where(model =>
+                string.Equals(model.ProviderId, OpenRouterProvider.ProviderIdValue, StringComparison.Ordinal)).ToArray();
+            OpenRouterFallbackModelSelector.Items.Clear();
+            foreach (var model in fallbackModels)
+            {
+                OpenRouterFallbackModelSelector.Items.Add(new ComboBoxItem
+                {
+                    Content = model.DisplayName,
+                    Tag = model.ModelId,
+                    Name = model.ProviderId
+                });
+            }
+
+            var preferredFallback = OpenRouterFallbackModelSelector.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item =>
+                    string.Equals(item.Tag?.ToString(), selectedFallbackModel, StringComparison.Ordinal) &&
+                    string.Equals(item.Name, selectedFallbackItem?.Name, StringComparison.Ordinal));
+            OpenRouterFallbackModelSelector.SelectedItem = preferredFallback;
+            if (fallbackModels.Length == 0 ||
+                (!string.IsNullOrWhiteSpace(selectedFallbackModel) && preferredFallback is null))
+                OpenRouterFallbackConsentBox.IsChecked = false;
+            UpdateChatFallbackControls();
+
             var localCount = models.Count(model => string.Equals(model.ProviderId, "ollama-local", StringComparison.Ordinal));
-            var cloudCount = models.Count(model => string.Equals(model.ProviderId, OpenRouterApiConnectionService.ProviderId, StringComparison.Ordinal));
+            var cloudCount = fallbackModels.Length;
             ChatAvailabilityText.Text = models.Count == 0
                 ? "No eligible models are available. Start Ollama and install a local model, or connect an eligible OpenRouter Free-tier account and enable cloud consent for this session."
-                : $"{localCount} local model(s) and {cloudCount} verified OpenRouter Free-tier model(s) available. Requests use FreeOnly routing; cloud prompts are sent only when you enabled session consent and selected an OpenRouter model.";
+                : $"{localCount} local model(s) and {cloudCount} verified OpenRouter Free-tier model(s) available. Requests use FreeOnly routing. Cloud fallback remains off unless you separately enable it and select one exact fallback model.";
         }
         catch (Exception exception)
         {
@@ -2204,7 +2268,9 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
+            _refreshingChatModels = false;
             RefreshChatModelsButton.IsEnabled = true;
+            UpdateChatFallbackControls();
         }
     }
 
@@ -2447,10 +2513,31 @@ public sealed partial class MainWindow : Window
 
         var selectedModel = ChatModelSelector.SelectedItem as ComboBoxItem;
         var modelId = selectedModel?.Tag?.ToString();
-        if (string.IsNullOrWhiteSpace(modelId))
+        var primaryProviderId = selectedModel?.Name;
+        if (string.IsNullOrWhiteSpace(modelId) || string.IsNullOrWhiteSpace(primaryProviderId))
         {
             ShowError("No eligible model selected", "Select an eligible local Ollama model or, after enabling cloud consent, explicitly choose a verified OpenRouter :free model.");
             return;
+        }
+
+        string? automaticFallbackProviderId = null;
+        string? automaticFallbackModelId = null;
+        var fallbackLabel = string.Empty;
+        if (OpenRouterFallbackConsentBox.IsChecked == true)
+        {
+            var fallbackItem = OpenRouterFallbackModelSelector.SelectedItem as ComboBoxItem;
+            automaticFallbackProviderId = fallbackItem?.Name;
+            automaticFallbackModelId = fallbackItem?.Tag?.ToString();
+            fallbackLabel = fallbackItem?.Content?.ToString() ?? automaticFallbackModelId ?? string.Empty;
+            if (OpenRouterCloudConsentBox.IsChecked != true ||
+                !string.Equals(primaryProviderId, "ollama-local", StringComparison.Ordinal) ||
+                !string.Equals(automaticFallbackProviderId, OpenRouterProvider.ProviderIdValue, StringComparison.Ordinal) ||
+                string.IsNullOrWhiteSpace(automaticFallbackModelId))
+            {
+                ShowError("Explicit cloud fallback required",
+                    "Choose one currently eligible OpenRouter :free model and keep both session cloud consent and the separate fallback option enabled.");
+                return;
+            }
         }
 
         var taskId = Guid.NewGuid();
@@ -2471,6 +2558,8 @@ public sealed partial class MainWindow : Window
         ChatSendButton.IsEnabled = false;
         ChatAttachFilesButton.IsEnabled = false;
         ChatModelSelector.IsEnabled = false;
+        OpenRouterFallbackConsentBox.IsEnabled = false;
+        OpenRouterFallbackModelSelector.IsEnabled = false;
         ChatInput.Text = string.Empty;
         var visibleUserMessage = _chatAttachments.Count == 0
             ? userMessage
@@ -2484,7 +2573,8 @@ public sealed partial class MainWindow : Window
         try
         {
             var response = await _runtime.ChatTasks.ExecuteAsync(
-                request, CancellationToken.None, selectedModel?.Name);
+                request, CancellationToken.None, primaryProviderId,
+                automaticFallbackProviderId, automaticFallbackModelId);
             if (response.WaitSuggestion is not null)
             {
                 var suggestion = response.WaitSuggestion;
@@ -2515,7 +2605,19 @@ public sealed partial class MainWindow : Window
                 AddTranscriptEntry("assistant", answer);
             }
 
-            ChatAvailabilityText.Text = $"Ready · {selectedModelName}";
+            var usedFallback = response.ProviderId is not null &&
+                !string.Equals(response.ProviderId, primaryProviderId, StringComparison.Ordinal);
+            if (usedFallback)
+            {
+                var fallbackNotice =
+                    $"The selected local route was unavailable before inference dispatch. This turn was completed using your explicitly selected OpenRouter fallback: {fallbackLabel}.";
+                AddChatMessage("Orchestrator", fallbackNotice);
+                AddTranscriptEntry("assistant", fallbackNotice);
+            }
+
+            ChatAvailabilityText.Text = usedFallback
+                ? $"Ready · OpenRouter fallback · {fallbackLabel}"
+                : $"Ready · {selectedModelName}";
             _chatAttachments.Clear();
             RenderChatAttachments();
         }
@@ -2534,6 +2636,7 @@ public sealed partial class MainWindow : Window
             ChatSendButton.IsEnabled = true;
             ChatAttachFilesButton.IsEnabled = true;
             ChatModelSelector.IsEnabled = true;
+            UpdateChatFallbackControls();
             ChatInput.Focus(FocusState.Programmatic);
         }
     }

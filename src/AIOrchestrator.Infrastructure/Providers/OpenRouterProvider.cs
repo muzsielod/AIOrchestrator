@@ -45,6 +45,7 @@ public sealed class OpenRouterProvider :
     private readonly ISecretStore _secrets;
     private readonly HttpClient _httpClient;
     private readonly TimeProvider _timeProvider;
+    private Func<bool>? _sessionConsentCheck;
 
     public OpenRouterProvider(
         IProviderAccountStore accounts,
@@ -68,6 +69,24 @@ public sealed class OpenRouterProvider :
     }
 
     public string ProviderId => ProviderIdValue;
+
+    /// <summary>
+    /// Lets the session-scoped candidate catalog supply the live user-consent state.
+    /// The callback is checked again after metadata revalidation and immediately before POST.
+    /// </summary>
+    public void SetSessionConsentCheck(Func<bool> consentCheck)
+    {
+        ArgumentNullException.ThrowIfNull(consentCheck);
+        Volatile.Write(ref _sessionConsentCheck, consentCheck);
+    }
+
+    private void EnsureSessionConsent()
+    {
+        var consentCheck = Volatile.Read(ref _sessionConsentCheck);
+        if (consentCheck is not null && !consentCheck())
+            throw new UnauthorizedAccessException(
+                "OpenRouter session consent was revoked before inference dispatch.");
+    }
 
     public IReadOnlyList<ProviderAuthOption> SupportedAuthentication { get; } =
     [
@@ -274,6 +293,9 @@ public sealed class OpenRouterProvider :
         if (request.JsonMode)
             body["response_format"] = new { type = "json_object" };
 
+        // Recheck the live session consent after all network metadata probes and immediately
+        // before the first inference POST; revocation blocks this request without dispatch.
+        EnsureSessionConsent();
         using var message = new HttpRequestMessage(HttpMethod.Post, "chat/completions");
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         message.Content = new StringContent(
