@@ -673,7 +673,7 @@
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="Google Cloud billing diagnostic" FontSize="19"
                                                    FontWeight="SemiBold" />
-                                        <TextBlock Text="Optionally authorize a Google Cloud Desktop OAuth client with the Cloud Billing read-only scope. The refresh token is stored in Windows Credential Manager; access tokens are used transiently."
+                                        <TextBlock Text="Optionally authorize a Google Cloud Desktop OAuth client. The app requests Cloud Billing read-only plus the broad Cloud Platform read-only OAuth scope needed to look up the Gemini API key's owner project and read its metadata. The Google identity needs API Keys lookup and project-read permissions. The refresh token is stored in Windows Credential Manager; access tokens are used transiently."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <HyperlinkButton Content="Create a Google OAuth Desktop app client"
                                                         NavigateUri="https://console.cloud.google.com/auth/clients"
@@ -692,6 +692,18 @@
                                         <TextBlock x:Name="GoogleCloudBillingConnectionStatus"
                                                    Text="Not connected"
                                                    TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Gemini project binding"
+                                                   FontWeight="SemiBold" />
+                                        <TextBlock Text="The connected Gemini API key is sent to Google's API Keys lookup endpoint over HTTPS in the documented keyString query parameter. The Google Cloud OAuth account must be able to look up that key and read its project metadata and billing status."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <Button x:Name="VerifyGoogleCloudGeminiProjectButton"
+                                                Content="Verify Gemini key project and billing"
+                                                Click="OnVerifyGoogleCloudGeminiProjectClick"
+                                                HorizontalAlignment="Left"
+                                                IsEnabled="False" />
+                                        <TextBlock x:Name="GoogleCloudGeminiProjectVerificationText"
+                                                   Text="No Gemini project verified"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
                                         <TextBlock Text="Inspect one project"
                                                    FontWeight="SemiBold" />
                                         <TextBox x:Name="GoogleCloudProjectIdBox"
@@ -706,7 +718,7 @@
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
                                                  Title="Diagnostic only — no inference authorization"
-                                                 Message="The project ID is entered by you; the app cannot prove it belongs to the connected Gemini API key. Billing status is not quota usage or model pricing. Gemini entitlement, billing state, and remaining free quota stay Unknown, so inference remains blocked." />
+                                                 Message="The connected Gemini API key is resolved to its owning Google Cloud project using the official API Keys lookup API. This billing diagnostic is read-only. Billing state does not establish Gemini Free-tier entitlement, exact model price, or remaining model-specific quota; Gemini inference remains blocked." />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>

@@ -25,6 +25,8 @@ public sealed class OrchestratorRuntime : IDisposable
     private readonly JsonlOperationalLogger _operationalLogger;
     private readonly GoogleCloudOAuthDesktopClient _googleCloudOAuth;
     private readonly GoogleCloudProjectBillingReader _googleCloudBillingReader;
+    private readonly GoogleCloudApiKeyProjectReader _googleCloudApiKeyProjectReader;
+    private readonly GoogleCloudProjectIdentityReader _googleCloudProjectIdentityReader;
     private readonly GitHubAppDeviceFlowClient _githubAppDeviceFlow;
     private readonly GitHubAppTokenLifecycleService _githubAppTokens;
     private readonly GitHubAppRepositoryClient _githubAppRepositoryClient;
@@ -45,6 +47,9 @@ public sealed class OrchestratorRuntime : IDisposable
         OpenRouterProviderCandidateCatalog openRouterCandidateCatalog,
         GoogleCloudBillingConnectionService googleCloudBillingConnection,
         GoogleCloudOAuthDesktopClient googleCloudOAuth, GoogleCloudProjectBillingReader googleCloudBillingReader,
+        GoogleCloudApiKeyProjectReader googleCloudApiKeyProjectReader,
+        GoogleCloudProjectIdentityReader googleCloudProjectIdentityReader,
+        GoogleCloudGeminiProjectVerificationService geminiProjectVerification,
         JsonlOperationalLogger operationalLogger,
         ProviderAccountConnectionService? githubCopilotAccountConnection,
         GitHubAppConnectionService githubAppConnection,
@@ -91,8 +96,11 @@ public sealed class OrchestratorRuntime : IDisposable
         OpenRouterProvider = openRouterProvider;
         OpenRouterCandidateCatalog = openRouterCandidateCatalog;
         GoogleCloudBillingConnection = googleCloudBillingConnection;
+        GeminiProjectVerification = geminiProjectVerification;
         _googleCloudOAuth = googleCloudOAuth;
         _googleCloudBillingReader = googleCloudBillingReader;
+        _googleCloudApiKeyProjectReader = googleCloudApiKeyProjectReader;
+        _googleCloudProjectIdentityReader = googleCloudProjectIdentityReader;
         GitHubAppConnection = githubAppConnection;
         _githubAppDeviceFlow = githubAppDeviceFlow;
         _githubAppTokens = new GitHubAppTokenLifecycleService(accounts, secrets, githubAppDeviceFlow);
@@ -147,6 +155,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public OpenRouterProvider OpenRouterProvider { get; }
     public OpenRouterProviderCandidateCatalog OpenRouterCandidateCatalog { get; }
     public GoogleCloudBillingConnectionService GoogleCloudBillingConnection { get; }
+    public GoogleCloudGeminiProjectVerificationService GeminiProjectVerification { get; }
     public IOperationalLogger OperationalLogger { get; }
     public GitHubCopilotQuotaReader CopilotQuota { get; } = new();
 
@@ -215,8 +224,13 @@ public sealed class OrchestratorRuntime : IDisposable
             var deepSeekApiConnection = new DeepSeekApiConnectionService(accounts, secrets);
             var googleCloudOAuth = new GoogleCloudOAuthDesktopClient();
             var googleCloudBillingReader = new GoogleCloudProjectBillingReader();
+            var googleCloudApiKeyProjectReader = new GoogleCloudApiKeyProjectReader();
+            var googleCloudProjectIdentityReader = new GoogleCloudProjectIdentityReader();
             var googleCloudBillingConnection = new GoogleCloudBillingConnectionService(
                 accounts, secrets, googleCloudOAuth, googleCloudBillingReader);
+            var geminiProjectVerification = new GoogleCloudGeminiProjectVerificationService(
+                geminiDeveloperApiConnection, googleCloudBillingConnection, secrets,
+                googleCloudApiKeyProjectReader, googleCloudProjectIdentityReader, googleCloudBillingReader);
             var githubAppDeviceFlow = new GitHubAppDeviceFlowClient();
             var githubAppConnection = new GitHubAppConnectionService(accounts, secrets, githubAppDeviceFlow);
             var githubAppRepositoryClient = new GitHubAppRepositoryClient();
@@ -274,7 +288,8 @@ public sealed class OrchestratorRuntime : IDisposable
                 geminiDeveloperApiConnection, openAiApiConnection, anthropicApiConnection, deepSeekApiConnection,
                 openRouterApiConnection, openRouterProvider, openRouterCandidateCatalog,
                 googleCloudBillingConnection, googleCloudOAuth,
-                googleCloudBillingReader, operationalLogger, copilotConnection,
+                googleCloudBillingReader, googleCloudApiKeyProjectReader, googleCloudProjectIdentityReader,
+                geminiProjectVerification, operationalLogger, copilotConnection,
                 githubAppConnection, githubAppDeviceFlow, githubAppRepositoryClient, githubRepositorySelectionStore,
                 gitCommandRunner, dotnetTestRunner, Path.Combine(root, "Workspaces", "GitHub"));
             try
@@ -307,6 +322,8 @@ public sealed class OrchestratorRuntime : IDisposable
             OpenRouterProvider.Dispose();
             _googleCloudOAuth.Dispose();
             _googleCloudBillingReader.Dispose();
+            _googleCloudApiKeyProjectReader.Dispose();
+            _googleCloudProjectIdentityReader.Dispose();
             _githubAppTokens.Dispose();
             _githubAppRepositoryClient.Dispose();
             _githubAppDeviceFlow.Dispose();
