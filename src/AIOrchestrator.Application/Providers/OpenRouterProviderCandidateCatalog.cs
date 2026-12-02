@@ -28,6 +28,7 @@ public sealed class OpenRouterProviderCandidateCatalog : IProviderCandidateCatal
         _openRouter = openRouter ?? throw new ArgumentNullException(nameof(openRouter));
         _accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
         _credentialAvailability = credentialAvailability ?? throw new ArgumentNullException(nameof(credentialAvailability));
+        _openRouter.SetSessionConsentCheck(() => IsSessionConsentEnabled);
     }
 
     public bool IsSessionConsentEnabled => Volatile.Read(ref _sessionConsent) == 1;
