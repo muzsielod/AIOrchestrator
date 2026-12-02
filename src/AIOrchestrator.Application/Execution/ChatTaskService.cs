@@ -66,11 +66,17 @@ public sealed class ChatTaskService
         return candidates
             .Where(candidate => candidate.UserEnabled &&
                 candidate.Health == ProviderHealth.Available &&
-                candidate.Model.CostClass == CostClass.FreeVerified &&
                 candidate.Model.Capabilities.TextInput &&
-                candidate.Model.Capabilities.TextOutput)
+                candidate.Model.Capabilities.TextOutput &&
+                (candidate.Model.CostClass == CostClass.FreeVerified ||
+                 candidate.Model.CostClass == CostClass.FreeTierWithLimits &&
+                 candidate.QuotaEvidence?.Confidence == QuotaConfidence.Verified &&
+                 candidate.QuotaEvidence.RemainingQuota is > 0 &&
+                 candidate.QuotaEvidence.ObservedAt <= DateTimeOffset.UtcNow &&
+                 DateTimeOffset.UtcNow - candidate.QuotaEvidence.ObservedAt <= TimeSpan.FromMinutes(5)))
             .Select(candidate => candidate.Model)
-            .OrderBy(model => model.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(model => model.ProviderId == "ollama-local" ? 0 : 1)
+            .ThenBy(model => model.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
 
@@ -81,7 +87,7 @@ public sealed class ChatTaskService
         IReadOnlyList<ChatFileAttachment>? attachments = null)
     {
         if (string.IsNullOrWhiteSpace(modelId) || modelId.Length > 256)
-            throw new ArgumentException("Select a valid installed local model.", nameof(modelId));
+            throw new ArgumentException("Select a model currently eligible for FreeOnly routing.", nameof(modelId));
         ArgumentNullException.ThrowIfNull(history);
         if (string.IsNullOrWhiteSpace(userMessage) ||
             userMessage.Length > MaximumUserMessageCharacters)
