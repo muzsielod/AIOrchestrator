@@ -31,7 +31,7 @@ A local Ollama 429 is converted into a host-owned wait suggestion; the applicati
 
 ## Current provider availability
 
-The shared failover mechanism is adapter-agnostic, but the current desktop runtime registers Ollama as its generic inference provider. OpenAI, Anthropic and DeepSeek connections provide read-only model discovery or diagnostics, not generic inference adapters. Gemini generation remains outside this router, one-use approval-gated, and Unknown cost.
+The shared failover mechanism is adapter-agnostic. The current desktop runtime registers Ollama as its local inference provider and OpenRouter as an account-bound cloud adapter; OpenRouter is reachable only through the explicit chat primary/fallback selection described above. OpenAI, Anthropic and DeepSeek connections provide read-only model discovery or diagnostics, not generic inference adapters. Gemini generation remains outside this router, one-use approval-gated, and Unknown cost.
 
 OpenRouter is the only cloud fallback currently enabled, and only through the explicit chat fallback control described above. OpenAI, Anthropic, DeepSeek and Gemini are not generic inference fallback candidates; their separate diagnostic or approval-gated routes remain outside this path. Any broader cloud fallback requires its own provider-specific account, entitlement, billing, price, quota, credential, privacy and dispatch review. This feature does not change billing settings, create credits, infer free entitlement, or bypass Gemini/OpenAI approval.
 
