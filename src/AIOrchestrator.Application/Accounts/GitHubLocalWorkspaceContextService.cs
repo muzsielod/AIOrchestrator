@@ -188,8 +188,8 @@ public sealed partial class GitHubLocalWorkspaceService
                                     segment.Equals(".ssh", StringComparison.OrdinalIgnoreCase) ||
                                     segment.Equals(".aws", StringComparison.OrdinalIgnoreCase) ||
                                     segment.Equals(".azure", StringComparison.OrdinalIgnoreCase) ||
-                                    segment.Equals("secrets", StringComparison.OrdinalIgnoreCase) ||
-                                    segment.Equals("credentials", StringComparison.OrdinalIgnoreCase)))
+                                    segment.Contains("secret", StringComparison.OrdinalIgnoreCase) ||
+                                    segment.Contains("credential", StringComparison.OrdinalIgnoreCase)))
             return true;
 
         var fileName = segments[^1];
@@ -204,8 +204,10 @@ public sealed partial class GitHubLocalWorkspaceService
             lower.Contains("apikey", StringComparison.Ordinal) ||
             lower.Contains("access_token", StringComparison.Ordinal) ||
             lower.Contains("refresh_token", StringComparison.Ordinal) ||
+            lower is "token" or "token.txt" or "tokens.json" or "token_store.json" ||
             (lower.StartsWith("appsettings", StringComparison.Ordinal) && lower.EndsWith(".json", StringComparison.Ordinal)) ||
-            lower.EndsWith(".secrets.json", StringComparison.Ordinal))
+            lower.EndsWith(".secrets.json", StringComparison.Ordinal) ||
+            lower.EndsWith(".local.json", StringComparison.Ordinal))
             return true;
 
         var extension = Path.GetExtension(fileName);
@@ -216,7 +218,10 @@ public sealed partial class GitHubLocalWorkspaceService
                extension.Equals(".p8", StringComparison.OrdinalIgnoreCase) ||
                extension.Equals(".jks", StringComparison.OrdinalIgnoreCase) ||
                extension.Equals(".keystore", StringComparison.OrdinalIgnoreCase) ||
-               extension.Equals(".kdbx", StringComparison.OrdinalIgnoreCase);
+               extension.Equals(".kdbx", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".crt", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".cer", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".der", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string FormatPromptContext(
