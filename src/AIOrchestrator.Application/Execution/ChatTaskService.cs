@@ -4,6 +4,7 @@ using AIOrchestrator.Application.Providers;
 using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Core.Routing;
+using AIOrchestrator.Infrastructure.Providers;
 
 namespace AIOrchestrator.Application.Execution;
 
@@ -17,7 +18,13 @@ public sealed record ChatFileAttachment(string FileName, string Content);
 /// Result from the strict chat response protocol. A wait suggestion is data only; the host
 /// must bind it to a task and obtain explicit user approval before scheduling anything.
 /// </summary>
-public sealed record ChatTaskResponse(string Text, LlmWaitSuggestion? WaitSuggestion, bool IsStructured, WaitReason? WaitReason = null);
+public sealed record ChatTaskResponse(
+    string Text,
+    LlmWaitSuggestion? WaitSuggestion,
+    bool IsStructured,
+    WaitReason? WaitReason = null,
+    string? ProviderId = null,
+    string? ModelId = null);
 
 /// <summary>
 /// Provides the local-first chat/task surface. Requests are constrained to the exact selected
@@ -150,20 +157,44 @@ public sealed class ChatTaskService
     public async Task<ChatTaskResponse> ExecuteAsync(
         ProviderRequest request,
         CancellationToken cancellationToken,
-        string? requiredProviderId = null)
+        string? requiredProviderId = null,
+        string? automaticFallbackProviderId = null,
+        string? automaticFallbackModelId = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!request.JsonMode)
             throw new ArgumentException("Chat requests must enable the structured JSON response mode.", nameof(request));
 
         var selectedProviderId = requiredProviderId ?? "ollama-local";
+        var hasFallbackProvider = !string.IsNullOrWhiteSpace(automaticFallbackProviderId);
+        var hasFallbackModel = !string.IsNullOrWhiteSpace(automaticFallbackModelId);
+        if (hasFallbackProvider != hasFallbackModel)
+            throw new ArgumentException("An automatic fallback requires both an exact provider ID and model ID.");
+        if (hasFallbackProvider &&
+            (!string.Equals(selectedProviderId, "ollama-local", StringComparison.Ordinal) ||
+             !string.Equals(automaticFallbackProviderId, OpenRouterProvider.ProviderIdValue, StringComparison.Ordinal) ||
+             !automaticFallbackModelId!.EndsWith(":free", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(automaticFallbackModelId, "openrouter/free", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(automaticFallbackModelId, request.ModelId, StringComparison.Ordinal)))
+            throw new UnauthorizedAccessException(
+                "Automatic chat fallback is limited to one explicitly selected OpenRouter :free model for a local Ollama primary route.");
+
+        string? invokedProviderId = null;
+        string? invokedModelId = null;
         try
         {
             var output = new StringBuilder();
             await foreach (var chunk in _tasks.StreamAsync(
                 ChatRequirements, request, UsagePolicyMode.FreeOnly, cancellationToken,
                 requiredModelId: request.ModelId,
-                requiredProviderId: selectedProviderId)
+                requiredProviderId: selectedProviderId,
+                automaticFallbackModelId: automaticFallbackModelId,
+                automaticFallbackProviderId: automaticFallbackProviderId,
+                onRouteSucceeded: (providerId, modelId) =>
+                {
+                    invokedProviderId = providerId;
+                    invokedModelId = modelId;
+                })
                 .WithCancellation(cancellationToken).ConfigureAwait(false))
             {
                 if (chunk is null || output.Length > MaximumResponseCharacters - chunk.Length)
@@ -171,7 +202,11 @@ public sealed class ChatTaskService
                 output.Append(chunk);
             }
 
-            var response = ChatTaskProtocol.ParseResponse(output.ToString());
+            var response = ChatTaskProtocol.ParseResponse(output.ToString()) with
+            {
+                ProviderId = invokedProviderId,
+                ModelId = invokedModelId
+            };
             if (response.WaitSuggestion is not null &&
                 !string.Equals(selectedProviderId, "ollama-local", StringComparison.Ordinal))
             {
@@ -186,7 +221,7 @@ public sealed class ChatTaskService
         }
         catch (ProviderInvocationException exception) when (
             exception.IsDeferrableRateLimit &&
-            !string.Equals(selectedProviderId, "ollama-local", StringComparison.Ordinal))
+            !string.Equals(exception.ProviderId, "ollama-local", StringComparison.Ordinal))
         {
             var delay = exception.RetryAfter ?? TimeSpan.FromMinutes(1);
             if (delay < WaitProposalService.MinimumDelay)
@@ -195,11 +230,12 @@ public sealed class ChatTaskService
                 delay = WaitProposalService.MaximumDelay;
 
             return new ChatTaskResponse(
-                $"The selected cloud provider returned HTTP 429. Wait at least {delay:g}, then retry manually. " +
-                "Cloud wait-queue dependency checks and checkpoint resumption are not enabled yet; no retry was scheduled.",
+                $"Provider '{exception.ProviderId}' returned HTTP 429. Wait at least {delay:g}, then retry manually. " +
+                "A cloud rate limit never triggers cross-provider fallback or an automatic retry. Cloud checkpoint resumption is not enabled; no retry was scheduled.",
                 null,
                 IsStructured: false,
-                WaitReason.ProviderRateLimit);
+                WaitReason.ProviderRateLimit,
+                ProviderId: exception.ProviderId);
         }
         catch (ProviderInvocationException exception) when (exception.IsDeferrableRateLimit)
         {
