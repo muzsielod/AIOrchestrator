@@ -15,6 +15,16 @@ namespace AIOrchestrator.Core.Tests.Application;
 public sealed class ChatTaskServiceTests
 {
     [Fact]
+    public async Task OllamaHealthRateLimitIsNotCollapsedIntoGenericUnavailableState()
+    {
+        using var provider = new OllamaLocalProvider(new HealthStatusHandler(HttpStatusCode.TooManyRequests));
+
+        var status = await provider.CheckHealthAsync(CancellationToken.None);
+
+        Assert.Equal(ProviderHealth.RateLimited, status.Health);
+    }
+
+    [Fact]
     public async Task ExposesOnlyAvailableVerifiedFreeLocalTextModelsAndUsesSelectedModelInJsonMode()
     {
         var handler = new ChatHandler();
@@ -234,6 +244,13 @@ public sealed class ChatTaskServiceTests
                 "The test cloud provider returned a rate limit.",
                 TimeSpan.FromSeconds(45));
         }
+    }
+
+    private sealed class HealthStatusHandler(HttpStatusCode status) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(status));
     }
 
     private sealed class ChatHandler(
