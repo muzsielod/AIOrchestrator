@@ -44,6 +44,7 @@ public sealed class OpenRouterProviderTests
                 "completion": "0",
                 "request": "0"
               },
+              "supported_parameters": ["max_tokens"],
               "context_length": 8192
             },
             {
@@ -76,6 +77,7 @@ public sealed class OpenRouterProviderTests
                   "completion": "0",
                   "request": "0"
                 },
+                "supported_parameters": ["max_tokens"],
                 "status": 0
               },
               {
@@ -163,7 +165,7 @@ public sealed class OpenRouterProviderTests
             await foreach (var chunk in provider.StreamAsync(request, account, CancellationToken.None))
                 chunks.Add(chunk);
 
-            Assert.Equal(["hello"], chunks);
+            Assert.Equal(new[] { "hello" }, chunks);
             var post = Assert.Single(handler.Requests.Where(item => item.Method == HttpMethod.Post));
             using var body = JsonDocument.Parse(post.Body);
             var root = body.RootElement;
@@ -172,7 +174,7 @@ public sealed class OpenRouterProviderTests
             Assert.Equal("provider-a", Assert.Single(upstream.GetProperty("only").EnumerateArray()).GetString());
             Assert.False(upstream.GetProperty("allow_fallbacks").GetBoolean());
             Assert.Equal("json_object", root.GetProperty("response_format").GetProperty("type").GetString());
-            Assert.DoesNotContain("openrouter/free", post.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("openrouter/free", post.Body);
         }
     }
 
