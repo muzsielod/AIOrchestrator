@@ -26,7 +26,8 @@ public sealed class LocalCheckpointTaskExecutor : ICheckpointTaskExecutor
         var task = LocalTaskCheckpointService.Deserialize(checkpoint, taskId);
         var output = new StringBuilder();
         await foreach (var chunk in _tasks.StreamAsync(task.Requirements, task.Request,
-            task.Policy, cancellationToken, requiredModelId: task.Request.ModelId)
+            task.Policy, cancellationToken, requiredModelId: task.Request.ModelId,
+            requiredProviderId: "ollama-local")
             .WithCancellation(cancellationToken).ConfigureAwait(false))
         {
             if (chunk is null || output.Length > MaximumResultCharacters - chunk.Length)
