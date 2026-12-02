@@ -45,6 +45,8 @@ public sealed class OpenRouterTaskCheckpointService
             !string.Equals(account.ProviderId, OpenRouterProvider.ProviderIdValue, StringComparison.Ordinal) ||
             account.AuthenticationKind != ProviderAuthKind.ApiKey ||
             account.ConnectionState != ProviderConnectionState.Connected ||
+            account.Entitlement != EntitlementState.Free ||
+            account.Billing != BillingState.FreeAllowance ||
             string.IsNullOrWhiteSpace(account.SecretReferenceId) ||
             account.SecretReferenceId.Length > 256 ||
             account.SecretReferenceId.Any(char.IsControl))
@@ -53,8 +55,9 @@ public sealed class OpenRouterTaskCheckpointService
             request.ModelId.Equals("openrouter/free", StringComparison.OrdinalIgnoreCase))
             throw new UnauthorizedAccessException("Only the exact selected OpenRouter :free model can be checkpointed.");
         if (requirements.NeedsImages || requirements.NeedsFileInput || requirements.NeedsToolCalling ||
-            request.AttachmentIds is null || request.AttachmentIds.Count != 0)
-            throw new InvalidOperationException("OpenRouter retry checkpoints support text-only requests without attachment IDs.");
+            request.AttachmentIds is null || request.AttachmentIds.Count != 0 ||
+            !request.JsonMode)
+            throw new InvalidOperationException("OpenRouter retry checkpoints support structured text-only requests without attachment IDs.");
         if (string.IsNullOrWhiteSpace(request.UserPrompt) ||
             request.UserPrompt.Length > MaximumPromptCharacters ||
             (request.SystemPrompt?.Length ?? 0) > 32_768 ||
@@ -137,7 +140,8 @@ public sealed class OpenRouterTaskCheckpointService
             checkpoint.Request.SystemPrompt.Length > 32_768 ||
             checkpoint.Request.MaxOutputTokens is not int outputTokens || outputTokens is < 1 or > 8192 ||
             checkpoint.Request.AttachmentIds is null ||
-            checkpoint.Request.AttachmentIds.Count != 0)
+            checkpoint.Request.AttachmentIds.Count != 0 ||
+            !checkpoint.Request.JsonMode)
             throw new ResumeRequiresAttentionException("The OpenRouter checkpoint identity, account binding, or FreeOnly policy is invalid.");
 
         if (checkpoint.Requirements.NeedsImages ||
