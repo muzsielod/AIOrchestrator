@@ -43,7 +43,7 @@ public sealed class GoogleCloudGeminiProjectVerificationServiceTests
         Assert.Equal("actual-gemini-project", result.ProjectId);
         Assert.True(result.BillingEnabled);
         Assert.Equal(GeminiQuotaConfidence.Unknown, result.QuotaConfidence);
-        Assert.Contains("AI Studio", result.QuotaExplanation, StringComparison.Ordinal);
+        Assert.Contains("AI Studio", result.QuotaExplanation);
 
         var persistedGemini = await accounts.GetAsync(gemini.Account.AccountId, CancellationToken.None);
         Assert.NotNull(persistedGemini);

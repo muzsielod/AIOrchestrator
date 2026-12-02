@@ -22,7 +22,7 @@ public sealed class GoogleCloudGeminiProjectReadersTests
         Assert.Equal("apikeys.googleapis.com", handler.LastRequest.RequestUri!.Host);
         Assert.Equal("/v2/keys:lookupKey", handler.LastRequest.RequestUri.AbsolutePath);
         var query = handler.LastRequest.RequestUri.Query;
-        Assert.StartsWith("?keyString=", query, StringComparison.Ordinal);
+        Assert.True(query.StartsWith("?keyString=", StringComparison.Ordinal));
         Assert.Equal(apiKey, Uri.UnescapeDataString(query["?keyString=".Length..]));
         Assert.Equal("Bearer", handler.LastRequest.Headers.Authorization!.Scheme);
         Assert.Equal("access-token", handler.LastRequest.Headers.Authorization.Parameter);

@@ -673,7 +673,7 @@
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="Google Cloud billing diagnostic" FontSize="19"
                                                    FontWeight="SemiBold" />
-                                        <TextBlock Text="Optionally authorize a Google Cloud Desktop OAuth client with the Cloud Billing read-only scope. The refresh token is stored in Windows Credential Manager; access tokens are used transiently."
+                                        <TextBlock Text="Optionally authorize a Google Cloud Desktop OAuth client. The app requests Cloud Billing read-only plus the broad Cloud Platform read-only OAuth scope needed to look up the Gemini API key's owner project and read its metadata. The Google identity needs API Keys lookup and project-read permissions. The refresh token is stored in Windows Credential Manager; access tokens are used transiently."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <HyperlinkButton Content="Create a Google OAuth Desktop app client"
                                                         NavigateUri="https://console.cloud.google.com/auth/clients"
