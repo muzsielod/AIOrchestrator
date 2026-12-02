@@ -20,6 +20,8 @@
 
 ## Phase 2 — Provider connections
 - [x] Provider registry and capability model.
+- [x] OpenRouter normal API-key connection, read-only `/key` and `/models` inspection, strict `:free` model pricing allowlist, and account-wide daily free quota evidence; no management key or dynamic free-model alias is used (PR #49).
+- [x] Opt-in OpenRouter Free-tier chat streaming with session-only consent, explicit provider/model selection, current account/credential/quota/model revalidation, JSON-parameter filtering, and no paid-model substitution or retry (PR #49).
 - [x] Local Ollama adapter (loopback only; text streaming and JSON response mode).
 - [x] Google Gemini Developer API key connection and read-only model discovery; keys stored in Windows Credential Manager.
 - [x] Optional Google Cloud Desktop OAuth PKCE connection and read-only project billing diagnostic; project/key binding and free quota remain unverified.
@@ -43,9 +45,9 @@
 - [x] Concrete FreeOnly local Ollama checkpoint executor, DPAPI-protected result persistence, and structured LLM wait-suggestion integration.
 - [x] Chat-originated wait proposals are host-bound, explicitly confirmed, and replay the selected local model through the normal invocation gate.
 - [x] Deterministic FreeOnly routing plan with ranked verified-free fallback candidates; paid/unknown-cost candidates remain separate approval-only proposals (PR #45).
-- [x] Dispatch-safe provider fallback and rate-limit deferral primitives: advance only after proven pre-dispatch transient failures, stop on ambiguous outcomes/partial output, and surface HTTP 429 as a user-confirmed wait (PR #46).
+- [x] Dispatch-safe provider fallback and rate-limit handling: advance only after proven pre-dispatch transient failures, stop on ambiguous outcomes/partial output, and keep local HTTP 429 waits user-confirmed (PR #46); OpenRouter HTTP 429 is manual-retry guidance because cloud wait/resume is not yet supported.
 - [x] Account-bound cloud free-route eligibility enforced by routing and the last-mile invocation gate; quota evidence includes a provider-documented-source assertion, is bound to the exact account/provider/model and expires after five minutes, account validation expires after 24 hours, and connected accounts/credentials/provider health/model cost/capabilities are rechecked immediately before dispatch, and candidate origin and officially documented authentication method are matched against the registered provider adapter.
-- [ ] Runtime cloud-provider failover with safe pre-dispatch transient handling, rate-limit-aware deferral, and no retry of ambiguous post-dispatch requests. Cloud candidates remain unavailable until a supported inference adapter and positive verified-free eligibility are implemented.
+- [ ] Runtime cross-provider automatic cloud failover with safe pre-dispatch transient handling and rate-limit-aware deferral. An explicitly selected OpenRouter `:free` model is now available when session consent and all FreeOnly gates pass, but OpenRouter is not yet an automatic fallback from Ollama or another provider.
 - [x] Read-only usage and quota confidence dashboard with Copilot quota snapshot, explicit Gemini Unknown state, and no inference authorization.
 - [x] One-use explicit Gemini text-generation approval UI; request SHA-256 binds exact prompt/model/configuration, prompt remains session-memory-only, account/model are revalidated before one non-retried request; Gemini remains Unknown cost and requires AskBeforePaid (PR #40).
 
