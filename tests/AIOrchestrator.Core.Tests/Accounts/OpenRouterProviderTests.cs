@@ -137,7 +137,7 @@ public sealed class OpenRouterProviderTests
                 chunks.Add(chunk);
 
             Assert.Equal(new[] { "hello" }, chunks);
-            var post = Assert.Single(handler.Requests.Where(item => item.Method == HttpMethod.Post));
+            var post = Assert.Single(handler.Requests, item => item.Method == HttpMethod.Post);
             using var body = JsonDocument.Parse(post.Body);
             var root = body.RootElement;
             Assert.Equal("test-provider/model-name:free", root.GetProperty("model").GetString());
