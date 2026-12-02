@@ -53,6 +53,7 @@ public sealed partial class MainWindow : Window
         try
         {
             _runtime ??= OrchestratorRuntime.CreateForCurrentUser();
+            _runtime.OpenRouterCandidateCatalog.SetSessionConsent(OpenRouterCloudConsentBox.IsChecked == true);
             _runtime.WaitResumeWorker?.Start();
             RefreshBackupPanelState();
             await RefreshChatModelsAsync();
@@ -98,6 +99,7 @@ public sealed partial class MainWindow : Window
         if (tag == "providers") _ = RefreshDeepSeekProviderAsync();
         if (tag == "providers") _ = RefreshAnthropicProviderAsync();
         if (tag == "providers") _ = RefreshOpenAiProviderAsync();
+        if (tag == "providers") _ = RefreshOpenRouterProviderAsync();
         if (tag == "providers") _ = RefreshGeminiProviderAsync();
         if (tag == "providers") _ = RefreshGitHubAppAccountAsync();
         if (tag == "providers") _ = RefreshGoogleCloudBillingAccountAsync();
@@ -174,6 +176,19 @@ public sealed partial class MainWindow : Window
 
     private async void OnOpenAiDisconnectClick(object sender, RoutedEventArgs e) =>
         await DisconnectOpenAiAsync();
+
+    private async void OnOpenRouterConnectClick(object sender, RoutedEventArgs e) =>
+        await ConnectOpenRouterAsync();
+
+    private async void OnOpenRouterDisconnectClick(object sender, RoutedEventArgs e) =>
+        await DisconnectOpenRouterAsync();
+
+    private void OnOpenRouterCloudConsentChanged(object sender, RoutedEventArgs e)
+    {
+        if (_runtime is null) return;
+        _runtime.OpenRouterCandidateCatalog.SetSessionConsent(OpenRouterCloudConsentBox.IsChecked == true);
+        _ = RefreshChatModelsAsync();
+    }
 
     private async void OnAnthropicConnectClick(object sender, RoutedEventArgs e) =>
         await ConnectAnthropicAsync();
@@ -1484,6 +1499,142 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async Task ConnectOpenRouterAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        var apiKey = OpenRouterApiKeyBox.Password;
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            ShowError("OpenRouter API key required", "Paste an API key created in OpenRouter settings.");
+            return;
+        }
+
+        ConnectOpenRouterButton.IsEnabled = false;
+        OpenRouterConnectionStatus.Text =
+            "Validating the key, free-model daily allowance, exact :free models and provider endpoint price maps. No inference request will be sent…";
+        try
+        {
+            var result = await _runtime.OpenRouterApiConnection.ConnectAsync(apiKey, CancellationToken.None);
+            var quota = result.Inspection.KeyUsage;
+            OpenRouterConnectionStatus.Text = quota.IsFreeTier
+                ? $"Connected · Free-tier flag verified · daily free-model requests: {quota.RemainingFreeModelRequests:N0} remaining of {quota.FreeModelRequestLimit:N0}. Only :free models with zero-priced upstream endpoints are eligible."
+                : "Connected for inspection, but this key is not eligible for automatic FreeOnly routing. The provider did not report is_free_tier=true; entitlement and billing remain Unknown.";
+            DisconnectOpenRouterButton.IsEnabled = true;
+            DisplayOpenRouterModels(result.Inspection.Models);
+            await RefreshChatModelsAsync();
+        }
+        catch (Exception exception)
+        {
+            OpenRouterConnectionStatus.Text = "The key was not connected. No OpenRouter inference was sent.";
+            ShowError("OpenRouter connection failed", exception.Message);
+        }
+        finally
+        {
+            OpenRouterApiKeyBox.Password = string.Empty;
+            ConnectOpenRouterButton.IsEnabled = true;
+        }
+    }
+
+    private async Task RefreshOpenRouterProviderAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        try
+        {
+            var account = await _runtime.OpenRouterApiConnection.GetConnectedAccountAsync(CancellationToken.None);
+            if (account is null)
+            {
+                OpenRouterConnectionStatus.Text = "Not connected";
+                DisconnectOpenRouterButton.IsEnabled = false;
+                OpenRouterModelItems.Children.Clear();
+                return;
+            }
+
+            DisconnectOpenRouterButton.IsEnabled = true;
+            var inspection = await _runtime.OpenRouterApiConnection.InspectConnectedAccountAsync(CancellationToken.None);
+            if (inspection is null)
+            {
+                OpenRouterConnectionStatus.Text = "The account is no longer connected.";
+                return;
+            }
+
+            var quota = inspection.KeyUsage;
+            OpenRouterConnectionStatus.Text = quota.IsFreeTier
+                ? $"Credential validated · Free-tier flag verified · daily free-model requests: {quota.RemainingFreeModelRequests:N0} remaining of {quota.FreeModelRequestLimit:N0}."
+                : "Credential validated, but is_free_tier is false. This account is excluded from automatic FreeOnly routing; no entitlement or billing assumption is made.";
+            DisplayOpenRouterModels(inspection.Models);
+        }
+        catch (Exception exception)
+        {
+            OpenRouterConnectionStatus.Text =
+                "Could not refresh OpenRouter key, quota, or endpoint pricing metadata. Automatic routing remains blocked.";
+            ShowError("Could not refresh OpenRouter metadata", exception.Message);
+        }
+    }
+
+    private void DisplayOpenRouterModels(IReadOnlyList<ModelDescriptor> models)
+    {
+        OpenRouterModelItems.Children.Clear();
+        if (models.Count == 0)
+        {
+            OpenRouterModelItems.Children.Add(new TextBlock
+            {
+                Text = "No exact :free text models with fully zero-priced upstream endpoints were verified.",
+                Opacity = 0.7,
+                TextWrapping = TextWrapping.Wrap
+            });
+            return;
+        }
+
+        foreach (var model in models)
+        {
+            OpenRouterModelItems.Children.Add(new TextBlock
+            {
+                Text = $"{model.ModelId} · {model.Capabilities.ContextWindowTokens?.ToString("N0") ?? "context unknown"} tokens · model and allowlisted upstream prices verified as zero",
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.8
+            });
+        }
+    }
+
+    private async Task DisconnectOpenRouterAsync()
+    {
+        if (_runtime is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Disconnect OpenRouter?",
+            Content = "The saved API key will be deleted from Windows Credential Manager and its account metadata removed. This does not revoke the key in OpenRouter settings.",
+            PrimaryButtonText = "Disconnect",
+            CloseButtonText = "Keep connected",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        DisconnectOpenRouterButton.IsEnabled = false;
+        try
+        {
+            await _runtime.OpenRouterApiConnection.DisconnectAsync(CancellationToken.None);
+            OpenRouterConnectionStatus.Text = "Not connected";
+            OpenRouterModelItems.Children.Clear();
+            await RefreshChatModelsAsync();
+        }
+        catch (Exception exception)
+        {
+            DisconnectOpenRouterButton.IsEnabled = true;
+            ShowError("Could not disconnect OpenRouter", exception.Message);
+        }
+    }
+
     private async Task ConnectGeminiAsync()
     {
         if (_runtime is null)
@@ -2031,9 +2182,11 @@ public sealed partial class MainWindow : Window
             var preferred = ChatModelSelector.Items.OfType<ComboBoxItem>()
                 .FirstOrDefault(item => string.Equals(item.Tag?.ToString(), selectedModel, StringComparison.Ordinal));
             ChatModelSelector.SelectedItem = preferred ?? ChatModelSelector.Items.OfType<ComboBoxItem>().FirstOrDefault();
+            var localCount = models.Count(model => string.Equals(model.ProviderId, "ollama-local", StringComparison.Ordinal));
+            var cloudCount = models.Count(model => string.Equals(model.ProviderId, OpenRouterApiConnectionService.ProviderId, StringComparison.Ordinal));
             ChatAvailabilityText.Text = models.Count == 0
-                ? "No eligible local text model is available. Start Ollama and install a text model, then refresh. The app will not download models or switch to a cloud provider."
-                : $"{models.Count} installed local model(s) available. Chat requests use FreeOnly routing and the selected model.";
+                ? "No eligible models are available. Start Ollama and install a local model, or connect an eligible OpenRouter Free-tier account and enable cloud consent for this session."
+                : $"{localCount} local model(s) and {cloudCount} verified OpenRouter Free-tier model(s) available. Requests use FreeOnly routing; cloud prompts are sent only when you enabled session consent and selected an OpenRouter model.";
         }
         catch (Exception exception)
         {
