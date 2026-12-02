@@ -150,18 +150,21 @@ public sealed class ChatTaskService
 
     public async Task<ChatTaskResponse> ExecuteAsync(
         ProviderRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? requiredProviderId = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!request.JsonMode)
             throw new ArgumentException("Chat requests must enable the structured JSON response mode.", nameof(request));
 
+        var selectedProviderId = requiredProviderId ?? "ollama-local";
         try
         {
             var output = new StringBuilder();
             await foreach (var chunk in _tasks.StreamAsync(
                 ChatRequirements, request, UsagePolicyMode.FreeOnly, cancellationToken,
-                requiredModelId: request.ModelId)
+                requiredModelId: request.ModelId,
+                requiredProviderId: selectedProviderId)
                 .WithCancellation(cancellationToken).ConfigureAwait(false))
             {
                 if (chunk is null || output.Length > MaximumResponseCharacters - chunk.Length)
@@ -169,7 +172,35 @@ public sealed class ChatTaskService
                 output.Append(chunk);
             }
 
-            return ChatTaskProtocol.ParseResponse(output.ToString());
+            var response = ChatTaskProtocol.ParseResponse(output.ToString());
+            if (response.WaitSuggestion is not null &&
+                !string.Equals(selectedProviderId, "ollama-local", StringComparison.Ordinal))
+            {
+                return new ChatTaskResponse(
+                    $"The selected cloud provider suggested waiting {response.WaitSuggestion.SuggestedDelay:g}. " +
+                    "Cloud task checkpoint/resume is not enabled yet, so no automatic retry was scheduled. Retry manually after rechecking the provider and Free-tier allowance.",
+                    null,
+                    IsStructured: false);
+            }
+
+            return response;
+        }
+        catch (ProviderInvocationException exception) when (
+            exception.IsDeferrableRateLimit &&
+            !string.Equals(selectedProviderId, "ollama-local", StringComparison.Ordinal))
+        {
+            var delay = exception.RetryAfter ?? TimeSpan.FromMinutes(1);
+            if (delay < WaitProposalService.MinimumDelay)
+                delay = WaitProposalService.MinimumDelay;
+            if (delay > WaitProposalService.MaximumDelay)
+                delay = WaitProposalService.MaximumDelay;
+
+            return new ChatTaskResponse(
+                $"The selected cloud provider returned HTTP 429. Wait at least {delay:g}, then retry manually. " +
+                "Cloud wait-queue dependency checks and checkpoint resumption are not enabled yet; no retry was scheduled.",
+                null,
+                IsStructured: false,
+                WaitReason.ProviderRateLimit);
         }
         catch (ProviderInvocationException exception) when (exception.IsDeferrableRateLimit)
         {
