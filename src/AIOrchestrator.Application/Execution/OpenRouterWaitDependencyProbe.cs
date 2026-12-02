@@ -3,6 +3,7 @@ using System.Text;
 using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Core.Providers;
+using AIOrchestrator.Core.Security;
 using AIOrchestrator.Infrastructure.Providers;
 
 namespace AIOrchestrator.Application.Execution;
