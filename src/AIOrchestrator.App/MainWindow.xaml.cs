@@ -2585,12 +2585,17 @@ public sealed partial class MainWindow : Window
                 AddChatMessage("Assistant · wait suggestion", display);
                 AddTranscriptEntry("assistant", display);
 
+                var checkpointRequest = response.ModelId is not null
+                    ? request with { ModelId = response.ModelId }
+                    : request;
                 var accepted = await PresentLlmWaitSuggestionAsync(
-                    taskId, requirements, request, UsagePolicyMode.FreeOnly,
-                    waitReason, suggestion, CancellationToken.None);
+                    taskId, requirements, checkpointRequest, UsagePolicyMode.FreeOnly,
+                    waitReason, suggestion, CancellationToken.None, response);
 
                 var decision = accepted
-                    ? "The wait was saved. The app will recheck the selected local model at the scheduled time."
+                    ? string.Equals(response.ProviderId, OpenRouterProvider.ProviderIdValue, StringComparison.Ordinal)
+                        ? "The one-time OpenRouter retry was saved. The exact account, credential, Free-tier allowance and model will be rechecked before it is sent; session cloud consent must be enabled."
+                        : "The wait was saved. The app will recheck the selected local model at the scheduled time."
                     : "No retry was scheduled. The suggestion did not trigger an action.";
                 AddChatMessage("Orchestrator", decision);
                 AddTranscriptEntry("assistant", decision);
@@ -2605,7 +2610,8 @@ public sealed partial class MainWindow : Window
                 AddTranscriptEntry("assistant", answer);
             }
 
-            var usedFallback = response.ProviderId is not null &&
+            var usedFallback = response.WaitSuggestion is null &&
+                response.ProviderId is not null &&
                 !string.Equals(response.ProviderId, primaryProviderId, StringComparison.Ordinal);
             if (usedFallback)
             {
@@ -2712,14 +2718,29 @@ public sealed partial class MainWindow : Window
                 Message = "The file contents will be retained inside a Windows DPAPI CurrentUser-protected checkpoint so the task can resume. They are not written as plaintext to SQLite or operational logs. Avoid attaching secrets."
             });
         }
+        var isOpenRouterWait = proposal.DependencyId.StartsWith(
+            OpenRouterWaitDependencyProbe.DependencyPrefix, StringComparison.Ordinal);
         content.Children.Add(new TextBlock
         {
             Text = _runtime.WaitResumeWorker is null
                 ? "The wait will be stored, but automatic replay is disabled because no safe dependency probe and executor are configured."
-                : "At the due time, the app rechecks the local Ollama daemon and model. If available, it replays the protected task through FreeOnly routing. If the check or replay is unsafe, the task moves to Needs Attention. The model's suggested time is not proof of availability.",
+                : isOpenRouterWait
+                    ? "At the due time, the app rechecks the exact OpenRouter account, credential reference, Free-tier key allowance, current model price/capabilities and exact :free model quota. If all checks pass and session cloud consent is enabled, one retry is sent through FreeOnly routing. If consent is off, the wait moves to Needs Attention until you re-enable consent and explicitly requeue it."
+                    : "At the due time, the app rechecks the local Ollama daemon and model. If available, it replays the protected task through FreeOnly routing. If the check or replay is unsafe, the task moves to Needs Attention. The model's suggested time is not proof of availability.",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.75
         });
+        if (isOpenRouterWait)
+        {
+            content.Children.Add(new InfoBar
+            {
+                IsOpen = true,
+                IsClosable = false,
+                Severity = InfoBarSeverity.Warning,
+                Title = "One cloud retry is authorized only by this confirmation",
+                Message = "The protected prompt, conversation context and any attached text will be sent to OpenRouter and its selected upstream again if the exact account/model FreeOnly checks pass. No other model or paid route will be substituted. A second HTTP 429 stops automatic retry."
+            });
+        }
 
         var dialog = new ContentDialog
         {
@@ -2759,7 +2780,8 @@ public sealed partial class MainWindow : Window
     public async Task<bool> PresentLlmWaitSuggestionAsync(
         Guid taskId, TaskRequirements requirements, ProviderRequest request,
         UsagePolicyMode policy, WaitReason reason, LlmWaitSuggestion suggestion,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ChatTaskResponse? response = null)
     {
         if (_runtime is null)
         {
@@ -2770,8 +2792,31 @@ public sealed partial class MainWindow : Window
         string? checkpointReference = null;
         try
         {
-            var proposal = await _runtime.LocalTaskCheckpoints.CreateWaitProposalAsync(
-                taskId, requirements, request, policy, reason, suggestion, cancellationToken);
+            WaitProposal proposal;
+            if (string.Equals(response?.ProviderId, OpenRouterProvider.ProviderIdValue, StringComparison.Ordinal))
+            {
+                if (response.ProviderAccountId is not Guid accountId ||
+                    string.IsNullOrWhiteSpace(response.CredentialReferenceId) ||
+                    response.ModelId is null ||
+                    !OpenRouterProvider.IsEligibleFreeModelId(response.ModelId))
+                    throw new UnauthorizedAccessException("The rate-limited OpenRouter route did not provide a complete exact account/model binding.");
+
+                var account = await _runtime.Accounts.GetAsync(accountId, cancellationToken).ConfigureAwait(false);
+                if (account is null ||
+                    account.AccountId != accountId ||
+                    !string.Equals(account.ProviderId, OpenRouterProvider.ProviderIdValue, StringComparison.Ordinal) ||
+                    !string.Equals(account.SecretReferenceId, response.CredentialReferenceId, StringComparison.Ordinal))
+                    throw new UnauthorizedAccessException("The OpenRouter account or credential reference changed before the retry could be checkpointed.");
+
+                proposal = await _runtime.OpenRouterTaskCheckpoints.CreateWaitProposalAsync(
+                    taskId, requirements, request with { ModelId = response.ModelId }, policy,
+                    reason, suggestion, account, cancellationToken);
+            }
+            else
+            {
+                proposal = await _runtime.LocalTaskCheckpoints.CreateWaitProposalAsync(
+                    taskId, requirements, request, policy, reason, suggestion, cancellationToken);
+            }
             checkpointReference = proposal.CheckpointReferenceId;
             var accepted = await PresentWaitProposalAsync(proposal, _chatAttachments.Count > 0);
             if (!accepted)
