@@ -167,6 +167,23 @@ public sealed class ProviderInvocationCoordinator
         candidate = candidate with { Health = liveStatus.Health };
         if (candidate.Origin == ProviderCandidateOrigin.ConnectedAccount)
         {
+            // Some providers (including OpenRouter) refresh LastValidatedAt from an official
+            // account metadata probe. Re-read the same account after the probe so the billing
+            // evaluator receives that new timestamp, while still rejecting account replacement.
+            var refreshedAccount = candidate.Account is null || _accounts is null
+                ? null
+                : await _accounts.GetAsync(candidate.Account.AccountId, cancellationToken).ConfigureAwait(false);
+            if (refreshedAccount is null ||
+                refreshedAccount.AccountId != candidate.Account!.AccountId ||
+                !string.Equals(refreshedAccount.ProviderId, candidate.Account.ProviderId, StringComparison.Ordinal) ||
+                refreshedAccount.AuthenticationKind != candidate.Account.AuthenticationKind ||
+                !string.Equals(refreshedAccount.SecretReferenceId, candidate.Account.SecretReferenceId, StringComparison.Ordinal) ||
+                refreshedAccount.ConnectionState != ProviderConnectionState.Connected)
+                throw new UnauthorizedAccessException(
+                    "The provider account changed during dispatch preflight. No inference request was sent.");
+
+            candidate = candidate with { Account = refreshedAccount };
+
             // Model listing is metadata-only. Re-evaluate the exact model's current cost class
             // and capabilities so a stale routing plan cannot retain a former FreeVerified label.
             var liveModels = await provider.GetModelsAsync(cancellationToken).ConfigureAwait(false);
