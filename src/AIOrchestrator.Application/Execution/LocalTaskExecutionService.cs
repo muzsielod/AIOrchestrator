@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using AIOrchestrator.Application.Providers;
+using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Core.Diagnostics;
 using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Core.Providers;
