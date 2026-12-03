@@ -155,7 +155,7 @@ public sealed class WorkspaceEditApprovalConsumptionService
             var path = RequiredString(item, "relativePath", 240);
             var operation = RequiredString(item, "operation", 7);
             var proposedHash = RequiredString(item, "proposedSha256", 64);
-            var content = RequiredString(item, "content", 4_000);
+            var content = RequiredContent(item, "content", 4_000);
             var expectedHash = OptionalString(item, "expectedSha256", 64);
             var currentHash = OptionalString(item, "currentSha256", 64);
             var targetExists = item.GetProperty("targetExists").GetBoolean();
@@ -213,6 +213,17 @@ public sealed class WorkspaceEditApprovalConsumptionService
         var value = property.GetString()!;
         if (value.Length > maximum || value.Any(char.IsControl))
             throw new InvalidDataException("Checkpoint text field exceeds its bounds.");
+        return value;
+    }
+
+    private static string RequiredContent(JsonElement element, string name, int maximum)
+    {
+        var property = element.GetProperty(name);
+        if (property.ValueKind != JsonValueKind.String) throw new InvalidDataException("Checkpoint content field is invalid.");
+        var value = property.GetString()!;
+        if (value.Length > maximum || value.Any(character =>
+            character == '\\0' || (char.IsControl(character) && character is not ('\\r' or '\\n' or '\\t'))))
+            throw new InvalidDataException("Checkpoint content field exceeds its bounds.");
         return value;
     }
 
