@@ -2,7 +2,7 @@
 
 ## Purpose and limits
 
-CI verifies the .NET build and test suites, WinUI compilation, self-contained publication, Inno Setup compilation, and per-user install/upgrade/uninstall lifecycle. It does not launch the WinUI application or prove that a person can complete the workspace-edit flow. This procedure covers that final interactive check on a real Windows 11 x64 desktop.
+CI verifies the .NET build and test suites, WinUI compilation, self-contained publication, Inno Setup compilation, and per-user install/upgrade/uninstall lifecycle. It does not validate the interactive first-run setup wizard or prove that a person can complete the workspace-edit flow. This procedure covers those checks on a real Windows 11 x64 desktop.
 
 Use a disposable local workspace and a temporary GitHub test repository. Do not use a production repository, valuable files, production credentials, or secrets. The installer is currently unsigned; checksum verification detects accidental corruption but is not a digital signature or proof of publisher identity.
 
@@ -21,6 +21,21 @@ Use a disposable local workspace and a temporary GitHub test repository. Do not 
 - Confirm the main window opens, navigation renders, and the Providers, Chat & tasks, and Approval Center pages can be opened.
 - Confirm the app can create/open its local data store and that the application does not report a startup or DPAPI error.
 - Record the app version, tested commit, Windows edition/build, and any error text. Do not include tokens, API keys, or private repository content in screenshots.
+
+## First-run setup wizard
+
+Perform these checks before the workspace-edit scenarios.
+
+1. On a fresh Windows profile, launch AI Orchestrator for the first time and confirm the Setup page is selected automatically. Existing installations should also see the page once after upgrading unless they have already dismissed it.
+2. **Git detection:** confirm the page reports the installed Git version when Git for Windows is present. If it is absent, confirm it is reported as not detected and the button opens the official Git for Windows website. Do not run an installer as part of this test. Refresh after a manual install and restart of AI Orchestrator.
+3. **Ollama executable detection:** confirm the executable status is reported separately from service health. The standard per-user install location is checked in addition to PATH; custom installations outside those locations may need to be on PATH to be detected.
+4. **Ollama service state:** with Ollama installed, quit its tray application and refresh. The wizard should still detect the executable but report the local service as not responding. Start Ollama manually from Windows, refresh, and confirm the service is reported as running. The wizard must not start the service itself.
+5. **Installed models:** when Ollama is running, confirm the local model list matches `ollama list` and that no cloud provider or model catalogue is substituted for local models.
+6. **Model download consent:** enter an exact model ID only after checking its publisher, licence, approximate download size, and available disk space. Choose Cancel in the confirmation dialog first and verify the model was not pulled. Then, only if you choose to test a real download, confirm the exact model ID and observe progress. Confirm the Cancel download button stops the request. This operation contacts only the configured local Ollama daemon; do not use a model ID whose size or licence you have not reviewed.
+7. **GitHub hand-off:** confirm the page reports saved GitHub App account metadata without starting device authorization automatically. Open GitHub connection settings and use the existing Providers device flow. Refresh Setup and confirm the saved account state is reflected. App installation, installation discovery, and repository selection must still be explicit user actions.
+8. **Dismissal:** choose Continue to AI Orchestrator, close the app, and reopen it. The wizard should not take over first launch again, but the Setup navigation item must remain available and Refresh checks must still work.
+
+The readiness summary is informational. A connected account does not prove that the GitHub App is installed on the intended account, and local checks do not replace per-operation identity validation, repository access checks, clean-worktree checks, or explicit approvals.
 
 ## Prepare a disposable repository
 
@@ -78,6 +93,11 @@ Record these fields:
 - Installer SHA-256
 - Windows edition/build and app version
 - Install and first-launch result
+- Git executable detection result
+- Ollama executable/service/model detection result
+- Model download cancel/confirm result (or skipped, with reason)
+- GitHub account hand-off result
+- Setup dismissal/reopen result
 - Approval preview result
 - Approval-only-no-write result
 - Successful apply result and exact changed paths
