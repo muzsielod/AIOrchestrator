@@ -43,6 +43,19 @@ public sealed record ApprovalRecord(
     public DateTimeOffset? RequestedAt { get; init; }
 }
 
+/// <summary>
+/// Optional query surface for approval records that have been decided but not yet
+/// consumed, plus terminal records whose protected payloads can be cleaned up.
+/// </summary>
+public interface IApprovalQueryService
+{
+    Task<IReadOnlyList<ApprovalRecord>> GetApprovedAsync(
+        ProposedActionKind actionKind, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ApprovalRecord>> GetTerminalAsync(
+        ProposedActionKind actionKind, CancellationToken cancellationToken);
+}
+
 public interface IApprovalService
 {
     Task<ApprovalRecord> RequestApprovalAsync(
