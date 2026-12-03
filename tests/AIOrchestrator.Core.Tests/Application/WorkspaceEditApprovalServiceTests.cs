@@ -26,7 +26,7 @@ public sealed class WorkspaceEditApprovalServiceTests
         var preflight = new StubPreflight(new GitHubWorktreeEditValidation(
             12345, "octo/example", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Commit,
             [
-                new GitHubWorktreeEditPrecondition("src/Program.cs", "replace", originalHash, true, originalHash, 11),
+                new GitHubWorktreeEditPrecondition("src/Program.cs", "replace", originalHash, true, originalHash, 11, original),
                 new GitHubWorktreeEditPrecondition("src/New.cs", "create", null, false, null, null)
             ]));
         var service = new WorkspaceEditApprovalService(preflight, checkpointStore, approvals, clock);
@@ -57,16 +57,53 @@ public sealed class WorkspaceEditApprovalServiceTests
         Assert.NotNull(checkpointStore.Bytes);
         using var document = JsonDocument.Parse(checkpointStore.Bytes!);
         var root = document.RootElement;
-        Assert.Equal(1, root.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(2, root.GetProperty("schemaVersion").GetInt32());
         Assert.Equal(12345, root.GetProperty("repositoryId").GetInt64());
         Assert.Equal("octo/example", root.GetProperty("repositoryFullName").GetString());
         var edits = root.GetProperty("edits");
         Assert.Equal("new source\n", edits[0].GetProperty("content").GetString());
+        Assert.Equal(original, edits[0].GetProperty("currentContent").GetString());
+        Assert.Null(edits[1].GetProperty("currentContent").GetString());
         Assert.Equal("new file\n", edits[1].GetProperty("content").GetString());
         Assert.Equal(Hash(Encoding.UTF8.GetBytes("new source\n")),
             edits[0].GetProperty("proposedSha256").GetString());
         Assert.Equal(CheckpointId, checkpointStore.SavedReference);
         Assert.Null(checkpointStore.DeletedReference);
+    }
+
+    [Fact]
+    public async Task LoadsProtectedBeforeAndAfterSnapshotWithoutConsumingPendingApproval()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 8, 0, 0, TimeSpan.Zero);
+        var clock = new FixedTimeProvider(now);
+        var checkpointStore = new MemoryCheckpointStore();
+        var approvals = new InMemoryApprovalService(clock);
+        const string original = "original source\\n";
+        const string replacement = "replacement source\\n";
+        var originalHash = Hash(Encoding.UTF8.GetBytes(original));
+        var preflight = new StubPreflight(new GitHubWorktreeEditValidation(
+            12345, "octo/example", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Commit,
+            [new GitHubWorktreeEditPrecondition(
+                "src/Program.cs", "replace", originalHash, true, originalHash, Encoding.UTF8.GetByteCount(original), original)]));
+        var requestService = new WorkspaceEditApprovalService(preflight, checkpointStore, approvals, clock);
+        var proposal = new ImplementationProposal(1, "Update program",
+            [new ProposedFileEdit("src/Program.cs", "replace", originalHash, replacement)]);
+        var approval = await requestService.RequestAsync(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Commit, proposal, CancellationToken.None);
+        var previewService = new WorkspaceEditApprovalConsumptionService(
+            preflight, checkpointStore, approvals, clock);
+
+        var preview = await previewService.GetPreviewAsync(approval, CancellationToken.None);
+
+        var pending = await approvals.GetPendingAsync(CancellationToken.None);
+        Assert.Contains(pending, item => item.ActionId == approval.ActionId && item.State == ApprovalState.Pending);
+        Assert.Equal("octo/example", preview.RepositoryFullName);
+        Assert.Equal("Update program", preview.Summary);
+        Assert.Single(preview.Edits);
+        Assert.Equal(original, preview.Edits[0].OriginalContent);
+        Assert.Equal(replacement, preview.Edits[0].ProposedContent);
+        Assert.Equal(originalHash, preview.Edits[0].OriginalSha256);
+        Assert.Equal(Hash(Encoding.UTF8.GetBytes(replacement)), preview.Edits[0].ProposedSha256);
     }
 
     [Fact]

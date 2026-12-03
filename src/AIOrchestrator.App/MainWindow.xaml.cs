@@ -3559,30 +3559,24 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        WorkspaceEditApprovalPreview preview;
+        try
+        {
+            preview = await _runtime.WorkspaceEditConsumption.GetPreviewAsync(approval, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not load the protected workspace-edit review snapshot", exception.Message);
+            return;
+        }
+
         var dialog = new ContentDialog
         {
             XamlRoot = RootNavigation.XamlRoot,
             Title = "Apply these approved workspace edits?",
-            Content = new StackPanel
-            {
-                Spacing = 8,
-                Children =
-                {
-                    new TextBlock { Text = approval.Summary ?? "No summary supplied.", TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
-                    new TextBlock { Text = $"Target: {approval.Target}", TextWrapping = TextWrapping.Wrap, Opacity = 0.8 },
-                    new TextBlock
-                    {
-                        Text = "This consumes the exact approval once, reloads the protected proposal, and revalidates the selected clean detached worktree and every file hash. It then writes only the listed files. Each replacement is atomic and ordinary failures trigger rollback; a crash between files can still require manual recovery.",
-                        TextWrapping = TextWrapping.Wrap
-                    },
-                    new TextBlock
-                    {
-                        Text = "No Git staging, commit, push, pull request, workflow dispatch, command execution, or test run is included. This action cannot be retried using the same approval.",
-                        TextWrapping = TextWrapping.Wrap,
-                        Opacity = 0.8
-                    }
-                }
-            },
+            Content = CreateWorkspaceEditReviewPanel(
+                preview,
+                "This consumes the exact approval once and revalidates the clean detached worktree and every original-file hash immediately before writing. It writes only the listed files. Each replacement is atomic and ordinary failures trigger rollback; a crash between files can still require manual recovery. No Git staging, commit, push, pull request, workflow dispatch, command execution, or test run is included. This approval cannot be retried."),
             PrimaryButtonText = "Apply approved edits",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close
@@ -3635,6 +3629,102 @@ public sealed partial class MainWindow : Window
             await RefreshApprovalsAsync();
             await RefreshGitHubLocalWorkspaceAsync();
         }
+    }
+
+    private UIElement CreateWorkspaceEditReviewPanel(
+        WorkspaceEditApprovalPreview preview,
+        string decisionNotice)
+    {
+        var content = new StackPanel { Spacing = 10 };
+        content.Children.Add(new TextBlock
+        {
+            Text = $"Repository: {preview.RepositoryFullName} · Worktree: {preview.WorktreeId}\\nBase commit: {preview.CommitSha}",
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true,
+            Opacity = 0.8
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = preview.Summary,
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = "Protected snapshot captured when this approval request was created. It is not a live file view; application repeats all worktree and file-hash checks.",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75
+        });
+
+        foreach (var edit in preview.Edits)
+        {
+            content.Children.Add(new Divider());
+            content.Children.Add(new TextBlock
+            {
+                Text = $"{edit.Operation.ToUpperInvariant()} · {edit.RelativePath}",
+                FontSize = 15,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true
+            });
+            content.Children.Add(new TextBlock
+            {
+                Text = $"Original SHA-256: {edit.OriginalSha256 ?? "ABSENT"}\\nProposed SHA-256: {edit.ProposedSha256}",
+                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+                FontSize = 11,
+                Opacity = 0.75,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true
+            });
+            content.Children.Add(new TextBlock { Text = "BEFORE", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            if (edit.Operation == "create")
+            {
+                content.Children.Add(new TextBlock
+                {
+                    Text = "[File does not exist — this proposal creates a new file.]",
+                    Opacity = 0.7,
+                    TextWrapping = TextWrapping.Wrap
+                });
+            }
+            else
+            {
+                content.Children.Add(new TextBox
+                {
+                    Text = edit.OriginalContent ?? string.Empty,
+                    IsReadOnly = true,
+                    AcceptsReturn = true,
+                    TextWrapping = TextWrapping.Wrap,
+                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+                    MinHeight = 72,
+                    MaxHeight = 170
+                });
+            }
+            content.Children.Add(new TextBlock { Text = "PROPOSED", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            content.Children.Add(new TextBox
+            {
+                Text = edit.ProposedContent,
+                IsReadOnly = true,
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+                MinHeight = 72,
+                MaxHeight = 170
+            });
+        }
+
+        content.Children.Add(new TextBlock
+        {
+            Text = decisionNotice,
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.85
+        });
+        return new ScrollViewer
+        {
+            Content = content,
+            MaxHeight = 560,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
     }
 
     private UIElement CreateApprovalCard(ApprovalRecord record)
@@ -3699,6 +3789,20 @@ public sealed partial class MainWindow : Window
             pendingRecord.Target?.StartsWith("google-gemini-api/", StringComparison.Ordinal) == true;
         var isOpenAiInference = pendingRecord.ActionKind == ProposedActionKind.PaidProviderCall &&
             pendingRecord.Target?.StartsWith("openai-api/", StringComparison.Ordinal) == true;
+        WorkspaceEditApprovalPreview? workspaceEditPreview = null;
+        if (approve && isWorkspaceEdit)
+        {
+            try
+            {
+                workspaceEditPreview = await _runtime.WorkspaceEditConsumption.GetPreviewAsync(
+                    pendingRecord, CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                ShowError("Could not load the protected workspace-edit review snapshot", exception.Message);
+                return;
+            }
+        }
         var dialog = new ContentDialog
         {
             XamlRoot = RootNavigation.XamlRoot,
@@ -3734,10 +3838,9 @@ public sealed partial class MainWindow : Window
                               "Only proceed if you have checked those settings and explicitly accept any resulting charges. No workflow inputs or secrets are sent. " +
                               "If the result is unclear, inspect GitHub Actions before requesting another attempt."
                             : isWorkspaceEdit
-                                ? (pendingRecord.Summary ?? "Workspace edit proposal") + Environment.NewLine + Environment.NewLine +
-                                  "Approving only records consent for these exact paths and hashes. No file is written at this stage. " +
-                                  "After approval, the request appears in the separate approved-workspace-edits section, where you must choose Apply approved edits and confirm again. " +
-                                  "The one-use approval is consumed immediately before the final worktree and file-hash checks."
+                                ? CreateWorkspaceEditReviewPanel(
+                                    workspaceEditPreview!,
+                                    "Approving only records consent for these exact before/after snapshots. No file is written at this stage. After approval, the request appears in the separate approved-workspace-edits section, where you must choose Apply approved edits and confirm again. The one-use approval is consumed immediately before final worktree and file-hash checks.")
                                 : "This records approval for the exact action fingerprint in the request. It does not approve future or modified actions."
                 : "This permanently rejects the pending action. It cannot be re-approved.",
             PrimaryButtonText = approve ? "Approve" : "Reject",
