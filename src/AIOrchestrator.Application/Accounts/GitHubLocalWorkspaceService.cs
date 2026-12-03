@@ -40,6 +40,7 @@ public sealed partial class GitHubLocalWorkspaceService : IWorkspaceEditPrefligh
     private static readonly TimeSpan LocalCommandTimeout = TimeSpan.FromSeconds(30);
     private readonly IGitHubRepositoryCloneContext _repositoryContext;
     private readonly IGitCommandRunner _git;
+    private readonly IWorkspaceEditFileSystem _workspaceEditFileSystem;
     private readonly string _workspaceRoot;
     private readonly StringComparison _pathComparison =
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -48,11 +49,13 @@ public sealed partial class GitHubLocalWorkspaceService : IWorkspaceEditPrefligh
         IGitHubRepositoryCloneContext repositoryContext,
         IGitCommandRunner git,
         string workspaceRoot,
-        ILocalDotnetTestRunner? dotnetTestRunner = null)
+        ILocalDotnetTestRunner? dotnetTestRunner = null,
+        IWorkspaceEditFileSystem? workspaceEditFileSystem = null)
     {
         _repositoryContext = repositoryContext ?? throw new ArgumentNullException(nameof(repositoryContext));
         _git = git ?? throw new ArgumentNullException(nameof(git));
         _dotnetTestRunner = dotnetTestRunner;
+        _workspaceEditFileSystem = workspaceEditFileSystem ?? new PhysicalWorkspaceEditFileSystem();
         ArgumentException.ThrowIfNullOrWhiteSpace(workspaceRoot);
         _workspaceRoot = Path.GetFullPath(workspaceRoot);
     }
