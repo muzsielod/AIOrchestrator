@@ -35,7 +35,7 @@ public sealed class CollaborativeAgentServiceTests
         Assert.All(turns, turn => Assert.Equal(turns[0].SessionId, turn.SessionId));
         Assert.Equal(new[] { 1, 2, 3, 4 }, turns.Select(turn => turn.Sequence));
         Assert.Contains("Plan output", executor.Requests[1].UserPrompt);
-        Assert.Contains("Implementation proposal", executor.Requests[2].UserPrompt);
+        Assert.Contains("Add a safe feature", executor.Requests[2].UserPrompt);
         Assert.Contains("Review findings", executor.Requests[3].UserPrompt);
         Assert.Contains("Tester role", executor.Requests[3].SystemPrompt);
         Assert.False(executor.Requests[0].JsonMode);
@@ -71,6 +71,20 @@ public sealed class CollaborativeAgentServiceTests
             await CollectAsync(service.RunAsync("qwen-local", "Do work.", CancellationToken.None)));
 
         Assert.Single(executor.Requests);
+    }
+
+    [Fact]
+    public async Task InvalidImplementerJsonStopsBeforeReviewerAndTester()
+    {
+        var executor = new FakeExecutor(LocalModel, "Plan output", "not JSON", "must not run");
+        var service = new CollaborativeAgentService(executor);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await CollectAsync(service.RunAsync("qwen-local", "Do work.", CancellationToken.None)));
+
+        Assert.Contains("structured file-edit proposal", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(2, executor.Requests.Count);
+        Assert.True(executor.Requests[1].JsonMode);
     }
 
     [Fact]
