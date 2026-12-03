@@ -80,6 +80,7 @@ public sealed partial class GitHubLocalWorkspaceService
             var displayPath = relativePath.Replace(Path.DirectorySeparatorChar, '/');
             if (!seen.Add(displayPath))
                 throw new InvalidDataException("A proposal contains duplicate target paths.");
+            ValidateEditPathSegments(relativePath);
             if (IsSensitiveContextPath(relativePath))
                 throw new InvalidDataException("The proposed target is excluded by the sensitive-file policy.");
 
@@ -107,7 +108,7 @@ public sealed partial class GitHubLocalWorkspaceService
 
             if (edit.Operation == "create")
             {
-                if (File.Exists(fullPath) || Directory.Exists(fullPath))
+                if (PathEntryExists(fullPath))
                     throw new InvalidOperationException($"The proposed new-file target already exists: {displayPath}");
                 results.Add(new GitHubWorktreeEditPrecondition(
                     displayPath, edit.Operation, null, false, null, null));
@@ -153,6 +154,39 @@ public sealed partial class GitHubLocalWorkspaceService
 
         return new GitHubWorktreeEditValidation(
             workspace.RepositoryId, workspace.FullName, worktree.Id, worktree.CommitSha, results);
+    }
+
+    private static void ValidateEditPathSegments(string relativePath)
+    {
+        foreach (var segment in relativePath.Replace('\\\\', '/').Split('/'))
+        {
+            if (segment.Length == 0 || segment.EndsWith(' ') || segment.EndsWith('.') ||
+                segment.IndexOfAny(['<', '>', '"', '|', '?', '*']) >= 0)
+                throw new InvalidDataException("The proposed target contains an invalid Windows path segment.");
+
+            var deviceName = segment.Split('.')[0];
+            if (deviceName.Equals("CON", StringComparison.OrdinalIgnoreCase) ||
+                deviceName.Equals("PRN", StringComparison.OrdinalIgnoreCase) ||
+                deviceName.Equals("AUX", StringComparison.OrdinalIgnoreCase) ||
+                deviceName.Equals("NUL", StringComparison.OrdinalIgnoreCase) ||
+                (deviceName.Length == 4 &&
+                    (deviceName.StartsWith("COM", StringComparison.OrdinalIgnoreCase) ||
+                     deviceName.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) &&
+                    deviceName[3] is >= '1' and <= '9')
+                )
+                throw new InvalidDataException("The proposed target uses a reserved Windows device name.");
+        }
+    }
+
+    private static bool PathEntryExists(string path)
+    {
+        try
+        {
+            _ = File.GetAttributes(path);
+            return true;
+        }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
     }
 
     private static bool IsSha256(string? value)
