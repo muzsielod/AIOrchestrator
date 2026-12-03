@@ -126,6 +126,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public ApprovalInboxService ApprovalInbox { get; }
     public PaidCallApprovalService PaidCallApprovals { get; }
     public WorkspaceEditApprovalService WorkspaceEditApprovals { get; }
+    public WorkspaceEditApprovalConsumptionService WorkspaceEditConsumption { get; }
     public IAuditEventStore AuditEvents { get; }
     public SqliteOrchestratorDatabase Database { get; }
     public LocalDataBackupService LocalDataBackups { get; }
