@@ -118,7 +118,7 @@ public sealed class WorkspaceEditApprovalConsumptionService
         }
     }
 
-    private static (long RepositoryId, string RepositoryFullName, string WorktreeId,
+    internal static (long RepositoryId, string RepositoryFullName, string WorktreeId,
         string CommitSha, string CheckpointReference) ParseTarget(string value)
     {
         const string prefix = "github:";

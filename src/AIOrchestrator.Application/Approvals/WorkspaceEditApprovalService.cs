@@ -146,6 +146,34 @@ public sealed class WorkspaceEditApprovalService
         }
     }
 
+    /// <summary>
+    /// Removes the DPAPI-protected proposal payload after its approval is rejected,
+    /// expired, or consumed. The action fingerprint and structured target are revalidated
+    /// before the opaque checkpoint reference is used.
+    /// </summary>
+    public async Task CleanupTerminalCheckpointAsync(
+        ApprovalRecord approval,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(approval);
+        if (approval.ActionKind != ProposedActionKind.ModifyWorkspaceFiles ||
+            approval.State is not (ApprovalState.Rejected or ApprovalState.Expired or ApprovalState.Executed) ||
+            string.IsNullOrWhiteSpace(approval.Target) ||
+            string.IsNullOrWhiteSpace(approval.Summary) ||
+            string.IsNullOrWhiteSpace(approval.ActionHash))
+            return;
+
+        var action = new ProposedAction(
+            approval.ActionId, ProposedActionKind.ModifyWorkspaceFiles,
+            approval.Target, approval.Summary, approval.ActionHash, approval.ExpiresAt);
+        if (!ActionFingerprint.IsValid(action))
+            throw new InvalidDataException("A terminal workspace approval has an invalid action fingerprint.");
+
+        var target = WorkspaceEditApprovalConsumptionService.ParseTarget(approval.Target);
+        await _checkpoints.DeleteAsync(target.CheckpointReference, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     private static string BuildApprovalSummary(string proposalSummary, IReadOnlyList<StagedWorkspaceEdit> edits)
     {
         var lines = edits.Select(edit =>

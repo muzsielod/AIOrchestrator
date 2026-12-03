@@ -10,7 +10,7 @@ namespace AIOrchestrator.Infrastructure.Approvals;
 /// fingerprints are persisted; request payloads and provider credentials are not.
 /// Corrupt or unreadable state fails closed rather than resetting approvals.
 /// </summary>
-public sealed class JsonApprovalService : IApprovalService
+public sealed class JsonApprovalService : IApprovalService, IApprovalQueryService
 {
     private const int CurrentSchemaVersion = 1;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -81,6 +81,67 @@ public sealed class JsonApprovalService : IApprovalService
                 .OrderBy(record => record.ExpiresAt)
                 .ToArray();
             return (pending, changed);
+        }, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<ApprovalRecord>> GetApprovedAsync(
+        ProposedActionKind actionKind,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return WithLockAsync(records =>
+        {
+            var now = _timeProvider.GetUtcNow();
+            var changed = false;
+            foreach (var id in records.Keys.ToArray())
+            {
+                var record = records[id];
+                if (record.ActionKind == actionKind &&
+                    record.State == ApprovalState.Approved &&
+                    record.ExpiresAt <= now)
+                {
+                    records[id] = record with { State = ApprovalState.Expired };
+                    changed = true;
+                }
+            }
+
+            IReadOnlyList<ApprovalRecord> approved = records.Values
+                .Where(record => record.ActionKind == actionKind &&
+                    record.State == ApprovalState.Approved &&
+                    record.ExpiresAt > now)
+                .OrderBy(record => record.ExpiresAt)
+                .ToArray();
+            return (approved, changed);
+        }, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<ApprovalRecord>> GetTerminalAsync(
+        ProposedActionKind actionKind,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return WithLockAsync(records =>
+        {
+            var now = _timeProvider.GetUtcNow();
+            var changed = false;
+            foreach (var id in records.Keys.ToArray())
+            {
+                var record = records[id];
+                if (record.ActionKind == actionKind &&
+                    (record.State is ApprovalState.Pending or ApprovalState.Approved) &&
+                    record.ExpiresAt <= now)
+                {
+                    records[id] = record with { State = ApprovalState.Expired };
+                    changed = true;
+                }
+            }
+
+            IReadOnlyList<ApprovalRecord> terminal = records.Values
+                .Where(record => record.ActionKind == actionKind &&
+                    record.State is ApprovalState.Rejected or ApprovalState.Expired or ApprovalState.Executed)
+                .OrderBy(record => record.ExpiresAt)
+                .ToArray();
+            return (terminal, changed);
         }, cancellationToken);
     }
 

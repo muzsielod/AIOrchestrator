@@ -177,8 +177,8 @@
                                                FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                         Title="Explicit approval required"
-                                         Message="Approving an item authorizes only the exact action fingerprint shown in the request. Review the target and summary before deciding." />
+                                         Title="Approval and application are separate steps"
+                                         Message="Approving a workspace-edit proposal only records consent for its exact fingerprint. Files change only after you separately choose Apply approved edits and confirm. Applying does not stage, commit, push, create a pull request, run tests, or execute commands." />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="12" Padding="16">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="Request a paid or uncertain-cost call" FontSize="18" FontWeight="SemiBold" />
@@ -199,6 +199,13 @@
                                     <TextBlock x:Name="ApprovalCountText" VerticalAlignment="Center" Opacity="0.7" />
                                 </StackPanel>
                                 <StackPanel x:Name="ApprovalItems" Spacing="12" />
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Approved workspace edits · ready for explicit application"
+                                               FontSize="18" FontWeight="SemiBold" />
+                                    <TextBlock Text="These proposals have been approved but have not changed any files. Applying one consumes its approval exactly once and performs a fresh workspace preflight."
+                                               Opacity="0.75" TextWrapping="Wrap" />
+                                    <StackPanel x:Name="ApprovedWorkspaceEditItems" Spacing="12" />
+                                </StackPanel>
                             </StackPanel>
 
                             <StackPanel x:Name="WaitsPanel" Spacing="16" Visibility="Collapsed">

@@ -79,6 +79,7 @@
 - [x] DPAPI-protected staging for validated implementation proposals and metadata-only `ModifyWorkspaceFiles` approval requests. The approval fingerprint binds repository, worktree, commit, checkpoint reference, paths, pre-edit hashes/absence, and proposed-content hashes; no file writes or apply path (PR #58).
 - [x] One-use workspace-edit approval consumption: validates the persisted action fingerprint, reloads and verifies the protected checkpoint and content hashes, repeats read-only worktree/file preflight, then atomically consumes the exact approval. Returns an in-memory plan only; no file writes yet (PR #59).
 - [x] Applies only immutable plans returned by the one-use consumer: durable transaction files outside the worktree, per-worktree in-process serialization, a second clean/HEAD/hash preflight, no-overwrite atomic creates, atomic replacements with backups, reverse-order rollback that preserves concurrent edits, and no Git command/test/commit/push path (PR #60); UI wiring remains separate.
+- [x] Wires proposal cards to DPAPI-backed approval requests, persists approved workspace edits in a separate inbox section, and requires a distinct explicit Apply confirmation. Approval alone never writes files; terminal rejected/expired/consumed proposals trigger protected checkpoint cleanup (PR #61).
 - [x] Ephemeral per-role trace and user cancellation; no automatic retries or later-role execution after cancellation.
 
 ## Phase 6 — Release hardening

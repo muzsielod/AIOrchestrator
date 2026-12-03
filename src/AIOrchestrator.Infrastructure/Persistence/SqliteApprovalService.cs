@@ -4,7 +4,7 @@ using System.Globalization;
 
 namespace AIOrchestrator.Infrastructure.Persistence;
 
-public sealed class SqliteApprovalService : IApprovalService
+public sealed class SqliteApprovalService : IApprovalService, IApprovalQueryService
 {
     private readonly SqliteOrchestratorDatabase _database;
     private readonly TimeProvider _timeProvider;
@@ -84,6 +84,138 @@ public sealed class SqliteApprovalService : IApprovalService
         }
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return pending;
+    }
+
+    public async Task<IReadOnlyList<ApprovalRecord>> GetApprovedAsync(
+        ProposedActionKind actionKind,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await _database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var now = _timeProvider.GetUtcNow();
+        var expired = new List<Guid>();
+
+        await using (var select = connection.CreateCommand())
+        {
+            select.Transaction = (SqliteTransaction)transaction;
+            select.CommandText = """
+                SELECT action_id FROM approval_records
+                WHERE action_kind = $kind AND state = $approved AND expires_at <= $now;
+                """;
+            select.Parameters.AddWithValue("$kind", (int)actionKind);
+            select.Parameters.AddWithValue("$approved", (int)ApprovalState.Approved);
+            select.Parameters.AddWithValue("$now", Format(now));
+            await using var reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                expired.Add(Guid.Parse(reader.GetString(0)));
+        }
+
+        foreach (var id in expired)
+        {
+            await using var update = connection.CreateCommand();
+            update.Transaction = (SqliteTransaction)transaction;
+            update.CommandText = """
+                UPDATE approval_records SET state = $expired
+                WHERE action_id = $id AND state = $approved;
+                """;
+            update.Parameters.AddWithValue("$expired", (int)ApprovalState.Expired);
+            update.Parameters.AddWithValue("$id", id.ToString("D"));
+            update.Parameters.AddWithValue("$approved", (int)ApprovalState.Approved);
+            if (await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1)
+                await SqliteAuditEventStore.InsertAsync(connection, (SqliteTransaction)transaction,
+                    "ApprovalExpired", "Approval", id.ToString("D"),
+                    "Approved workspace action expired before application.", cancellationToken).ConfigureAwait(false);
+        }
+
+        var approved = new List<ApprovalRecord>();
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = """
+                SELECT action_id, action_hash, state, decided_at, expires_at, action_kind, target, summary, requested_at
+                FROM approval_records
+                WHERE action_kind = $kind AND state = $approved AND expires_at > $now
+                ORDER BY expires_at;
+                """;
+            command.Parameters.AddWithValue("$kind", (int)actionKind);
+            command.Parameters.AddWithValue("$approved", (int)ApprovalState.Approved);
+            command.Parameters.AddWithValue("$now", Format(now));
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                approved.Add(ReadRecord(reader));
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return approved;
+    }
+
+    public async Task<IReadOnlyList<ApprovalRecord>> GetTerminalAsync(
+        ProposedActionKind actionKind,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await _database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var now = _timeProvider.GetUtcNow();
+        var expired = new List<Guid>();
+
+        await using (var select = connection.CreateCommand())
+        {
+            select.Transaction = (SqliteTransaction)transaction;
+            select.CommandText = """
+                SELECT action_id FROM approval_records
+                WHERE action_kind = $kind
+                  AND state IN ($pending, $approved)
+                  AND expires_at <= $now;
+                """;
+            select.Parameters.AddWithValue("$kind", (int)actionKind);
+            select.Parameters.AddWithValue("$pending", (int)ApprovalState.Pending);
+            select.Parameters.AddWithValue("$approved", (int)ApprovalState.Approved);
+            select.Parameters.AddWithValue("$now", Format(now));
+            await using var reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                expired.Add(Guid.Parse(reader.GetString(0)));
+        }
+
+        foreach (var id in expired)
+        {
+            await using var update = connection.CreateCommand();
+            update.Transaction = (SqliteTransaction)transaction;
+            update.CommandText = """
+                UPDATE approval_records SET state = $expired
+                WHERE action_id = $id AND state IN ($pending, $approved);
+                """;
+            update.Parameters.AddWithValue("$expired", (int)ApprovalState.Expired);
+            update.Parameters.AddWithValue("$id", id.ToString("D"));
+            update.Parameters.AddWithValue("$pending", (int)ApprovalState.Pending);
+            update.Parameters.AddWithValue("$approved", (int)ApprovalState.Approved);
+            if (await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1)
+                await SqliteAuditEventStore.InsertAsync(connection, (SqliteTransaction)transaction,
+                    "ApprovalExpired", "Approval", id.ToString("D"),
+                    "Workspace edit approval expired.", cancellationToken).ConfigureAwait(false);
+        }
+
+        var terminal = new List<ApprovalRecord>();
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = """
+                SELECT action_id, action_hash, state, decided_at, expires_at, action_kind, target, summary, requested_at
+                FROM approval_records
+                WHERE action_kind = $kind
+                  AND state IN ($rejected, $expired, $executed)
+                ORDER BY expires_at;
+                """;
+            command.Parameters.AddWithValue("$kind", (int)actionKind);
+            command.Parameters.AddWithValue("$rejected", (int)ApprovalState.Rejected);
+            command.Parameters.AddWithValue("$expired", (int)ApprovalState.Expired);
+            command.Parameters.AddWithValue("$executed", (int)ApprovalState.Executed);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                terminal.Add(ReadRecord(reader));
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return terminal;
     }
 
     public async Task<bool> IsApprovedForExactActionAsync(Guid actionId, string actionHash, CancellationToken cancellationToken)
