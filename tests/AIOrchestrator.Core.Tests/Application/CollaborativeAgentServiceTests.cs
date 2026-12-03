@@ -18,7 +18,7 @@ public sealed class CollaborativeAgentServiceTests
     public async Task RunsPlannerImplementerReviewerTesterInOrderOnOneVerifiedFreeModel()
     {
         var executor = new FakeExecutor(LocalModel,
-            "Plan output", "Implementation proposal", "Review findings", "Test matrix");
+            "Plan output", ValidProposalJson, "Review findings", "Test matrix");
         var service = new CollaborativeAgentService(executor);
 
         var turns = await CollectAsync(service.RunAsync("qwen-local", "Build a bounded feature.", CancellationToken.None, "Architecture: modular monolith; .NET 10; local-first."));
@@ -38,6 +38,12 @@ public sealed class CollaborativeAgentServiceTests
         Assert.Contains("Implementation proposal", executor.Requests[2].UserPrompt);
         Assert.Contains("Review findings", executor.Requests[3].UserPrompt);
         Assert.Contains("Tester role", executor.Requests[3].SystemPrompt);
+        Assert.False(executor.Requests[0].JsonMode);
+        Assert.True(executor.Requests[1].JsonMode);
+        Assert.False(executor.Requests[2].JsonMode);
+        Assert.NotNull(turns[1].Proposal);
+        Assert.Equal("Add a safe feature", turns[1].Proposal!.Summary);
+        Assert.Equal("src/Feature.cs", Assert.Single(turns[1].Proposal.Edits).RelativePath);
         Assert.All(executor.Requests, request => Assert.Contains("Architecture: modular monolith", request.UserPrompt));
         Assert.All(executor.Requests, request => Assert.Contains("sharedProjectContext", request.UserPrompt));
     }
@@ -109,6 +115,21 @@ public sealed class CollaborativeAgentServiceTests
 
         Assert.Empty(executor.Requests);
     }
+
+    private const string ValidProposalJson = """
+        {
+          "schemaVersion": 1,
+          "summary": "Add a safe feature",
+          "edits": [
+            {
+              "path": "src/Feature.cs",
+              "operation": "replace",
+              "expectedSha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "content": "namespace Example;\\n"
+            }
+          ]
+        }
+        """;
 
     private static async Task<IReadOnlyList<CollaborativeAgentTurn>> CollectAsync(
         IAsyncEnumerable<CollaborativeAgentTurn> stream)
