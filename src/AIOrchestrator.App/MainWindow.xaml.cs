@@ -3663,7 +3663,7 @@ public sealed partial class MainWindow : Window
             {
                 BorderBrush = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)),
                 BorderThickness = new Thickness(0, 0, 0, 1),
-                Margin = new Thickness(0, 4)
+                Margin = new Thickness(0, 4, 0, 4)
             });
             content.Children.Add(new TextBlock
             {
