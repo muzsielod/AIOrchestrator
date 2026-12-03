@@ -128,7 +128,7 @@ public sealed class JsonApprovalService : IApprovalService, IApprovalQueryServic
             {
                 var record = records[id];
                 if (record.ActionKind == actionKind &&
-                    record.State is ApprovalState.Pending or ApprovalState.Approved &&
+                    (record.State is ApprovalState.Pending or ApprovalState.Approved) &&
                     record.ExpiresAt <= now)
                 {
                     records[id] = record with { State = ApprovalState.Expired };
