@@ -194,7 +194,8 @@ public sealed class GitHubLocalWorkspaceEditApplicationTests
                     proposedSha256 = newHash,
                     content = NewContent,
                     targetExists = false,
-                    currentSha256 = (string?)null
+                    currentSha256 = (string?)null,
+                    currentContent = (string?)null
                 }
             }
         });

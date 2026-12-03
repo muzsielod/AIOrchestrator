@@ -87,7 +87,8 @@ public sealed class WorkspaceEditApprovalService
                         throw new InvalidDataException("A replacement preview must include the exact original UTF-8 snapshot.");
                     currentContentBytes = new UTF8Encoding(false, true).GetBytes(precondition.CurrentContent);
                     var currentHash = Convert.ToHexString(SHA256.HashData(currentContentBytes)).ToLowerInvariant();
-                    if (currentContentBytes.LongLength != precondition.CurrentLength ||
+                    if (currentContentBytes.Length > 8 * 1024 ||
+                        currentContentBytes.LongLength != precondition.CurrentLength ||
                         !FixedHashEquals(precondition.CurrentSha256, currentHash) ||
                         !FixedHashEquals(edit.ExpectedSha256!, currentHash))
                         throw new InvalidDataException("The original file snapshot does not match its validated SHA-256 precondition.");
