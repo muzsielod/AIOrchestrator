@@ -80,11 +80,12 @@
 - [x] One-use workspace-edit approval consumption: validates the persisted action fingerprint, reloads and verifies the protected checkpoint and content hashes, repeats read-only worktree/file preflight, then atomically consumes the exact approval. Returns an in-memory plan only; no file writes yet (PR #59).
 - [x] Applies only immutable plans returned by the one-use consumer: durable transaction files outside the worktree, per-worktree in-process serialization, a second clean/HEAD/hash preflight, no-overwrite atomic creates, atomic replacements with backups, reverse-order rollback that preserves concurrent edits, and no Git command/test/commit/push path (PR #60); UI wiring remains separate.
 - [x] Wires proposal cards to DPAPI-backed approval requests, persists approved workspace edits in a separate inbox section, and requires a distinct explicit Apply confirmation. Approval alone never writes files; terminal rejected/expired/consumed proposals trigger protected checkpoint cleanup (PR #61).
+- [x] Captures a bounded original UTF-8 snapshot for replacements in a DPAPI-protected checkpoint and displays verified before/after contents in both approval and apply confirmations. Previewing is read-only and does not consume approval; final apply still repeats all worktree/file-hash checks (PR #62).
 - [x] Ephemeral per-role trace and user cancellation; no automatic retries or later-role execution after cancellation.
 
 ## Phase 6 — Release hardening
 - [x] Security and permission review, including Git process output caps, GitHub permission boundaries, cost/approval limitations, and documentation reconciliation (PR #36).
 - [x] Automated tests: Linux and Windows test suites plus WinUI build are required CI checks; PR #38 adds seven focused backup/recovery tests.
-- [x] Per-user Windows installer build and manual update strategy, plus Windows CI compilation and per-user install/upgrade/uninstall validation (PR #37/#39; interactive Windows 11 launch and Authenticode signing remain release tasks).
+- [x] Per-user Windows installer build and manual update strategy, plus Windows CI compilation and per-user install/upgrade/uninstall lifecycle validation (PR #37/#39/#61; interactive Windows 11 launch and Authenticode signing remain release tasks).
 - [x] Local database/checkpoint backup, staged restore, and startup rollback recovery, including interrupted-restore simulation with real CurrentUser DPAPI fixtures on Windows CI (PR #38/#39).
 - [x] Documentation updated for installation, backup/export, DPAPI portability, restore/rollback, permissions, and current feature boundaries (PR #38).
