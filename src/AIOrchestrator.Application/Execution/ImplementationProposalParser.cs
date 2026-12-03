@@ -1,0 +1,188 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using AIOrchestrator.Core.Execution;
+
+namespace AIOrchestrator.Application.Execution;
+
+/// <summary>
+/// Validates untrusted Implementer JSON as a bounded proposal. Parsing never performs file I/O.
+/// </summary>
+public static class ImplementationProposalParser
+{
+    public const int MaximumEdits = 3;
+    public const int MaximumFileContentCharacters = 4_000;
+    public const int MaximumTotalContentCharacters = 10_000;
+    public const int MaximumSummaryCharacters = 500;
+
+    private static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        PropertyNameCaseInsensitive = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        MaxDepth = 8
+    };
+
+    public static ImplementationProposal Parse(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json) || json.Length > 12_000)
+            throw InvalidProposal();
+
+        try
+        {
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions
+            {
+                AllowTrailingCommas = false,
+                CommentHandling = JsonCommentHandling.Disallow,
+                MaxDepth = 8
+            });
+
+            var root = document.RootElement;
+            EnsureObjectProperties(root, "schemaVersion", "summary", "edits");
+            var schemaVersion = root.GetProperty("schemaVersion");
+            var summary = root.GetProperty("summary");
+            var edits = root.GetProperty("edits");
+            if (schemaVersion.ValueKind != JsonValueKind.Number ||
+                !schemaVersion.TryGetInt32(out var version) || version != 1 ||
+                summary.ValueKind != JsonValueKind.String ||
+                string.IsNullOrWhiteSpace(summary.GetString()) ||
+                summary.GetString()!.Length > MaximumSummaryCharacters ||
+                summary.GetString()!.Any(char.IsControl) ||
+                edits.ValueKind != JsonValueKind.Array ||
+                edits.GetArrayLength() is < 1 or > MaximumEdits)
+                throw InvalidProposal();
+
+            var parsedEdits = new List<ProposedFileEdit>();
+            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var totalContentCharacters = 0;
+            foreach (var item in edits.EnumerateArray())
+            {
+                EnsureObjectProperties(item, "path", "operation", "expectedSha256", "content");
+                var pathElement = item.GetProperty("path");
+                var operationElement = item.GetProperty("operation");
+                var hashElement = item.GetProperty("expectedSha256");
+                var contentElement = item.GetProperty("content");
+                if (pathElement.ValueKind != JsonValueKind.String ||
+                    operationElement.ValueKind != JsonValueKind.String ||
+                    contentElement.ValueKind != JsonValueKind.String)
+                    throw InvalidProposal();
+
+                var path = NormalizeAndValidatePath(pathElement.GetString()!);
+                if (!paths.Add(path))
+                    throw InvalidProposal();
+
+                var operation = operationElement.GetString();
+                if (operation is not ("create" or "replace"))
+                    throw InvalidProposal();
+
+                string? expectedHash = hashElement.ValueKind switch
+                {
+                    JsonValueKind.Null => null,
+                    JsonValueKind.String => hashElement.GetString(),
+                    _ => throw InvalidProposal()
+                };
+
+                if (operation == "create" && expectedHash is not null)
+                    throw InvalidProposal();
+                if (operation == "replace" &&
+                    (expectedHash is null || expectedHash.Length != 64 ||
+                     expectedHash.Any(character => !Uri.IsHexDigit(character))))
+                    throw InvalidProposal();
+
+                var content = contentElement.GetString()!;
+                if (content.Length > MaximumFileContentCharacters ||
+                    content.Any(character =>
+                        character == '\0' ||
+                        (char.IsControl(character) && character is not ('\r' or '\n' or '\t'))))
+                    throw InvalidProposal();
+
+                totalContentCharacters += content.Length;
+                if (totalContentCharacters > MaximumTotalContentCharacters)
+                    throw InvalidProposal();
+
+                parsedEdits.Add(new ProposedFileEdit(
+                    path, operation, expectedHash?.ToLowerInvariant(), content));
+            }
+
+            return new ImplementationProposal(1, summary.GetString()!, parsedEdits);
+        }
+        catch (ImplementationProposalFormatException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (
+            exception is JsonException or InvalidOperationException or ArgumentException or
+                FormatException or OverflowException)
+        {
+            throw InvalidProposal();
+        }
+    }
+
+    private static void EnsureObjectProperties(JsonElement element, params string[] allowedProperties)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            throw InvalidProposal();
+
+        var allowed = new HashSet<string>(allowedProperties, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var property in element.EnumerateObject())
+        {
+            if (!allowed.Contains(property.Name) || !seen.Add(property.Name))
+                throw InvalidProposal();
+        }
+        if (seen.Count != allowed.Count)
+            throw InvalidProposal();
+    }
+
+    private static string NormalizeAndValidatePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Length > 240 ||
+            path.Any(char.IsControl) || path.Contains(':'))
+            throw InvalidProposal();
+
+        var normalized = path.Replace('\\', '/');
+        if (normalized.StartsWith("/", StringComparison.Ordinal))
+            throw InvalidProposal();
+
+        var segments = normalized.Split('/');
+        if (segments.Any(segment =>
+            segment.Length == 0 || segment is "." or ".." ||
+            segment.EndsWith(' ') || segment.EndsWith('.')))
+            throw InvalidProposal();
+
+        if (segments.Any(segment =>
+            segment.Equals(".git", StringComparison.OrdinalIgnoreCase) ||
+            segment.Equals(".ssh", StringComparison.OrdinalIgnoreCase) ||
+            segment.Equals(".aws", StringComparison.OrdinalIgnoreCase) ||
+            segment.Equals(".azure", StringComparison.OrdinalIgnoreCase) ||
+            segment.Contains("secret", StringComparison.OrdinalIgnoreCase) ||
+            segment.Contains("credential", StringComparison.OrdinalIgnoreCase)))
+            throw InvalidProposal();
+
+        var fileName = segments[^1];
+        var lower = fileName.ToLowerInvariant();
+        if (lower.StartsWith(".env", StringComparison.Ordinal) ||
+            lower.Contains("password", StringComparison.Ordinal) ||
+            lower.Contains("api_key", StringComparison.Ordinal) ||
+            lower.Contains("apikey", StringComparison.Ordinal) ||
+            lower.Contains("access_token", StringComparison.Ordinal) ||
+            lower.Contains("refresh_token", StringComparison.Ordinal) ||
+            lower is ".netrc" or ".npmrc" or ".pypirc" or ".git-credentials" or
+                "id_rsa" or "id_ed25519" or "token" or "token.txt" or "tokens.json" or
+                "appsettings.json" or "appsettings.development.json" ||
+            lower.EndsWith(".secrets.json", StringComparison.Ordinal) ||
+            lower.EndsWith(".local.json", StringComparison.Ordinal))
+            throw InvalidProposal();
+
+        var extension = Path.GetExtension(fileName);
+        if (new[] { ".pem", ".key", ".pfx", ".p12", ".p8", ".jks", ".keystore",
+                ".kdbx", ".crt", ".cer", ".der" }
+            .Contains(extension, StringComparer.OrdinalIgnoreCase))
+            throw InvalidProposal();
+
+        return string.Join('/', segments);
+    }
+
+    private static ImplementationProposalFormatException InvalidProposal() =>
+        new("The Implementer response did not match the supported, safe file-edit proposal format.");
+}
+
+public sealed class ImplementationProposalFormatException(string message) : FormatException(message);
