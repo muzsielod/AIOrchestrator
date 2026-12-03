@@ -3694,6 +3694,7 @@ public sealed partial class MainWindow : Window
         var isPullRequest = pendingRecord.ActionKind == ProposedActionKind.CreatePullRequest;
         var isPushCommit = pendingRecord.ActionKind == ProposedActionKind.PushCommit;
         var isWorkflowDispatch = pendingRecord.ActionKind == ProposedActionKind.DispatchWorkflow;
+        var isWorkspaceEdit = pendingRecord.ActionKind == ProposedActionKind.ModifyWorkspaceFiles;
         var isGeminiInference = pendingRecord.ActionKind == ProposedActionKind.PaidProviderCall &&
             pendingRecord.Target?.StartsWith("google-gemini-api/", StringComparison.Ordinal) == true;
         var isOpenAiInference = pendingRecord.ActionKind == ProposedActionKind.PaidProviderCall &&
@@ -3702,7 +3703,7 @@ public sealed partial class MainWindow : Window
         {
             XamlRoot = RootNavigation.XamlRoot,
             Title = approve
-                ? isPullRequest ? "Create this pull request?" : isPushCommit ? "Push this local commit?" : isWorkflowDispatch ? "Dispatch this workflow?" : isGeminiInference ? "Send this Gemini request?" : isOpenAiInference ? "Send this OpenAI API request?" : "Approve this exact action?"
+                ? isPullRequest ? "Create this pull request?" : isPushCommit ? "Push this local commit?" : isWorkflowDispatch ? "Dispatch this workflow?" : isWorkspaceEdit ? "Approve this file-edit proposal?" : isGeminiInference ? "Send this Gemini request?" : isOpenAiInference ? "Send this OpenAI API request?" : "Approve this exact action?"
                 : "Reject this action?",
             Content = approve
                 ? isPullRequest
@@ -3732,7 +3733,12 @@ public sealed partial class MainWindow : Window
                               "This may consume billable GitHub Actions minutes or trigger paid third-party services. The app cannot verify your quota, billing settings, or spending limits. " +
                               "Only proceed if you have checked those settings and explicitly accept any resulting charges. No workflow inputs or secrets are sent. " +
                               "If the result is unclear, inspect GitHub Actions before requesting another attempt."
-                            : "This records approval for the exact action fingerprint in the request. It does not approve future or modified actions."
+                            : isWorkspaceEdit
+                                ? (pendingRecord.Summary ?? "Workspace edit proposal") + Environment.NewLine + Environment.NewLine +
+                                  "Approving only records consent for these exact paths and hashes. No file is written at this stage. " +
+                                  "After approval, the request appears in the separate approved-workspace-edits section, where you must choose Apply approved edits and confirm again. " +
+                                  "The one-use approval is consumed immediately before the final worktree and file-hash checks."
+                                : "This records approval for the exact action fingerprint in the request. It does not approve future or modified actions."
                 : "This permanently rejects the pending action. It cannot be re-approved.",
             PrimaryButtonText = approve ? "Approve" : "Reject",
             CloseButtonText = "Cancel",
@@ -3793,6 +3799,13 @@ public sealed partial class MainWindow : Window
                     StatusBar.Severity = InfoBarSeverity.Success;
                     StatusBar.Title = "Workflow dispatch accepted";
                     StatusBar.Message = "GitHub accepted the dispatch request. Check the repository's Actions tab for the run; no job completion is implied.";
+                    StatusBar.IsOpen = true;
+                }
+                else if (decision.ActionKind == ProposedActionKind.ModifyWorkspaceFiles)
+                {
+                    StatusBar.Severity = InfoBarSeverity.Success;
+                    StatusBar.Title = "Workspace edit proposal approved";
+                    StatusBar.Message = "No files were changed. The exact proposal is now listed below as approved and ready for your separate Apply confirmation.";
                     StatusBar.IsOpen = true;
                 }
                 else
