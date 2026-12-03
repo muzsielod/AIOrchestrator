@@ -66,7 +66,7 @@ public sealed partial class GitHubLocalWorkspaceService
         foreach (var edit in edits)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (edit is null || string.IsNullOrWhiteSpace(edit.Content) ||
+            if (edit is null || edit.Content is null ||
                 edit.Content.Length > MaximumProposedFileCharacters ||
                 edit.Content.Any(character => character == '\0' ||
                     (char.IsControl(character) && character is not ('\r' or '\n' or '\t'))))
