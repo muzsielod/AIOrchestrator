@@ -480,6 +480,8 @@ public sealed partial class GitHubLocalWorkspaceService
         var failures = new List<string>();
         foreach (var item in prepared.Reverse().Where(item => item.WasApplied))
         {
+            string? capturedPath = null;
+            var captureMoved = false;
             try
             {
                 EnsureSafePath(item.FullPath);
@@ -487,60 +489,124 @@ public sealed partial class GitHubLocalWorkspaceService
                     ?? throw new InvalidDataException("The rollback target has no parent directory.");
                 EnsureSafePath(parent);
 
+                if (PathEntryExists(item.FullPath))
+                {
+                    // Atomically move the current target aside before deciding whether it
+                    // still contains our proposed bytes. This prevents a read/hash/delete
+                    // race from destroying an intervening user edit.
+                    var transactionDirectory = Path.GetDirectoryName(item.TemporaryPath)
+                        ?? throw new InvalidDataException("The transaction directory is missing.");
+                    capturedPath = Path.Combine(
+                        transactionDirectory, "rollback-capture-" + Guid.NewGuid().ToString("N") + ".tmp");
+                    EnsureContained(transactionDirectory, capturedPath);
+                    EnsureSafePath(capturedPath);
+                    _workspaceEditFileSystem.MoveFile(item.FullPath, capturedPath, overwrite: false);
+                    captureMoved = true;
+                }
+
                 if (item.Operation == "create")
                 {
-                    if (!PathEntryExists(item.FullPath))
+                    if (!captureMoved)
                         continue;
-                    EnsureRegularWorkspaceFile(item.FullPath);
-                    var current = _workspaceEditFileSystem.ReadBoundedFile(
-                        item.FullPath, item.ProposedBytes.Length);
-                    if (current is null)
-                        throw new InvalidDataException("The created file exceeds its approved size.");
+
+                    var capturedAttributes = File.GetAttributes(capturedPath!);
+                    if ((capturedAttributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                    {
+                        _workspaceEditFileSystem.MoveFile(capturedPath!, item.FullPath, overwrite: false);
+                        captureMoved = false;
+                        throw new InvalidDataException("The created target became a directory or reparse point; it was restored without being followed.");
+                    }
+
+                    var captured = _workspaceEditFileSystem.ReadBoundedFile(
+                        capturedPath!, item.ProposedBytes.Length);
+                    if (captured is null)
+                    {
+                        _workspaceEditFileSystem.MoveFile(capturedPath!, item.FullPath, overwrite: false);
+                        captureMoved = false;
+                        throw new InvalidDataException("The created target changed size after apply; it was restored without deletion.");
+                    }
+                    var isOurContent = false;
                     try
                     {
-                        var hash = Convert.ToHexString(SHA256.HashData(current)).ToLowerInvariant();
-                        if (!FixedHashEquals(item.ProposedSha256, hash))
-                            throw new InvalidOperationException("The created file changed after apply; it was not deleted during rollback.");
+                        var hash = Convert.ToHexString(SHA256.HashData(captured)).ToLowerInvariant();
+                        isOurContent = FixedHashEquals(item.ProposedSha256, hash);
                     }
                     finally
                     {
-                        CryptographicOperations.ZeroMemory(current);
+                        CryptographicOperations.ZeroMemory(captured);
                     }
 
-                    _workspaceEditFileSystem.DeleteFile(item.FullPath);
-                    if (PathEntryExists(item.FullPath))
-                        throw new IOException("The created file still exists after rollback deletion.");
+                    if (!isOurContent)
+                    {
+                        _workspaceEditFileSystem.MoveFile(capturedPath!, item.FullPath, overwrite: false);
+                        captureMoved = false;
+                        throw new InvalidOperationException("The created target changed after apply; the intervening file was restored and not deleted.");
+                    }
+
+                    _workspaceEditFileSystem.DeleteFile(capturedPath!);
+                    captureMoved = false;
+                    if (PathEntryExists(capturedPath!))
+                        throw new IOException("The created file capture remains after rollback deletion.");
                 }
                 else
                 {
+                    if (captureMoved)
+                    {
+                        var capturedAttributes = File.GetAttributes(capturedPath!);
+                        if ((capturedAttributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                        {
+                            _workspaceEditFileSystem.MoveFile(capturedPath!, item.FullPath, overwrite: false);
+                            captureMoved = false;
+                            throw new InvalidDataException("The replacement target became a directory or reparse point; it was restored without being followed.");
+                        }
+
+                        var captured = _workspaceEditFileSystem.ReadBoundedFile(
+                            capturedPath!, item.ProposedBytes.Length);
+                        if (captured is null)
+                        {
+                            _workspaceEditFileSystem.MoveFile(capturedPath!, item.FullPath, overwrite: false);
+                            captureMoved = false;
+                            throw new InvalidDataException("The replacement target changed size after apply; it was restored.");
+                        }
+                        var isOurContent = false;
+                        try
+                        {
+                            var hash = Convert.ToHexString(SHA256.HashData(captured)).ToLowerInvariant();
+                            isOurContent = FixedHashEquals(item.ProposedSha256, hash);
+                        }
+                        finally
+                        {
+                            CryptographicOperations.ZeroMemory(captured);
+                        }
+
+                        if (!isOurContent)
+                        {
+                            _workspaceEditFileSystem.MoveFile(capturedPath!, item.FullPath, overwrite: false);
+                            captureMoved = false;
+                            throw new InvalidOperationException("The replacement target changed after apply; the intervening file was restored and not overwritten.");
+                        }
+                    }
+
                     if (item.BackupPath is null || !PathEntryExists(item.BackupPath))
                         throw new FileNotFoundException("The original replacement backup is missing.");
+
                     var backupAttributes = File.GetAttributes(item.BackupPath);
                     if ((backupAttributes & FileAttributes.Directory) != 0)
                         throw new InvalidDataException("The original replacement backup is a directory.");
 
-                    if (PathEntryExists(item.FullPath))
-                    {
-                        EnsureRegularWorkspaceFile(item.FullPath);
-                        var current = _workspaceEditFileSystem.ReadBoundedFile(
-                            item.FullPath, item.ProposedBytes.Length);
-                        if (current is null)
-                            throw new InvalidDataException("The current replacement target exceeds its approved size.");
-                        try
-                        {
-                            var hash = Convert.ToHexString(SHA256.HashData(current)).ToLowerInvariant();
-                            if (!FixedHashEquals(item.ProposedSha256, hash))
-                                throw new InvalidOperationException("The replacement target changed after apply; rollback did not overwrite it.");
-                        }
-                        finally
-                        {
-                            CryptographicOperations.ZeroMemory(current);
-                        }
-                        _workspaceEditFileSystem.MoveFile(item.BackupPath, item.FullPath, overwrite: true);
-                    }
-                    else
+                    try
                     {
                         _workspaceEditFileSystem.MoveFile(item.BackupPath, item.FullPath, overwrite: false);
+                    }
+                    catch
+                    {
+                        if (captureMoved && capturedPath is not null &&
+                            !PathEntryExists(item.FullPath))
+                        {
+                            _workspaceEditFileSystem.MoveFile(capturedPath, item.FullPath, overwrite: false);
+                            captureMoved = false;
+                        }
+                        throw;
                     }
 
                     if (!PathEntryExists(item.FullPath))
@@ -566,10 +632,20 @@ public sealed partial class GitHubLocalWorkspaceService
                             CryptographicOperations.ZeroMemory(restored);
                         }
                     }
+
+                    if (captureMoved && capturedPath is not null)
+                    {
+                        _workspaceEditFileSystem.DeleteFile(capturedPath);
+                        captureMoved = false;
+                        if (PathEntryExists(capturedPath))
+                            throw new IOException("The proposed replacement capture remains after rollback.");
+                    }
                 }
             }
             catch (Exception exception)
             {
+                // A failed capture restore remains in the transaction directory for manual
+                // recovery. Do not delete it or overwrite a target whose state is uncertain.
                 failures.Add(item.RelativePath + ": " + exception.Message);
             }
         }
