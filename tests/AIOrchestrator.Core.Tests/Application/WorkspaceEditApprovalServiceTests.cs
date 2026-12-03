@@ -109,6 +109,32 @@ public sealed class WorkspaceEditApprovalServiceTests
     }
 
     [Fact]
+    public async Task DeletesCheckpointOnlyForTerminalWorkspaceApproval()
+    {
+        var store = new MemoryCheckpointStore();
+        var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 3, 8, 0, 0, TimeSpan.Zero));
+        var approvals = new InMemoryApprovalService(clock);
+        var preflight = new StubPreflight(new GitHubWorktreeEditValidation(
+            12345, "octo/example", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Commit,
+            [new GitHubWorktreeEditPrecondition("new.cs", "create", null, false, null, null)]));
+        var service = new WorkspaceEditApprovalService(preflight, store, approvals, clock);
+        var proposal = new ImplementationProposal(1, "Create file",
+            [new ProposedFileEdit("new.cs", "create", null, "content")]);
+        var requested = await service.RequestAsync(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Commit, proposal, CancellationToken.None);
+
+        await service.CleanupTerminalCheckpointAsync(
+            requested with { State = ApprovalState.Approved }, CancellationToken.None);
+        Assert.NotNull(store.Bytes);
+        Assert.Null(store.DeletedReference);
+
+        await service.CleanupTerminalCheckpointAsync(
+            requested with { State = ApprovalState.Rejected }, CancellationToken.None);
+        Assert.Null(store.Bytes);
+        Assert.Equal(CheckpointId, store.DeletedReference);
+    }
+
+    [Fact]
     public async Task RejectsInvalidProposalBeforePreflightOrCheckpoint()
     {
         var store = new MemoryCheckpointStore();
