@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using AIOrchestrator.Application.Accounts;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Execution;
 
