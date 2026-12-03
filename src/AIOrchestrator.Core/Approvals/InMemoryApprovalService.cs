@@ -7,7 +7,7 @@ namespace AIOrchestrator.Core.Approvals;
 /// expire automatically, and are bound to a fingerprint of the exact proposed action.
 /// Replace with a durable store before relying on approvals across restarts.
 /// </summary>
-public sealed class InMemoryApprovalService : IApprovalService
+public sealed class InMemoryApprovalService : IApprovalService, IApprovalQueryService
 {
     private readonly ConcurrentDictionary<Guid, ApprovalRecord> _records = new();
     private readonly TimeProvider _timeProvider;
@@ -54,6 +54,51 @@ public sealed class InMemoryApprovalService : IApprovalService
             .OrderBy(record => record.ExpiresAt)
             .ToArray();
         return Task.FromResult(pending);
+    }
+
+    public Task<IReadOnlyList<ApprovalRecord>> GetApprovedAsync(
+        ProposedActionKind actionKind,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var now = _timeProvider.GetUtcNow();
+        foreach (var record in _records.Values.Where(record =>
+            record.ActionKind == actionKind &&
+            record.State == ApprovalState.Approved &&
+            record.ExpiresAt <= now))
+        {
+            _records.TryUpdate(record.ActionId, record with { State = ApprovalState.Expired }, record);
+        }
+
+        IReadOnlyList<ApprovalRecord> approved = _records.Values
+            .Where(record => record.ActionKind == actionKind &&
+                record.State == ApprovalState.Approved &&
+                record.ExpiresAt > now)
+            .OrderBy(record => record.ExpiresAt)
+            .ToArray();
+        return Task.FromResult(approved);
+    }
+
+    public Task<IReadOnlyList<ApprovalRecord>> GetTerminalAsync(
+        ProposedActionKind actionKind,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var now = _timeProvider.GetUtcNow();
+        foreach (var record in _records.Values.Where(record =>
+            record.ActionKind == actionKind &&
+            record.State is ApprovalState.Pending or ApprovalState.Approved &&
+            record.ExpiresAt <= now))
+        {
+            _records.TryUpdate(record.ActionId, record with { State = ApprovalState.Expired }, record);
+        }
+
+        IReadOnlyList<ApprovalRecord> terminal = _records.Values
+            .Where(record => record.ActionKind == actionKind &&
+                record.State is ApprovalState.Rejected or ApprovalState.Expired or ApprovalState.Executed)
+            .OrderBy(record => record.ExpiresAt)
+            .ToArray();
+        return Task.FromResult(terminal);
     }
 
     public Task<bool> IsApprovedForExactActionAsync(
