@@ -362,10 +362,10 @@ public sealed partial class GitHubLocalWorkspaceService
                     ReconcilePossiblyCompletedOperations(prepared);
                     var rollbackFailures = RollbackWorkspaceEdits(prepared);
                     preserveRecovery = rollbackFailures.Count > 0;
-                    var cleanupWarnings = preserveRecovery
+                    var failureCleanupWarnings = preserveRecovery
                         ? Array.Empty<string>()
                         : CleanupTransactionDirectory(transactionDirectory);
-                    if (cleanupWarnings.Count > 0)
+                    if (failureCleanupWarnings.Count > 0)
                         preserveRecovery = true;
 
                     var recoveryDirectory = preserveRecovery ? transactionDirectory : null;
@@ -373,11 +373,11 @@ public sealed partial class GitHubLocalWorkspaceService
                         .Select(item => item.RelativePath).Distinct(StringComparer.Ordinal).ToArray();
                     var message = rollbackFailures.Count > 0
                         ? "Applying the approved workspace edits failed and rollback was incomplete. Review the recovery directory before continuing."
-                        : cleanupWarnings.Count > 0
+                        : failureCleanupWarnings.Count > 0
                             ? "Applying the approved workspace edits failed. Workspace files were rolled back, but temporary transaction cleanup was incomplete; review the recovery directory."
                             : "Applying the approved workspace edits failed. All workspace files changed by this attempt were rolled back.";
                     throw new WorkspaceEditApplicationException(
-                        message, changed, rollbackFailures, cleanupWarnings, recoveryDirectory, applyException);
+                        message, changed, rollbackFailures, failureCleanupWarnings, recoveryDirectory, applyException);
                 }
 
                 var cleanupWarnings = CleanupTransactionDirectory(transactionDirectory);
