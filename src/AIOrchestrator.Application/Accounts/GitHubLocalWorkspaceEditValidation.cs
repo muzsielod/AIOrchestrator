@@ -50,6 +50,13 @@ public sealed partial class GitHubLocalWorkspaceService
             ?? throw new InvalidOperationException("Clone the selected repository locally before validating edits.");
         var worktree = await GetManagedDetachedWorktreeAsync(worktreeId, cancellationToken)
             .ConfigureAwait(false);
+        var currentWorkspace = await GetSelectedWorkspaceAsync(cancellationToken).ConfigureAwait(false);
+        if (currentWorkspace is null ||
+            currentWorkspace.RepositoryId != workspace.RepositoryId ||
+            !string.Equals(currentWorkspace.FullName, workspace.FullName, StringComparison.Ordinal) ||
+            !string.Equals(currentWorkspace.BareRepositoryPath, workspace.BareRepositoryPath,
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            throw new InvalidOperationException("The selected repository changed during edit preflight.");
         if (!worktree.IsDetached)
             throw new InvalidOperationException("Edits are limited to application-managed detached worktrees.");
         if (worktree.IsDirty)
