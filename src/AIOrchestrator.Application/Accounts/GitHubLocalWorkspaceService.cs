@@ -1,5 +1,6 @@
 using System.Globalization;
 using AIOrchestrator.Core.Accounts;
+using AIOrchestrator.Application.Approvals;
 using AIOrchestrator.Infrastructure.Git;
 using AIOrchestrator.Infrastructure.Execution;
 
@@ -32,7 +33,7 @@ public sealed record GitHubDisposableWorktreeInfo(
 /// GitHub repository. The Git repository metadata is the source of truth; no credentials
 /// or source contents are copied into SQLite.
 /// </summary>
-public sealed partial class GitHubLocalWorkspaceService
+public sealed partial class GitHubLocalWorkspaceService : IWorkspaceEditPreflight
 {
     private const int MaximumWorktrees = 64;
     private static readonly TimeSpan CloneTimeout = TimeSpan.FromMinutes(15);

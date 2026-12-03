@@ -113,6 +113,8 @@ public sealed class OrchestratorRuntime : IDisposable
             accounts, secrets, _githubAppTokens, _githubAppRepositoryClient, githubRepositorySelectionStore);
         GitHubLocalWorkspaces = new GitHubLocalWorkspaceService(
             GitHubRepositories, gitCommandRunner, githubWorkspaceRoot, dotnetTestRunner);
+        WorkspaceEditApprovals = new WorkspaceEditApprovalService(
+            GitHubLocalWorkspaces, checkpoints, approvals);
         GitHubPullRequests = new GitHubApprovedPullRequestService(GitHubRepositories, githubAppRepositoryClient, approvals);
         GitHubPushes = new GitHubApprovedPushService(GitHubRepositories, GitHubLocalWorkspaces, approvals);
         GitHubWorkflowDispatches = new GitHubApprovedWorkflowDispatchService(GitHubRepositories, _githubAppRepositoryClient, approvals);
@@ -123,6 +125,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public IApprovalService Approvals { get; }
     public ApprovalInboxService ApprovalInbox { get; }
     public PaidCallApprovalService PaidCallApprovals { get; }
+    public WorkspaceEditApprovalService WorkspaceEditApprovals { get; }
     public IAuditEventStore AuditEvents { get; }
     public SqliteOrchestratorDatabase Database { get; }
     public LocalDataBackupService LocalDataBackups { get; }
