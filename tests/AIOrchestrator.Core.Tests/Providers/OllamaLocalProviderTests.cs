@@ -61,6 +61,46 @@ public sealed class OllamaLocalProviderTests
     }
 
     [Fact]
+    public async Task PullModelUsesOnlyTheLoopbackPullEndpointAndReportsProgress()
+    {
+        string? receivedBody = null;
+        Uri? receivedUri = null;
+        var handler = new StubHandler(request =>
+        {
+            receivedUri = request.RequestUri;
+            receivedBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    "{\"status\":\"pulling manifest\"}\n" +
+                    "{\"status\":\"downloading\",\"completed\":50,\"total\":100}\n" +
+                    "{\"status\":\"success\"}\n",
+                    Encoding.UTF8, "application/x-ndjson")
+            };
+        });
+        using var provider = new OllamaLocalProvider(handler);
+        var progress = new RecordingProgress();
+
+        await provider.PullModelAsync("qwen3:8b", progress, CancellationToken.None);
+
+        Assert.Equal(HttpMethod.Post, handler.LastMethod);
+        Assert.Equal("http://127.0.0.1:11434/api/pull", receivedUri!.ToString());
+        Assert.Contains("\"model\":\"qwen3:8b\"", receivedBody, StringComparison.Ordinal);
+        Assert.Contains("50%", string.Join(" ", progress.Messages), StringComparison.Ordinal);
+        Assert.Contains("Download completed: qwen3:8b", progress.Messages);
+    }
+
+    [Fact]
+    public async Task PullModelRejectsInvalidModelIdsBeforeSendingARequest()
+    {
+        var handler = new StubHandler(_ => throw new InvalidOperationException("No HTTP request should be sent."));
+        using var provider = new OllamaLocalProvider(handler);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            provider.PullModelAsync("../untrusted model", null, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task RejectsAttachmentsInsteadOfSilentlyDroppingThem()
     {
         var handler = new StubHandler(_ => throw new InvalidOperationException("Request should not be sent."));
@@ -73,9 +113,20 @@ public sealed class OllamaLocalProviderTests
         });
     }
 
+    private sealed class RecordingProgress : IProgress<string>
+    {
+        public List<string> Messages { get; } = [];
+        public void Report(string value) => Messages.Add(value);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responseFactory) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(responseFactory(request));
+        public HttpMethod? LastMethod { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            LastMethod = request.Method;
+            return Task.FromResult(responseFactory(request));
+        }
     }
 }

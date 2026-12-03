@@ -203,6 +203,92 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
         }
     }
 
+    /// <summary>
+    /// Explicitly downloads one model through the configured loopback Ollama daemon.
+    /// The caller must obtain user confirmation before invoking this method.
+    /// </summary>
+    public async Task PullModelAsync(
+        string modelId,
+        IProgress<string>? progress,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
+        var normalizedModelId = modelId.Trim();
+        if (normalizedModelId.Length > 128 ||
+            !char.IsAsciiLetterOrDigit(normalizedModelId[0]) ||
+            normalizedModelId.Any(character =>
+                !char.IsAsciiLetterOrDigit(character) &&
+                character is not ('.' or '_' or '-' or ':' or '/')))
+        {
+            throw new ArgumentException(
+                "Model ID contains unsupported characters or exceeds 128 characters.",
+                nameof(modelId));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/pull")
+        {
+            Content = JsonContent.Create(new { model = normalizedModelId, stream = true })
+        };
+        using var response = await _httpClient.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var reader = new StreamReader(stream);
+        var completed = false;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            if (line is null) break;
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            if (line.Length > 16 * 1024)
+                throw new InvalidDataException("Ollama returned an oversized model-download progress record.");
+
+            using var document = JsonDocument.Parse(line);
+            var root = document.RootElement;
+            if (root.TryGetProperty("error", out var errorElement))
+            {
+                var message = errorElement.ValueKind == JsonValueKind.String
+                    ? errorElement.GetString()
+                    : null;
+                if (string.IsNullOrWhiteSpace(message))
+                    message = "Ollama returned an unspecified model-download error.";
+                if (message.Length > 512) message = message[..512];
+                throw new InvalidOperationException("Ollama model download failed: " + message);
+            }
+
+            var status = root.TryGetProperty("status", out var statusElement) &&
+                statusElement.ValueKind == JsonValueKind.String
+                    ? statusElement.GetString()
+                    : null;
+            if (string.Equals(status, "success", StringComparison.OrdinalIgnoreCase))
+            {
+                completed = true;
+                progress?.Report($"Download completed: {normalizedModelId}");
+                continue;
+            }
+
+            if (root.TryGetProperty("completed", out var completedElement) &&
+                root.TryGetProperty("total", out var totalElement) &&
+                completedElement.TryGetInt64(out var completedBytes) &&
+                totalElement.TryGetInt64(out var totalBytes) && totalBytes > 0)
+            {
+                var percentage = Math.Clamp(completedBytes / (double)totalBytes, 0d, 1d);
+                progress?.Report(
+                    $"{status ?? "Downloading model"} — {completedBytes:N0} / {totalBytes:N0} bytes ({percentage:P0})");
+            }
+            else if (!string.IsNullOrWhiteSpace(status))
+            {
+                progress?.Report(status);
+            }
+        }
+
+        if (!completed)
+            throw new InvalidDataException("Ollama ended the model-download stream before reporting success.");
+    }
+
     private static TimeSpan? ParseRetryAfter(HttpResponseMessage response)
     {
         var retryAfter = response.Headers.RetryAfter;
