@@ -77,7 +77,7 @@ public sealed partial class GitHubLocalWorkspaceService
                 edit.Content.Length > MaximumProposedFileCharacters ||
                 edit.Content.Any(character => character == '\0' ||
                     (char.IsControl(character) && character is not ('\r' or '\n' or '\t'))))
-                throw new InvalidDataException("A proposed edit contains empty, oversized, or unsupported file content.");
+                throw new InvalidDataException("A proposed edit contains missing, oversized, or unsupported file content.");
 
             totalCharacters = checked(totalCharacters + edit.Content.Length);
             if (totalCharacters > MaximumProposedTotalCharacters)
