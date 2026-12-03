@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using AIOrchestrator.Core.Execution;
 
 namespace AIOrchestrator.Application.Execution;
@@ -13,13 +12,6 @@ public static class ImplementationProposalParser
     public const int MaximumFileContentCharacters = 4_000;
     public const int MaximumTotalContentCharacters = 10_000;
     public const int MaximumSummaryCharacters = 500;
-
-    private static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        PropertyNameCaseInsensitive = false,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        MaxDepth = 8
-    };
 
     public static ImplementationProposal Parse(string json)
     {
@@ -145,7 +137,9 @@ public static class ImplementationProposalParser
         var segments = normalized.Split('/');
         if (segments.Any(segment =>
             segment.Length == 0 || segment is "." or ".." ||
-            segment.EndsWith(' ') || segment.EndsWith('.')))
+            segment.EndsWith(' ') || segment.EndsWith('.') ||
+            segment.IndexOfAny(['<', '>', '"', '|', '?', '*']) >= 0 ||
+            IsReservedWindowsName(segment)))
             throw InvalidProposal();
 
         if (segments.Any(segment =>
@@ -166,8 +160,9 @@ public static class ImplementationProposalParser
             lower.Contains("access_token", StringComparison.Ordinal) ||
             lower.Contains("refresh_token", StringComparison.Ordinal) ||
             lower is ".netrc" or ".npmrc" or ".pypirc" or ".git-credentials" or
-                "id_rsa" or "id_ed25519" or "token" or "token.txt" or "tokens.json" or
-                "appsettings.json" or "appsettings.development.json" ||
+                "id_rsa" or "id_ed25519" or "token" or "token.txt" or "tokens.json" ||
+            (lower.StartsWith("appsettings", StringComparison.Ordinal) &&
+             lower.EndsWith(".json", StringComparison.Ordinal)) ||
             lower.EndsWith(".secrets.json", StringComparison.Ordinal) ||
             lower.EndsWith(".local.json", StringComparison.Ordinal))
             throw InvalidProposal();
@@ -179,6 +174,18 @@ public static class ImplementationProposalParser
             throw InvalidProposal();
 
         return string.Join('/', segments);
+    }
+
+    private static bool IsReservedWindowsName(string segment)
+    {
+        var name = segment.Split('.')[0];
+        return name.Equals("CON", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("PRN", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("AUX", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("NUL", StringComparison.OrdinalIgnoreCase) ||
+               Enumerable.Range(1, 9).Any(index =>
+                   name.Equals($"COM{index}", StringComparison.OrdinalIgnoreCase) ||
+                   name.Equals($"LPT{index}", StringComparison.OrdinalIgnoreCase));
     }
 
     private static ImplementationProposalFormatException InvalidProposal() =>
