@@ -643,6 +643,22 @@
                                                          TextWrapping="NoWrap"
                                                          IsTextSelectionEnabled="True" />
                                           </ScrollViewer>
+                                          <TextBlock Text="Read-only coding context" FontSize="17" FontWeight="SemiBold" />
+                                          <TextBlock Text="Enter only the relative file paths you want to share with the local collaborative roles, one per line. The app reads no other files. Sensitive paths, binary files, reparse points, and oversized content are excluded. Contents stay in this session's shared-context box and are sent only when you run the local FreeOnly roles."
+                                                     TextWrapping="Wrap" Opacity="0.8" />
+                                          <TextBox x:Name="GitHubWorktreeContextPathsBox"
+                                                   Header="Explicit worktree file paths (maximum 8)"
+                                                   AcceptsReturn="True" TextWrapping="Wrap"
+                                                   MinHeight="64" MaxHeight="120"
+                                                   PlaceholderText="src/Feature.cs&#x0a;tests/FeatureTests.cs" />
+                                          <Button x:Name="LoadGitHubWorktreeContextButton"
+                                                  Content="Load selected files into shared context"
+                                                  Click="OnLoadGitHubWorktreeContextClick"
+                                                  HorizontalAlignment="Left"
+                                                  IsEnabled="False" />
+                                          <TextBlock x:Name="GitHubWorktreeContextStatusText"
+                                                     Text="Select a detached worktree to load explicit file context."
+                                                     TextWrapping="Wrap" Opacity="0.8" />
                                           <TextBlock Text="Approval-controlled pull request" FontSize="17" FontWeight="SemiBold" />
                                           <TextBlock Text="The source branch must already exist on GitHub. Preparing the request does not write remotely. Approving it in the Approval center sends one POST to GitHub to create the pull request. Approval expires after 15 minutes and is consumed before the single attempt." TextWrapping="Wrap" Opacity="0.8" />
                                           <TextBox x:Name="GitHubPullRequestHeadBox"

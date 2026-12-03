@@ -387,6 +387,8 @@ public sealed partial class MainWindow : Window
         GitHubWorktreeTestOutputText.Text = string.Empty;
         GitHubWorktreeReviewStatusText.Text =
             "Select a detached worktree to inspect changes or run its tests.";
+        GitHubWorktreeContextStatusText.Text =
+            "File paths are resolved relative to the currently selected detached worktree.";
         UpdateGitHubLocalWorktreeButtons();
     }
 
@@ -397,12 +399,17 @@ public sealed partial class MainWindow : Window
         PreviewGitHubWorktreeDiffButton.IsEnabled = worktree is { IsDetached: true };
         RunGitHubWorktreeTestsButton.IsEnabled = worktree is { IsDetached: true } &&
             _githubTestCancellation is null;
+        LoadGitHubWorktreeContextButton.IsEnabled = worktree is { IsDetached: true } &&
+            _collaborationCancellation is null;
         PrepareGitHubPushButton.IsEnabled = _selectedGitHubRepository is not null &&
             worktree is { IsDetached: true, IsDirty: false };
     }
 
     private async void OnPreviewGitHubWorktreeDiffClick(object sender, RoutedEventArgs e) =>
         await PreviewGitHubWorktreeDiffAsync();
+
+    private async void OnLoadGitHubWorktreeContextClick(object sender, RoutedEventArgs e) =>
+        await LoadGitHubWorktreeContextAsync();
 
     private async void OnRunGitHubWorktreeTestsClick(object sender, RoutedEventArgs e) =>
         await RunGitHubWorktreeTestsAsync();
@@ -677,6 +684,7 @@ public sealed partial class MainWindow : Window
                 RemoveGitHubWorktreeButton.IsEnabled = false;
                 PreviewGitHubWorktreeDiffButton.IsEnabled = false;
                 RunGitHubWorktreeTestsButton.IsEnabled = false;
+                LoadGitHubWorktreeContextButton.IsEnabled = false;
                 PrepareGitHubPushButton.IsEnabled = false;
                 CancelGitHubWorktreeTestsButton.IsEnabled = false;
                 return;
@@ -701,6 +709,7 @@ public sealed partial class MainWindow : Window
                 RemoveGitHubWorktreeButton.IsEnabled = false;
                 PreviewGitHubWorktreeDiffButton.IsEnabled = false;
                 RunGitHubWorktreeTestsButton.IsEnabled = false;
+                LoadGitHubWorktreeContextButton.IsEnabled = false;
                 CancelGitHubWorktreeTestsButton.IsEnabled = false;
                 return;
             }
@@ -723,6 +732,7 @@ public sealed partial class MainWindow : Window
             RemoveGitHubWorktreeButton.IsEnabled = false;
             PreviewGitHubWorktreeDiffButton.IsEnabled = false;
             RunGitHubWorktreeTestsButton.IsEnabled = false;
+            LoadGitHubWorktreeContextButton.IsEnabled = false;
             PrepareGitHubPushButton.IsEnabled = false;
         }
         catch (Exception exception)
@@ -734,6 +744,7 @@ public sealed partial class MainWindow : Window
             RemoveGitHubWorktreeButton.IsEnabled = false;
             PreviewGitHubWorktreeDiffButton.IsEnabled = false;
             RunGitHubWorktreeTestsButton.IsEnabled = false;
+            LoadGitHubWorktreeContextButton.IsEnabled = false;
             PrepareGitHubPushButton.IsEnabled = false;
             ShowError("Could not inspect local Git workspace", exception.Message);
         }
@@ -749,6 +760,8 @@ public sealed partial class MainWindow : Window
         GitHubWorktreeReviewStatusText.Text = "Select a detached worktree to inspect changes or run its tests.";
         PreviewGitHubWorktreeDiffButton.IsEnabled = false;
         RunGitHubWorktreeTestsButton.IsEnabled = false;
+        LoadGitHubWorktreeContextButton.IsEnabled = false;
+        GitHubWorktreeContextStatusText.Text = "Select a detached worktree to load explicit file context.";
         CancelGitHubWorktreeTestsButton.IsEnabled = false;
         foreach (var worktree in worktrees)
         {
@@ -807,6 +820,70 @@ public sealed partial class MainWindow : Window
             PreviewGitHubWorktreeDiffButton.IsEnabled =
                 GitHubLocalWorktreesList.SelectedItem is ListViewItem selected &&
                 selected.Tag is GitHubDisposableWorktreeInfo current && current.IsDetached;
+        }
+    }
+
+
+    private async Task LoadGitHubWorktreeContextAsync()
+    {
+        if (_runtime is null || _collaborationCancellation is not null ||
+            (GitHubLocalWorktreesList.SelectedItem as ListViewItem)?.Tag is not GitHubDisposableWorktreeInfo worktree ||
+            !worktree.IsDetached)
+            return;
+
+        var selectedPaths = GitHubWorktreeContextPathsBox.Text.Split(
+            new[] { '\r', '\n' },
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (selectedPaths.Length == 0)
+        {
+            GitHubWorktreeContextStatusText.Text = "Enter one or more relative file paths, one per line.";
+            return;
+        }
+
+        LoadGitHubWorktreeContextButton.IsEnabled = false;
+        GitHubWorktreeContextStatusText.Text = "Reading only the explicitly selected files…";
+        try
+        {
+            var result = await _runtime.GitHubLocalWorkspaces.ReadSelectedWorktreeFilesAsync(
+                worktree.Id, selectedPaths, CancellationToken.None);
+            if (result.Files.Count == 0)
+            {
+                GitHubWorktreeContextStatusText.Text =
+                    "No file contents were added. Every selected file was missing, unsafe, sensitive, binary, or outside the configured size limits." +
+                    (result.SkippedFiles.Count > 0
+                        ? Environment.NewLine + "Omitted: " + string.Join(", ", result.SkippedFiles)
+                        : string.Empty);
+                return;
+            }
+
+            var existingContext = CollaborativeAgentContextBox.Text.Trim();
+            var combinedContext = string.IsNullOrEmpty(existingContext)
+                ? result.PromptContext
+                : existingContext + Environment.NewLine + result.PromptContext;
+            if (combinedContext.Length > 4_000)
+            {
+                GitHubWorktreeContextStatusText.Text =
+                    "The selected file context does not fit beside the existing shared context. Shorten or clear that box, then load the files again. Nothing was added.";
+                return;
+            }
+
+            CollaborativeAgentContextBox.Text = combinedContext;
+            GitHubWorktreeContextStatusText.Text =
+                $"Loaded {result.Files.Count} explicitly selected file(s) from worktree {result.WorktreeId} at {result.CommitSha[..Math.Min(12, result.CommitSha.Length)]}. " +
+                "The contents are now in the shared-context box in session memory only; they are sent only when you run the local FreeOnly roles.";
+            if (result.SkippedFiles.Count > 0)
+                GitHubWorktreeContextStatusText.Text += Environment.NewLine +
+                    "Omitted: " + string.Join(", ", result.SkippedFiles);
+        }
+        catch (Exception exception)
+        {
+            GitHubWorktreeContextStatusText.Text =
+                "No file context was added. Check the relative paths and selected detached worktree.";
+            ShowError("Could not load worktree file context", exception.Message);
+        }
+        finally
+        {
+            UpdateGitHubLocalWorktreeButtons();
         }
     }
 
@@ -2574,6 +2651,7 @@ public sealed partial class MainWindow : Window
         ChatModelSelector.IsEnabled = false;
         CollaborativeAgentTaskBox.IsEnabled = false;
         CollaborativeAgentContextBox.IsEnabled = false;
+        UpdateGitHubLocalWorktreeButtons();
 
         try
         {
@@ -2610,6 +2688,7 @@ public sealed partial class MainWindow : Window
             ChatModelSelector.IsEnabled = true;
             CollaborativeAgentTaskBox.IsEnabled = true;
             CollaborativeAgentContextBox.IsEnabled = true;
+            UpdateGitHubLocalWorktreeButtons();
         }
     }
 
