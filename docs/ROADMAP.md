@@ -78,6 +78,7 @@
 - [x] Read-only edit preflight for the selected detached worktree: clean-state and exact-HEAD checks, strict path/sensitive-file/reparse-point checks, existing-file SHA-256 verification, create-target absence checks, and bounded UTF-8 content; no file writes (PR #57).
 - [x] DPAPI-protected staging for validated implementation proposals and metadata-only `ModifyWorkspaceFiles` approval requests. The approval fingerprint binds repository, worktree, commit, checkpoint reference, paths, pre-edit hashes/absence, and proposed-content hashes; no file writes or apply path (PR #58).
 - [x] One-use workspace-edit approval consumption: validates the persisted action fingerprint, reloads and verifies the protected checkpoint and content hashes, repeats read-only worktree/file preflight, then atomically consumes the exact approval. Returns an in-memory plan only; no file writes yet (PR #59).
+- [x] Applies only immutable plans returned by the one-use consumer: durable transaction files outside the worktree, per-worktree in-process serialization, a second clean/HEAD/hash preflight, no-overwrite atomic creates, atomic replacements with backups, reverse-order rollback that preserves concurrent edits, and no Git command/test/commit/push path (PR #60); UI wiring remains separate.
 - [x] Ephemeral per-role trace and user cancellation; no automatic retries or later-role execution after cancellation.
 
 ## Phase 6 — Release hardening
