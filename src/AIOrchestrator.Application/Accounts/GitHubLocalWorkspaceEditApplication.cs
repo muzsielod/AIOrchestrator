@@ -23,6 +23,23 @@ public sealed partial class GitHubLocalWorkspaceService
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        var gateKey = plan.RepositoryId.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + plan.WorktreeId;
+        var gate = _workspaceEditApplyGates.GetOrAdd(gateKey, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await ApplyConsumedWorkspaceEditPlanCoreAsync(plan, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<WorkspaceEditApplicationResult> ApplyConsumedWorkspaceEditPlanCoreAsync(
+        ConsumedWorkspaceEditPlan plan,
+        CancellationToken cancellationToken)
+    {
         if (!plan.TryBeginApply())
             throw new InvalidOperationException("This consumed workspace-edit plan has already been used.");
 
