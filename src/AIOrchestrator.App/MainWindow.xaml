@@ -71,7 +71,8 @@
                                         CornerRadius="12" Padding="18">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="2 · Ollama and a local model" FontSize="19" FontWeight="SemiBold" />
-                                        <TextBlock x:Name="SetupOllamaStatusText" Text="Not checked yet." TextWrapping="Wrap" />
+                                        <TextBlock x:Name="SetupOllamaInstallStatusText" Text="Installation not checked yet." TextWrapping="Wrap" />
+                                        <TextBlock x:Name="SetupOllamaStatusText" Text="Service status not checked yet." TextWrapping="Wrap" />
                                         <TextBlock Text="Ollama must be installed and its local service reachable at 127.0.0.1:11434. If it is installed but stopped, start Ollama from Windows and refresh this check."
                                                    Opacity="0.75" TextWrapping="Wrap" />
                                         <Button Content="Open official Ollama for Windows download" Click="OnSetupOpenOllamaDownloadClick"

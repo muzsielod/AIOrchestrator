@@ -193,11 +193,16 @@ public sealed partial class MainWindow : Window
                 ? $"Detected: {git.Details}"
                 : $"Not detected: {git.Details}";
 
+            var ollamaInstallation = ProbeOllamaInstallation();
+            SetupOllamaInstallStatusText.Text = ollamaInstallation.Installed
+                ? $"Executable detected: {ollamaInstallation.Details}"
+                : $"Not detected: {ollamaInstallation.Details}";
+
             var ollamaReady = false;
             var models = Array.Empty<AIOrchestrator.Core.Providers.ModelDescriptor>();
             if (_runtime is null)
             {
-                SetupOllamaStatusText.Text = "Runtime is not initialized, so the local Ollama endpoint cannot be checked.";
+                SetupOllamaStatusText.Text = "Runtime is not initialized, so the local Ollama service cannot be checked.";
                 SetupGitHubStatusText.Text = "Runtime is not initialized, so the saved GitHub connection cannot be checked.";
             }
             else
@@ -210,21 +215,25 @@ public sealed partial class MainWindow : Window
                     if (ollamaReady)
                     {
                         models = (await _runtime.Ollama.GetModelsAsync(timeout.Token)).ToArray();
-                        SetupOllamaStatusText.Text = "Ollama is responding at the local loopback endpoint (127.0.0.1:11434).";
+                        SetupOllamaStatusText.Text = "Service running: Ollama responds at the local loopback endpoint (127.0.0.1:11434).";
                     }
                     else
                     {
-                        SetupOllamaStatusText.Text = "Ollama is not reachable at 127.0.0.1:11434. Install it or start its local app/service, then refresh.";
+                        SetupOllamaStatusText.Text = ollamaInstallation.Installed
+                            ? "Executable installed, but the local service is not responding. Start Ollama from the Windows Start Menu or system tray, then refresh."
+                            : "The local service is not responding, and the Ollama executable was not detected. Install Ollama, then start it and refresh.";
                     }
                 }
                 catch (OperationCanceledException) when (timeout.IsCancellationRequested)
                 {
-                    SetupOllamaStatusText.Text = "The local Ollama check timed out. Confirm the Ollama app/service is running, then retry.";
+                    SetupOllamaStatusText.Text = ollamaInstallation.Installed
+                        ? "Executable installed, but the local service check timed out. Confirm the Ollama app/service is running, then retry."
+                        : "The Ollama executable was not detected and the local service check timed out. Install or start Ollama, then retry.";
                     ollamaReady = false;
                 }
                 catch (Exception exception)
                 {
-                    SetupOllamaStatusText.Text = "The local Ollama check failed: " + exception.Message;
+                    SetupOllamaStatusText.Text = "The local Ollama service check failed: " + exception.Message;
                     ollamaReady = false;
                 }
 
@@ -250,6 +259,7 @@ public sealed partial class MainWindow : Window
                     { ConnectionState: ProviderConnectionState.Connected };
             var missing = new List<string>();
             if (!git.Installed) missing.Add("Git for Windows");
+            if (!ollamaInstallation.Installed) missing.Add("Ollama executable");
             if (!ollamaReady) missing.Add("running local Ollama service");
             if (models.Length == 0) missing.Add("at least one installed Ollama model");
             if (!githubConnected) missing.Add("connected GitHub App account");
@@ -268,6 +278,41 @@ public sealed partial class MainWindow : Window
             _setupRefreshInProgress = false;
             SetupRefreshButton.IsEnabled = true;
         }
+    }
+
+    private static (bool Installed, string Details) ProbeOllamaInstallation()
+    {
+        var candidates = new List<string>();
+        var path = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                try
+                {
+                    var normalizedDirectory = directory.Trim().Trim('"');
+                    if (!string.IsNullOrWhiteSpace(normalizedDirectory))
+                        candidates.Add(Path.Combine(normalizedDirectory, "ollama.exe"));
+                }
+                catch (ArgumentException) { }
+                catch (PathTooLongException) { }
+            }
+        }
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+            candidates.Add(Path.Combine(localAppData, "Programs", "Ollama", "ollama.exe"));
+
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        if (!string.IsNullOrWhiteSpace(programFiles))
+            candidates.Add(Path.Combine(programFiles, "Ollama", "ollama.exe"));
+
+        var executable = candidates
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(File.Exists);
+        return executable is null
+            ? (false, "ollama.exe was not found on PATH or in the standard Windows install locations. A custom install path must be added to PATH to be detected.")
+            : (true, executable);
     }
 
     private static async Task<(bool Installed, string Details)> ProbeGitVersionAsync()

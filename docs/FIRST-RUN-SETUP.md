@@ -10,7 +10,7 @@ The wizard runs only `git --version` through the application's existing shell-fr
 
 ## Ollama
 
-The wizard checks the configured loopback Ollama endpoint at `127.0.0.1:11434` and lists models returned by the local `/api/tags` endpoint. An unreachable endpoint is reported as not reachable; the wizard does not try to distinguish an uninstalled daemon from an installed-but-stopped service and does not start it.
+The wizard independently checks for `ollama.exe` on the current process PATH and in the standard Windows per-user install location `%LOCALAPPDATA%\\Programs\\Ollama` (plus the Program Files location). It then checks the configured loopback service at `127.0.0.1:11434` and lists models returned by the local `/api/tags` endpoint. This distinguishes an executable that is not detected from an executable that is present while the local service is not responding. Custom executable locations outside PATH and the standard install locations may be reported as not detected; a responding local endpoint is still reported separately. The wizard never starts the service.
 
 The official Windows download page opens in the browser. The user installs and starts Ollama manually. To download a model from the wizard, the user must enter an exact model ID and confirm the named download in a separate dialog. The app then sends a single `POST /api/pull` request to its already validated loopback-only Ollama endpoint, streams bounded progress records, and offers cancellation. No prompt, chat transcript, GitHub token, or repository content is included in the pull request. Model size, download time, publisher, and licence depend on the selected model; the user should review those details first.
 
@@ -34,6 +34,6 @@ The page appears on first launch until the user chooses **Continue to AI Orchest
 
 - No winget, package-manager, installer, service-start, or environment-variable changes are run.
 - Git detection is read-only and local.
-- Ollama health/model-list checks use loopback GET requests only.
+- Ollama executable detection checks PATH and standard install paths without launching the executable; health/model-list checks use loopback GET requests only.
 - Model downloads are a user-initiated network operation through Ollama and require explicit model-specific confirmation.
 - GitHub authorization remains an explicit browser/device-flow action.

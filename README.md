@@ -44,7 +44,7 @@ OmniRoute and LiteLLM are optional routing backends, not trusted security author
 
 ## First-run setup
 
-The desktop app opens a guided setup page on first launch. It checks Git for Windows by running only `git --version`, checks the Ollama loopback health endpoint and installed model list, and reports whether a GitHub App account is saved. It does not install Git or Ollama, start services, or connect to GitHub automatically. Official download pages open in the user's browser. A model pull is sent to the configured local Ollama endpoint only after a model-specific confirmation, and can be cancelled. GitHub device authorization, installation discovery, and repository selection continue through the existing explicit Providers workflow. The setup page remains available in navigation after it is dismissed.
+The desktop app opens a guided setup page on first launch. It checks Git for Windows by running only `git --version`, checks for the Ollama executable and separately checks the loopback service and installed model list, and reports whether a GitHub App account is saved. It does not install Git or Ollama, start services, or connect to GitHub automatically. Official download pages open in the user's browser. A model pull is sent to the configured local Ollama endpoint only after a model-specific confirmation, and can be cancelled. GitHub device authorization, installation discovery, and repository selection continue through the existing explicit Providers workflow. The setup page remains available in navigation after it is dismissed.
 
 ## Current implementation
 
