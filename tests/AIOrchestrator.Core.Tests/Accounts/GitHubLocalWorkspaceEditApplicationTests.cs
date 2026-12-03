@@ -168,7 +168,7 @@ public sealed class GitHubLocalWorkspaceEditApplicationTests
         var newHash = Hash(NewContent);
         return JsonSerializer.SerializeToUtf8Bytes(new
         {
-            schemaVersion = 1,
+            schemaVersion = 2,
             repositoryId = RepositoryId,
             repositoryFullName = "octo/example",
             worktreeId,
@@ -184,7 +184,8 @@ public sealed class GitHubLocalWorkspaceEditApplicationTests
                     proposedSha256 = replacementHash,
                     content = Replacement,
                     targetExists = true,
-                    currentSha256 = oldHash
+                    currentSha256 = oldHash,
+                    currentContent = Original
                 },
                 new
                 {
