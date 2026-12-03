@@ -115,6 +115,8 @@ public sealed class OrchestratorRuntime : IDisposable
             GitHubRepositories, gitCommandRunner, githubWorkspaceRoot, dotnetTestRunner);
         WorkspaceEditApprovals = new WorkspaceEditApprovalService(
             GitHubLocalWorkspaces, checkpoints, approvals);
+        WorkspaceEditConsumption = new WorkspaceEditApprovalConsumptionService(
+            GitHubLocalWorkspaces, checkpoints, approvals);
         GitHubPullRequests = new GitHubApprovedPullRequestService(GitHubRepositories, githubAppRepositoryClient, approvals);
         GitHubPushes = new GitHubApprovedPushService(GitHubRepositories, GitHubLocalWorkspaces, approvals);
         GitHubWorkflowDispatches = new GitHubApprovedWorkflowDispatchService(GitHubRepositories, _githubAppRepositoryClient, approvals);
