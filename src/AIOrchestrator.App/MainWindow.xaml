@@ -142,7 +142,7 @@
                                         CornerRadius="12" Padding="16">
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="Collaborative local roles" FontSize="20" FontWeight="SemiBold" />
-                                        <TextBlock Text="Run Planner → Implementer → Reviewer → Tester in sequence on the selected verified-free local model. Roles share bounded prior outputs, but cannot edit files, run commands/tests, use tools, push, or trigger workflows. Results stay in memory only." TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Run Planner → Implementer → Reviewer → Tester in sequence on the selected verified-free local model. The Implementer returns a strict, bounded JSON file-edit proposal with relative paths and expected hashes. The app validates and displays it, but does not apply it. Roles cannot edit files, run commands/tests, use tools, push, or trigger workflows. Results stay in memory only." TextWrapping="Wrap" Opacity="0.8" />
                                         <TextBox x:Name="CollaborativeAgentTaskBox"
                                                  Header="Task for the four roles"
                                                  AcceptsReturn="True" TextWrapping="Wrap"
