@@ -103,8 +103,8 @@ public sealed class ImplementationProposalParserTests
             "bad-hash",
             StringComparison.Ordinal);
         var createWithHash = ValidJson.Replace(
-            "\"operation\": \"create\",\n              \"expectedSha256\": null",
-            "\"operation\": \"create\",\n              \"expectedSha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"",
+            "\"expectedSha256\": null",
+            "\"expectedSha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"",
             StringComparison.Ordinal);
 
         Assert.Throws<ImplementationProposalFormatException>(() =>
