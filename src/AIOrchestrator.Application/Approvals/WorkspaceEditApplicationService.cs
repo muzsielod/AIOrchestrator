@@ -75,17 +75,20 @@ public sealed class WorkspaceEditApplicationException : IOException
         string message,
         IReadOnlyList<string> changedPaths,
         IReadOnlyList<string> rollbackFailures,
+        IReadOnlyList<string> cleanupWarnings,
         string? recoveryDirectory,
         Exception innerException)
         : base(message, innerException)
     {
         ChangedPaths = changedPaths;
         RollbackFailures = rollbackFailures;
+        CleanupWarnings = cleanupWarnings;
         RecoveryDirectory = recoveryDirectory;
     }
 
     public IReadOnlyList<string> ChangedPaths { get; }
     public IReadOnlyList<string> RollbackFailures { get; }
+    public IReadOnlyList<string> CleanupWarnings { get; }
     public string? RecoveryDirectory { get; }
     public bool RollbackCompleted => RollbackFailures.Count == 0;
 }
