@@ -80,6 +80,7 @@ public sealed class GitHubLocalWorkspaceEditApplicationTests
             Assert.True(exception.RollbackCompleted);
             Assert.Contains("src/Existing.cs", exception.ChangedPaths);
             Assert.Empty(exception.RollbackFailures);
+            Assert.Empty(exception.CleanupWarnings);
             Assert.Null(exception.RecoveryDirectory);
             Assert.Equal(Original, await File.ReadAllTextAsync(fixture.ExistingPath));
             Assert.Equal(ConcurrentNewContent, await File.ReadAllTextAsync(fixture.NewPath));
