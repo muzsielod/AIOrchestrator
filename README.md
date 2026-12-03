@@ -37,7 +37,7 @@ OmniRoute and LiteLLM are optional routing backends, not trusted security author
 - Paid and unknown-cost models are blocked until approved.
 - No silent paid fallback.
 - Exact-action approval for pushes, PR creation, workflow dispatch, merges, deployment and sensitive local commands.
-- Future agent edits are planned for isolated Git worktrees and will require exact approval; the current collaborative roles cannot edit files.
+- Collaborative Implementer output is a strict, bounded JSON file-edit proposal with relative paths and expected hashes; the app validates and displays it but does not apply it. No agent can write files or execute commands. Any future local edit will require exact one-use approval and worktree revalidation. See [docs/IMPLEMENTATION-PROPOSALS.md](docs/IMPLEMENTATION-PROPOSALS.md).
 - Secret files are excluded from project context by default.
 - Model output is untrusted data and cannot grant permissions or approve actions.
 - GitHub access uses least privilege and selected repositories.
