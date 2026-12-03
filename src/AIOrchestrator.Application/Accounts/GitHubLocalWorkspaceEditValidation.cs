@@ -158,7 +158,7 @@ public sealed partial class GitHubLocalWorkspaceService
 
     private static void ValidateEditPathSegments(string relativePath)
     {
-        foreach (var segment in relativePath.Replace('\\\\', '/').Split('/'))
+        foreach (var segment in relativePath.Replace('\\', '/').Split('/'))
         {
             if (segment.Length == 0 || segment.EndsWith(' ') || segment.EndsWith('.') ||
                 segment.IndexOfAny(['<', '>', '"', '|', '?', '*']) >= 0)
