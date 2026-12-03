@@ -6,6 +6,7 @@ using WinRT.Interop;
 using AIOrchestrator.Application;
 using AIOrchestrator.Application.Execution;
 using AIOrchestrator.Application.Accounts;
+using AIOrchestrator.Application.Approvals;
 using AIOrchestrator.Infrastructure.GitHub;
 using AIOrchestrator.Infrastructure.Providers;
 using AIOrchestrator.Infrastructure.Persistence;
@@ -2736,10 +2737,14 @@ public sealed partial class MainWindow : Window
             }
             content.Children.Add(new TextBlock
             {
-                Text = "This is untrusted model output. No file was written. Review and approval-gated application are a separate future step.",
+                Text = "This is untrusted model output. No file was written. Choose a clean detached worktree, request approval for these exact edits, and then separately apply the approved proposal from Approval center.",
                 TextWrapping = TextWrapping.Wrap,
                 Opacity = 0.75
             });
+            var requestApprovalButton = new Button { Content = "Request approval to apply…" };
+            requestApprovalButton.Click += async (_, _) =>
+                await RequestWorkspaceEditApprovalAsync(proposal, requestApprovalButton);
+            content.Children.Add(requestApprovalButton);
         }
         else
         {
@@ -2757,6 +2762,91 @@ public sealed partial class MainWindow : Window
             Padding = new Thickness(14),
             Child = content
         });
+    }
+
+    private async Task RequestWorkspaceEditApprovalAsync(
+        ImplementationProposal proposal,
+        Button requestButton)
+    {
+        if (_runtime is null) return;
+        if ((GitHubLocalWorktreesList.SelectedItem as ListViewItem)?.Tag is not GitHubDisposableWorktreeInfo worktree ||
+            !worktree.IsDetached)
+        {
+            ShowError("Select a detached worktree",
+                "Select the exact application-managed detached worktree that should receive this proposal.");
+            return;
+        }
+
+        if (worktree.IsDirty)
+        {
+            ShowError("Worktree is not clean",
+                "The selected worktree has existing changes. Review or move them before requesting approval.");
+            return;
+        }
+
+        var editDescription = string.Join(Environment.NewLine, proposal.Edits.Select(edit =>
+            $"{edit.Operation.ToUpperInvariant()} {edit.RelativePath}" +
+            (edit.Operation == "replace"
+                ? Environment.NewLine + $"Expected original SHA-256: {edit.ExpectedSha256}"
+                : Environment.NewLine + "The target must not already exist.")));
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Create approval request for these edits?",
+            Content = new StackPanel
+            {
+                Spacing = 8,
+                Children =
+                {
+                    new TextBlock { Text = proposal.Summary, TextWrapping = TextWrapping.Wrap },
+                    new TextBlock
+                    {
+                        Text = $"Repository: {_selectedGitHubRepository?.FullName ?? "currently selected repository"}" +
+                               Environment.NewLine + $"Worktree: {worktree.Id}" +
+                               Environment.NewLine + $"Base commit: {worktree.CommitSha}",
+                        TextWrapping = TextWrapping.Wrap,
+                        Opacity = 0.8
+                    },
+                    new TextBlock { Text = editDescription, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
+                    new TextBlock
+                    {
+                        Text = "This stores the exact proposal in the protected checkpoint and creates a 10-minute approval request. It does not write files. After approval, a separate Apply action and confirmation are still required.",
+                        TextWrapping = TextWrapping.Wrap,
+                        Opacity = 0.8
+                    }
+                }
+            },
+            PrimaryButtonText = "Create approval request",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        requestButton.IsEnabled = false;
+        CollaborativeAgentStatusText.Text = "Validating the selected worktree and storing the exact proposal for approval…";
+        try
+        {
+            var approval = await _runtime.WorkspaceEditApprovals.RequestAsync(
+                worktree.Id, worktree.CommitSha, proposal, CancellationToken.None);
+            CollaborativeAgentStatusText.Text =
+                $"Approval request created · {approval.ActionId:D}. No files were changed; review it in Approval center.";
+            StatusBar.Severity = InfoBarSeverity.Success;
+            StatusBar.Title = "Workspace edit approval requested";
+            StatusBar.Message = $"Review the exact paths and hashes in Approval center. Expires {approval.ExpiresAt.LocalDateTime:g}.";
+            StatusBar.IsOpen = true;
+            await RefreshApprovalsAsync();
+            SelectNavigationItem("approvals");
+        }
+        catch (Exception exception)
+        {
+            CollaborativeAgentStatusText.Text = "No workspace files were changed. The approval request could not be created.";
+            ShowError("Could not request workspace edit approval", exception.Message);
+        }
+        finally
+        {
+            requestButton.IsEnabled = true;
+        }
     }
 
     private async void OnChatSendClick(object sender, RoutedEventArgs e) =>
