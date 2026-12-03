@@ -23,7 +23,7 @@ If ISCC.exe is not on PATH, set INNO_SETUP_COMPILER to its full path. The script
 - artifacts/installer/AIOrchestrator-Setup-0.1.0.exe
 - artifacts/installer/AIOrchestrator-Setup-0.1.0.exe.sha256
 
-The script only builds local artifacts. It does not create a GitHub Release, upload files, or invoke GitHub Actions. No network download or certificate creation is performed by the script. Windows CI now installs Inno Setup 6, runs the self-contained publish script, compiles the installer, and exercises a disposable per-user install, in-place upgrade, and uninstall. Dotnet build/publish commands retry up to three times only when the Copilot SDK checksum download returns GitHub's exact transient `618 (jwt:expired)` response; each attempt runs the normal MSBuild target and checksum verification. The lifecycle test verifies that uninstall removes application files and shortcuts without removing a canary file from the separate user-data directory.
+The script only builds local artifacts. It does not create a GitHub Release, upload files, or invoke GitHub Actions. No network download or certificate creation is performed by the script. Windows CI installs Inno Setup 6, runs the self-contained publish script, compiles the installer, and exercises a disposable per-user install, in-place upgrade, and uninstall. After that lifecycle test passes, the workflow uploads the versioned installer and its SHA-256 checksum as an Actions artifact named `AIOrchestrator-Windows-Installer-<run-number>-<commit-sha>`, retained for 14 days. This is a test artifact, not a GitHub Release or signed public distribution. Dotnet build/publish commands retry up to three times only when the Copilot SDK checksum download returns GitHub's exact transient `618 (jwt:expired)` response; each attempt runs the normal MSBuild target and checksum verification. The lifecycle test verifies that uninstall removes application files and shortcuts without removing a canary file from the separate user-data directory.
 
 For an interactive local lifecycle check on a clean Windows profile, run:
 
@@ -47,7 +47,7 @@ The CI lifecycle test does not launch the WinUI application interactively and do
 
 The local build is unsigned. Windows SmartScreen or other endpoint controls may warn about an unsigned installer. Do not distribute it as a trusted production installer without signing the installer with a trusted Authenticode code-signing certificate and timestamping the signature. The build script does not generate or store signing certificates and does not sign artifacts. Never commit a private signing key or PFX to the repository.
 
-For a manual update, obtain the installer and its checksum from the same trusted GitHub Release, verify the SHA-256 value, then run the installer. A checksum detects accidental corruption but does not independently authenticate the publisher; Authenticode signing is the publisher-authentication mechanism.
+For a test build, obtain the installer and checksum from the Actions artifact attached to the successful workflow run for the exact commit, verify the SHA-256 value, and follow `WINDOWS-ACCEPTANCE.md` before using it. The artifact expires after 14 days and is not a public release. A checksum detects accidental corruption but does not independently authenticate the publisher; Authenticode signing is the publisher-authentication mechanism. For a manual production update, use a trusted signed GitHub Release only after signing and release review have been completed.
 
 ## Update policy
 

@@ -86,6 +86,7 @@
 ## Phase 6 — Release hardening
 - [x] Security and permission review, including Git process output caps, GitHub permission boundaries, cost/approval limitations, and documentation reconciliation (PR #36).
 - [x] Automated tests: Linux and Windows test suites plus WinUI build are required CI checks; PR #38 adds seven focused backup/recovery tests.
-- [x] Per-user Windows installer build and manual update strategy, plus Windows CI compilation and per-user install/upgrade/uninstall lifecycle validation (PR #37/#39/#61; interactive Windows 11 launch and Authenticode signing remain release tasks).
+- [x] Per-user Windows installer build and manual update strategy, plus Windows CI compilation and per-user install/upgrade/uninstall lifecycle validation (PR #37/#39/#61).
+- [ ] Publish the validated installer and checksum from CI, then complete the documented interactive Windows 11 launch and workspace-edit acceptance test (PR #63 adds artifact publication and the test protocol; unsigned Authenticode status remains a release limitation).
 - [x] Local database/checkpoint backup, staged restore, and startup rollback recovery, including interrupted-restore simulation with real CurrentUser DPAPI fixtures on Windows CI (PR #38/#39).
 - [x] Documentation updated for installation, backup/export, DPAPI portability, restore/rollback, permissions, and current feature boundaries (PR #38).

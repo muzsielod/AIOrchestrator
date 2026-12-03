@@ -56,6 +56,15 @@ jobs:
       - name: Verify per-user install, in-place upgrade, and uninstall
         shell: pwsh
         run: .\installer\test-install-lifecycle.ps1
+      - name: Upload validated Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIOrchestrator-Windows-Installer-${{ github.run_number }}-${{ github.sha }}
+          path: |
+            artifacts/installer/AIOrchestrator-Setup-0.1.0.exe
+            artifacts/installer/AIOrchestrator-Setup-0.1.0.exe.sha256
+          if-no-files-found: error
+          retention-days: 14
 
   build-winui-desktop:
     runs-on: windows-latest
