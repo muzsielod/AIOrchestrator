@@ -87,7 +87,7 @@ public sealed class InMemoryApprovalService : IApprovalService, IApprovalQuerySe
         var now = _timeProvider.GetUtcNow();
         foreach (var record in _records.Values.Where(record =>
             record.ActionKind == actionKind &&
-            record.State is ApprovalState.Pending or ApprovalState.Approved &&
+            (record.State is ApprovalState.Pending or ApprovalState.Approved) &&
             record.ExpiresAt <= now))
         {
             _records.TryUpdate(record.ActionId, record with { State = ApprovalState.Expired }, record);
