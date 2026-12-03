@@ -75,6 +75,7 @@
 - [x] Optional user-supplied shared project context, bounded to 4,000 characters and passed identically to all roles; no automatic repository indexing.
 - [x] Explicit read-only coding context from up to eight user-selected relative paths in the selected detached worktree; strict UTF-8, sensitive-path/reparse-point filtering, 8 KiB per-file and 16 KiB aggregate byte limits, 4,000-character serialized context cap, no repository scan or file writes (PR #55).
 - [x] Strict versioned JSON implementation proposals from the local Implementer: bounded create/replace edits, safe relative-path validation, exact expected SHA-256 syntax, fail-closed parsing before Reviewer/Tester, and proposal-only UI display; no file-write path (PR #56).
+- [x] Read-only edit preflight for the selected detached worktree: clean-state and exact-HEAD checks, strict path/sensitive-file/reparse-point checks, existing-file SHA-256 verification, create-target absence checks, and bounded UTF-8 content; no file writes (PR #57).
 - [x] Ephemeral per-role trace and user cancellation; no automatic retries or later-role execution after cancellation.
 
 ## Phase 6 — Release hardening
