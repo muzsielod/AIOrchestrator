@@ -103,7 +103,7 @@ public sealed class WorkspaceEditApprovalServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestAsync(
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Commit, proposal, CancellationToken.None));
 
-        Assert.NotNull(store.Bytes);
+        Assert.Equal(CheckpointId, store.SavedReference);
         Assert.Equal(CheckpointId, store.DeletedReference);
         Assert.Null(store.Bytes);
     }
