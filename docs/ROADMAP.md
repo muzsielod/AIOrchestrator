@@ -84,6 +84,7 @@
 - [x] Ephemeral per-role trace and user cancellation; no automatic retries or later-role execution after cancellation.
 
 ## Phase 6 — Release hardening
+- [ ] Guided first-run setup for read-only Git/Ollama/GitHub readiness checks and explicitly confirmed local Ollama model downloads (PR #64). Git and Ollama installers remain user-driven; GitHub device authorization and repository selection use the existing protected flow.
 - [x] Security and permission review, including Git process output caps, GitHub permission boundaries, cost/approval limitations, and documentation reconciliation (PR #36).
 - [x] Automated tests: Linux and Windows test suites plus WinUI build are required CI checks; PR #38 adds seven focused backup/recovery tests.
 - [x] Per-user Windows installer build and manual update strategy, plus Windows CI compilation and per-user install/upgrade/uninstall lifecycle validation (PR #37/#39/#61).

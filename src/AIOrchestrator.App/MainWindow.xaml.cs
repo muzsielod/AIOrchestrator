@@ -8,6 +8,7 @@ using AIOrchestrator.Application.Execution;
 using AIOrchestrator.Application.Accounts;
 using AIOrchestrator.Application.Approvals;
 using AIOrchestrator.Infrastructure.GitHub;
+using AIOrchestrator.Infrastructure.Git;
 using AIOrchestrator.Infrastructure.Providers;
 using AIOrchestrator.Infrastructure.Persistence;
 using AIOrchestrator.Core.Approvals;
@@ -37,6 +38,12 @@ public sealed partial class MainWindow : Window
     private GitHubAppRepository? _selectedGitHubRepository;
     private string _githubCurrentPath = string.Empty;
     private bool _loadingGitHubDirectory;
+    private bool _setupRefreshInProgress;
+    private CancellationTokenSource? _ollamaPullCancellation;
+
+    private static string SetupDismissedMarkerPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "AIOrchestrator", "SetupWizardDismissed.v1");
 
     public MainWindow()
     {
@@ -48,6 +55,8 @@ public sealed partial class MainWindow : Window
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         await InitializeRuntimeAsync();
+        if (!File.Exists(SetupDismissedMarkerPath))
+            SelectNavigationItem("setup");
     }
 
     private async Task InitializeRuntimeAsync()
@@ -75,6 +84,7 @@ public sealed partial class MainWindow : Window
         _githubConnectionCancellation?.Cancel();
         _githubWorkspaceCancellation?.Cancel();
         _githubTestCancellation?.Cancel();
+        _ollamaPullCancellation?.Cancel();
         if (_runtime is not null)
             await _runtime.DisposeAsync();
     }
@@ -85,6 +95,7 @@ public sealed partial class MainWindow : Window
     {
         var tag = (args.SelectedItem as NavigationViewItem)?.Tag?.ToString();
         OverviewPanel.Visibility = tag == "overview" ? Visibility.Visible : Visibility.Collapsed;
+        SetupPanel.Visibility = tag == "setup" ? Visibility.Visible : Visibility.Collapsed;
         ChatPanel.Visibility = tag == "chat" ? Visibility.Visible : Visibility.Collapsed;
         ApprovalsPanel.Visibility = tag == "approvals" ? Visibility.Visible : Visibility.Collapsed;
         WaitsPanel.Visibility = tag == "waits" ? Visibility.Visible : Visibility.Collapsed;
@@ -93,6 +104,7 @@ public sealed partial class MainWindow : Window
         AuditPanel.Visibility = tag == "audit" ? Visibility.Visible : Visibility.Collapsed;
         BackupPanel.Visibility = tag == "backup" ? Visibility.Visible : Visibility.Collapsed;
 
+        if (tag == "setup") _ = RefreshSetupStatusAsync();
         if (tag == "chat") _ = RefreshChatModelsAsync();
         if (tag == "approvals") _ = RefreshApprovalsAsync();
         if (tag == "waits") _ = RefreshWaitsAsync();
@@ -119,6 +131,292 @@ public sealed partial class MainWindow : Window
         var item = RootNavigation.MenuItems.OfType<NavigationViewItem>()
             .FirstOrDefault(candidate => string.Equals(candidate.Tag?.ToString(), tag, StringComparison.Ordinal));
         if (item is not null) RootNavigation.SelectedItem = item;
+    }
+
+    private async void OnSetupRefreshClick(object sender, RoutedEventArgs e) =>
+        await RefreshSetupStatusAsync();
+
+    private async void OnSetupOpenGitDownloadClick(object sender, RoutedEventArgs e) =>
+        await OpenSetupWebsiteAsync("https://git-scm.com/download/win", "Git for Windows");
+
+    private async void OnSetupOpenOllamaDownloadClick(object sender, RoutedEventArgs e) =>
+        await OpenSetupWebsiteAsync("https://ollama.com/download/windows", "Ollama for Windows");
+
+    private async Task OpenSetupWebsiteAsync(string address, string productName)
+    {
+        try
+        {
+            var opened = await Windows.System.Launcher.LaunchUriAsync(new Uri(address));
+            if (!opened)
+                ShowError("Could not open download page", $"Windows could not open the official {productName} website.");
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not open download page", exception.Message);
+        }
+    }
+
+    private void OnSetupOpenProvidersClick(object sender, RoutedEventArgs e)
+    {
+        SelectNavigationItem("providers");
+        GitHubAppClientIdBox.Focus(FocusState.Programmatic);
+    }
+
+    private async void OnSetupContinueClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(SetupDismissedMarkerPath)!;
+            Directory.CreateDirectory(directory);
+            await File.WriteAllTextAsync(
+                SetupDismissedMarkerPath,
+                DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+                CancellationToken.None);
+            SelectNavigationItem("overview");
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not save setup preference", exception.Message);
+        }
+    }
+
+    private async Task RefreshSetupStatusAsync()
+    {
+        if (_setupRefreshInProgress) return;
+        _setupRefreshInProgress = true;
+        SetupRefreshButton.IsEnabled = false;
+        try
+        {
+            SetupGitStatusText.Text = "Checking Git for Windows…";
+            var git = await ProbeGitVersionAsync();
+            SetupGitStatusText.Text = git.Installed
+                ? $"Detected: {git.Details}"
+                : $"Not detected: {git.Details}";
+
+            var ollamaInstallation = ProbeOllamaInstallation();
+            SetupOllamaInstallStatusText.Text = ollamaInstallation.Installed
+                ? $"Executable detected: {ollamaInstallation.Details}"
+                : $"Not detected: {ollamaInstallation.Details}";
+
+            var ollamaReady = false;
+            var models = Array.Empty<AIOrchestrator.Core.Providers.ModelDescriptor>();
+            if (_runtime is null)
+            {
+                SetupOllamaStatusText.Text = "Runtime is not initialized, so the local Ollama service cannot be checked.";
+                SetupGitHubStatusText.Text = "Runtime is not initialized, so the saved GitHub connection cannot be checked.";
+            }
+            else
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try
+                {
+                    var health = await _runtime.Ollama.CheckHealthAsync(timeout.Token);
+                    ollamaReady = health.Health == ProviderHealth.Available;
+                    if (ollamaReady)
+                    {
+                        models = (await _runtime.Ollama.GetModelsAsync(timeout.Token)).ToArray();
+                        SetupOllamaStatusText.Text = "Service running: Ollama responds at the local loopback endpoint (127.0.0.1:11434).";
+                    }
+                    else
+                    {
+                        SetupOllamaStatusText.Text = ollamaInstallation.Installed
+                            ? "Executable installed, but the local service is not responding. Start Ollama from the Windows Start Menu or system tray, then refresh."
+                            : "The local service is not responding, and the Ollama executable was not detected. Install Ollama, then start it and refresh.";
+                    }
+                }
+                catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+                {
+                    SetupOllamaStatusText.Text = ollamaInstallation.Installed
+                        ? "Executable installed, but the local service check timed out. Confirm the Ollama app/service is running, then retry."
+                        : "The Ollama executable was not detected and the local service check timed out. Install or start Ollama, then retry.";
+                    ollamaReady = false;
+                }
+                catch (Exception exception)
+                {
+                    SetupOllamaStatusText.Text = "The local Ollama service check failed: " + exception.Message;
+                    ollamaReady = false;
+                }
+
+                SetupOllamaModelsText.Text = models.Length == 0
+                    ? "No local models detected. Enter a model ID below to request a download."
+                    : string.Join(Environment.NewLine, models.Take(30).Select(model => "• " + model.ModelId));
+
+                var account = await _runtime.GitHubAppConnection.GetConnectedAccountAsync(CancellationToken.None);
+                SetupGitHubStatusText.Text = account?.ConnectionState switch
+                {
+                    ProviderConnectionState.Connected =>
+                        $"Connected account found: {account.DisplayName}. Identity validation and GitHub App installation/repository selection remain separate steps.",
+                    ProviderConnectionState.TemporarilyUnavailable =>
+                        $"Saved account: {account.DisplayName}. The connection was previously unavailable; validate it in Providers before using GitHub.",
+                    ProviderConnectionState.Invalid or ProviderConnectionState.Expired =>
+                        $"Saved account: {account.DisplayName}, but authorization must be reconnected in Providers.",
+                    _ => "No GitHub App account is connected. Use Providers to authorize through GitHub's device flow."
+                };
+            }
+
+            var githubConnected = _runtime is not null &&
+                (await _runtime.GitHubAppConnection.GetConnectedAccountAsync(CancellationToken.None)) is
+                    { ConnectionState: ProviderConnectionState.Connected };
+            var missing = new List<string>();
+            if (!git.Installed) missing.Add("Git for Windows");
+            if (!ollamaInstallation.Installed) missing.Add("Ollama executable");
+            if (!ollamaReady) missing.Add("running local Ollama service");
+            if (models.Length == 0) missing.Add("at least one installed Ollama model");
+            if (!githubConnected) missing.Add("connected GitHub App account");
+
+            SetupReadinessText.Text = missing.Count == 0
+                ? "Local prerequisites verified. Before collaborative work, also validate the GitHub identity, install the GitHub App on the intended account, and select a repository and clean managed worktree. Existing approval checks still apply."
+                : "Not ready yet. Complete or verify: " + string.Join(", ", missing) +
+                  ". Repository installation/selection is an additional GitHub step.";
+        }
+        catch (Exception exception)
+        {
+            SetupReadinessText.Text = "The setup check did not complete: " + exception.Message;
+        }
+        finally
+        {
+            _setupRefreshInProgress = false;
+            SetupRefreshButton.IsEnabled = true;
+        }
+    }
+
+    private static (bool Installed, string Details) ProbeOllamaInstallation()
+    {
+        var candidates = new List<string>();
+        var path = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                try
+                {
+                    var normalizedDirectory = directory.Trim().Trim('"');
+                    if (!string.IsNullOrWhiteSpace(normalizedDirectory))
+                        candidates.Add(Path.Combine(normalizedDirectory, "ollama.exe"));
+                }
+                catch (ArgumentException) { }
+                catch (PathTooLongException) { }
+            }
+        }
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+            candidates.Add(Path.Combine(localAppData, "Programs", "Ollama", "ollama.exe"));
+
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        if (!string.IsNullOrWhiteSpace(programFiles))
+            candidates.Add(Path.Combine(programFiles, "Ollama", "ollama.exe"));
+
+        var executable = candidates
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(File.Exists);
+        return executable is null
+            ? (false, "ollama.exe was not found on PATH or in the standard Windows install locations. A custom install path must be added to PATH to be detected.")
+            : (true, executable);
+    }
+
+    private static async Task<(bool Installed, string Details)> ProbeGitVersionAsync()
+    {
+        var workingDirectory = Path.Combine(
+            Path.GetTempPath(), "AIOrchestrator", "SetupProbe", Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(workingDirectory);
+            var result = await new GitCommandRunner().RunAsync(
+                workingDirectory, ["--version"], null, TimeSpan.FromSeconds(5), CancellationToken.None);
+            if (result.ExitCode == 0 && !string.IsNullOrWhiteSpace(result.StandardOutput))
+                return (true, result.StandardOutput.Trim());
+            return (false, string.IsNullOrWhiteSpace(result.StandardError)
+                ? $"Git returned exit code {result.ExitCode}."
+                : result.StandardError.Trim());
+        }
+        catch (FileNotFoundException exception)
+        {
+            return (false, exception.Message);
+        }
+        catch (TimeoutException)
+        {
+            return (false, "The Git version check timed out.");
+        }
+        catch (Exception exception)
+        {
+            return (false, "The Git version check failed: " + exception.Message);
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(workingDirectory))
+                    Directory.Delete(workingDirectory, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private async void OnSetupPullModelClick(object sender, RoutedEventArgs e) =>
+        await PullOllamaModelAsync();
+
+    private void OnSetupCancelPullClick(object sender, RoutedEventArgs e) =>
+        _ollamaPullCancellation?.Cancel();
+
+    private async Task PullOllamaModelAsync()
+    {
+        if (_runtime is null)
+        {
+            ShowError("Ollama is not ready", "Initialize the application runtime before requesting a model download.");
+            return;
+        }
+
+        var modelId = SetupOllamaModelBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(modelId))
+        {
+            ShowError("Model ID required", "Enter the exact model ID from the Ollama model library.");
+            return;
+        }
+
+        var confirmation = new ContentDialog
+        {
+            Title = "Confirm local model download",
+            Content = $"Ollama will download the model '{modelId}' to local storage. This can use substantial network bandwidth and disk space. No prompt is sent, and no model is downloaded until you confirm. Continue?",
+            PrimaryButtonText = "Download model",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.None,
+            XamlRoot = RootNavigation.XamlRoot
+        };
+        if (await confirmation.ShowAsync() != ContentDialogResult.Primary)
+            return;
+
+        _ollamaPullCancellation?.Dispose();
+        _ollamaPullCancellation = new CancellationTokenSource();
+        SetupPullModelButton.IsEnabled = false;
+        SetupCancelPullButton.IsEnabled = true;
+        SetupOllamaStatusText.Text = $"Requesting model download: {modelId}…";
+        try
+        {
+            var progress = new Progress<string>(message => SetupOllamaStatusText.Text = message);
+            await _runtime.Ollama.PullModelAsync(modelId, progress, _ollamaPullCancellation.Token);
+            SetupOllamaStatusText.Text = $"Model download completed: {modelId}. Refreshing the local model list…";
+            await RefreshChatModelsAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            SetupOllamaStatusText.Text = "Model download cancelled. Refresh the model list to confirm the installed state.";
+        }
+        catch (Exception exception)
+        {
+            SetupOllamaStatusText.Text = "Model download failed. No GitHub operation was performed.";
+            ShowError("Ollama model download failed", exception.Message);
+        }
+        finally
+        {
+            _ollamaPullCancellation?.Dispose();
+            _ollamaPullCancellation = null;
+            SetupPullModelButton.IsEnabled = true;
+            SetupCancelPullButton.IsEnabled = false;
+        }
+
+        await RefreshSetupStatusAsync();
     }
 
     private async void OnRefreshCopilotQuotaClick(object sender, RoutedEventArgs e) =>
