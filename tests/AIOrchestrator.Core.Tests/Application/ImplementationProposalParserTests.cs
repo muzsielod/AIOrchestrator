@@ -136,6 +136,42 @@ public sealed class ImplementationProposalParserTests
             ImplementationProposalParser.Parse(tooMany));
     }
 
+    [Theory]
+    [InlineData("CON.txt")]
+    [InlineData("src/NUL.cs")]
+    [InlineData("folder/bad?.cs")]
+    public void RejectsWindowsReservedOrInvalidPathSegments(string path)
+    {
+        var json = ValidJson.Replace("src/Feature.cs", path, StringComparison.Ordinal);
+
+        Assert.Throws<ImplementationProposalFormatException>(() =>
+            ImplementationProposalParser.Parse(json));
+    }
+
+    [Fact]
+    public void RejectsAggregateContentAboveTenThousandCharacters()
+    {
+        var content = ValidJson.Replace(
+            "\"edits\": [",
+            "\"edits\": [" +
+            EditJson("src/A.cs", new string('a', 3_500)) + "," +
+            EditJson("src/B.cs", new string('b', 3_500)) + "," +
+            EditJson("src/C.cs", new string('c', 3_001)) + ",",
+            StringComparison.Ordinal);
+
+        Assert.Throws<ImplementationProposalFormatException>(() =>
+            ImplementationProposalParser.Parse(content));
+    }
+
+    private static string EditJson(string path, string content) =>
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            path,
+            operation = "create",
+            expectedSha256 = (string?)null,
+            content
+        });
+
     [Fact]
     public void RejectsOversizedContentAndUnknownSchemaVersion()
     {
