@@ -86,7 +86,7 @@ public sealed class OllamaLocalProviderTests
         Assert.Equal(HttpMethod.Post, handler.LastMethod);
         Assert.Equal("http://127.0.0.1:11434/api/pull", receivedUri!.ToString());
         Assert.Contains("\"model\":\"qwen3:8b\"", receivedBody, StringComparison.Ordinal);
-        Assert.Contains("50%", string.Join(" ", progress.Messages), StringComparison.Ordinal);
+        Assert.Contains(progress.Messages, message => message.Contains("50 / 100", StringComparison.Ordinal));
         Assert.Contains("Download completed: qwen3:8b", progress.Messages);
     }
 
