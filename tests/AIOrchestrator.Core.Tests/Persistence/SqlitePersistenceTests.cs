@@ -240,6 +240,34 @@ public sealed class SqlitePersistenceTests
     }
 
     [Fact]
+    public async Task ExpiredApprovedWorkspaceEditMovesToTerminalQuery()
+    {
+        var path = NewDatabasePath();
+        try
+        {
+            var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 3, 8, 0, 0, TimeSpan.Zero));
+            var database = new SqliteOrchestratorDatabase(path);
+            var approvals = new SqliteApprovalService(database, clock);
+            var inbox = new AIOrchestrator.Application.Approvals.ApprovalInboxService(approvals);
+            var expires = clock.GetUtcNow().AddMinutes(1);
+            const string target = "github:12345/octo/example;worktree=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;commit=0123456789abcdef0123456789abcdef01234567;checkpoint=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+            const string summary = "Workspace edit proposal: Add a file.";
+            const ProposedActionKind kind = ProposedActionKind.ModifyWorkspaceFiles;
+            var action = new ProposedAction(
+                Guid.NewGuid(), kind, target, summary,
+                ActionFingerprint.Create(kind, target, summary, expires), expires);
+            await approvals.RequestApprovalAsync(action, CancellationToken.None);
+            await inbox.ApproveAsync(action.Id, CancellationToken.None);
+            clock.Advance(TimeSpan.FromMinutes(2));
+
+            Assert.Empty(await inbox.GetApprovedWorkspaceEditsAsync(CancellationToken.None));
+            var expired = Assert.Single(await inbox.GetTerminalWorkspaceEditsAsync(CancellationToken.None));
+            Assert.Equal(ApprovalState.Expired, expired.State);
+        }
+        finally { DeleteDatabase(path); }
+    }
+
+    [Fact]
     public async Task AuditEventsAreAppendOnlyAtDatabaseLevel()
     {
         var path = NewDatabasePath();
@@ -331,4 +359,11 @@ public sealed class SqlitePersistenceTests
         var directory = Path.GetDirectoryName(path)!;
         if (Directory.Exists(directory)) Directory.Delete(directory, true);
     }
+    private sealed class TestTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        private DateTimeOffset _now = now;
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan amount) => _now = _now.Add(amount);
+    }
+
 }
