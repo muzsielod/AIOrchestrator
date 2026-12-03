@@ -222,7 +222,7 @@ public sealed class WorkspaceEditApprovalConsumptionService
         if (property.ValueKind != JsonValueKind.String) throw new InvalidDataException("Checkpoint content field is invalid.");
         var value = property.GetString()!;
         if (value.Length > maximum || value.Any(character =>
-            character == '\0' || (char.IsControl(character) && character is not ('\r' or '\n' or '\t'))
+            character == '\0' || (char.IsControl(character) && character is not ('\r' or '\n' or '\t'))))
             throw new InvalidDataException("Checkpoint content field exceeds its bounds.");
         return value;
     }
