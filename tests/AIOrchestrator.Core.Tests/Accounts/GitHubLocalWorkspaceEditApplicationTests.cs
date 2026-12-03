@@ -18,6 +18,7 @@ public sealed class GitHubLocalWorkspaceEditApplicationTests
     private const string Original = "original source\n";
     private const string Replacement = "approved replacement\n";
     private const string NewContent = "approved new file\n";
+    private const string ConcurrentNewContent = "concurrent user file\n";
 
     [Fact]
     public async Task AppliesExactConsumedPlanAndDoesNotRunGitWritesOrTests()
@@ -67,7 +68,7 @@ public sealed class GitHubLocalWorkspaceEditApplicationTests
     }
 
     [Fact]
-    public async Task RollsBackEarlierAtomicReplacementWhenLaterCreateFails()
+    public async Task PreservesConcurrentCreateWhenLaterCreateFailsAndRollsBackEarlierReplacement()
     {
         var fileSystem = new FailCreateMoveFileSystem();
         var fixture = await CreateFixtureAsync(fileSystem);
@@ -81,7 +82,27 @@ public sealed class GitHubLocalWorkspaceEditApplicationTests
             Assert.Empty(exception.RollbackFailures);
             Assert.Null(exception.RecoveryDirectory);
             Assert.Equal(Original, await File.ReadAllTextAsync(fixture.ExistingPath));
-            Assert.False(File.Exists(fixture.NewPath));
+            Assert.Equal(ConcurrentNewContent, await File.ReadAllTextAsync(fixture.NewPath));
+        }
+        finally
+        {
+            DeleteRoot(fixture.Root);
+        }
+    }
+
+    [Fact]
+    public async Task RejectsCreateTargetThatAppearsAfterApproval()
+    {
+        var fixture = await CreateFixtureAsync();
+        try
+        {
+            await File.WriteAllTextAsync(fixture.NewPath, ConcurrentNewContent, new UTF8Encoding(false));
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                fixture.Application.ApplyConsumedAsync(fixture.Plan, CancellationToken.None));
+
+            Assert.Equal(Original, await File.ReadAllTextAsync(fixture.ExistingPath));
+            Assert.Equal(ConcurrentNewContent, await File.ReadAllTextAsync(fixture.NewPath));
         }
         finally
         {
@@ -287,7 +308,10 @@ public sealed class GitHubLocalWorkspaceEditApplicationTests
         public void MoveFile(string source, string destination, bool overwrite)
         {
             if (string.Equals(Path.GetFileName(destination), "New.cs", StringComparison.Ordinal))
-                throw new IOException("Injected create failure for rollback verification.");
+            {
+                File.WriteAllText(destination, ConcurrentNewContent, new UTF8Encoding(false));
+                throw new IOException("Injected concurrent create for rollback verification.");
+            }
             _inner.MoveFile(source, destination, overwrite);
         }
 
