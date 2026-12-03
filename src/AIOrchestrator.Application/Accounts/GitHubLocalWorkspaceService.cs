@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Application.Approvals;
@@ -41,6 +42,7 @@ public sealed partial class GitHubLocalWorkspaceService : IWorkspaceEditPrefligh
     private readonly IGitHubRepositoryCloneContext _repositoryContext;
     private readonly IGitCommandRunner _git;
     private readonly IWorkspaceEditFileSystem _workspaceEditFileSystem;
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _workspaceEditApplyGates = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _workspaceRoot;
     private readonly StringComparison _pathComparison =
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
