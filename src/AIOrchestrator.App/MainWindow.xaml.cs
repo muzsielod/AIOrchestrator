@@ -2701,12 +2701,55 @@ public sealed partial class MainWindow : Window
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap
         });
-        content.Children.Add(new TextBlock
+        if (turn.Proposal is { } proposal)
         {
-            Text = turn.Output,
-            TextWrapping = TextWrapping.Wrap,
-            IsTextSelectionEnabled = true
-        });
+            content.Children.Add(new TextBlock
+            {
+                Text = "Structured file-edit proposal · NOT APPLIED",
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromArgb(255, 255, 196, 90))
+            });
+            content.Children.Add(new TextBlock
+            {
+                Text = proposal.Summary,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true
+            });
+            foreach (var edit in proposal.Edits)
+            {
+                content.Children.Add(new TextBlock
+                {
+                    Text = $"{edit.Operation.ToUpperInvariant()} · {edit.RelativePath}" +
+                        (edit.Operation == "replace"
+                            ? $" · expected SHA-256 {edit.ExpectedSha256}"
+                            : " · target must not already exist"),
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    TextWrapping = TextWrapping.Wrap
+                });
+                content.Children.Add(new TextBlock
+                {
+                    Text = edit.Content,
+                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true
+                });
+            }
+            content.Children.Add(new TextBlock
+            {
+                Text = "This is untrusted model output. No file was written. Review and approval-gated application are a separate future step.",
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.75
+            });
+        }
+        else
+        {
+            content.Children.Add(new TextBlock
+            {
+                Text = turn.Output,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true
+            });
+        }
         CollaborativeAgentResults.Children.Add(new Border
         {
             Background = new SolidColorBrush(Color.FromArgb(255, 38, 41, 48)),
