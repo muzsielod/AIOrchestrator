@@ -23,3 +23,8 @@ Proposal text is untrusted model output. A syntactically valid proposal is not e
 
 No file is created, replaced, deleted, staged, or otherwise modified by this feature. No patch-apply API, filesystem write path, shell command, test execution, commit, push, pull request, or workflow action is exposed to the Implementer. The next editing milestone must store proposal payloads in DPAPI-protected checkpoints, bind approval to repository/worktree/commit/path/hash/content fingerprints, consume one-use approval, revalidate the worktree and exact pre-edit bytes, and only then apply a bounded local change. GitHub writes remain separately approved.
 
+
+
+## Before-and-after approval review
+
+Workspace-edit approval checkpoints use schema version 2 and retain the bounded original UTF-8 text for replacement targets alongside the proposed text. The snapshot is stored only in the Windows DPAPI CurrentUser-protected checkpoint, not in SQLite or ordinary logs. The Approval Center loads and verifies this snapshot against the approval fingerprint, repository/worktree/commit identity, original hash, and proposed-content hash. Both the approval confirmation and the separate Apply confirmation display the before-and-after text. The preview is a snapshot from request time, not a live file view; the one-use consumer and apply engine repeat clean-worktree, HEAD, path, and file-hash checks immediately before mutation. New-file proposals show that the target was absent.

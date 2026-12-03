@@ -47,6 +47,119 @@ public sealed class WorkspaceEditApprovalConsumptionServiceTests
     }
 
     [Fact]
+    public async Task GetPreviewShowsExactProtectedSnapshotWithoutConsumingApprovedAction()
+    {
+        var (approved, approvals, store, clock, _) = await CreateApprovedFixture();
+        var preflight = new StubPreflight(new GitHubWorktreeEditValidation(
+            12345, "octo/example", Worktree, Commit,
+            [new GitHubWorktreeEditPrecondition("src/New.cs", "create", null, false, null, null)]));
+        var service = new WorkspaceEditApprovalConsumptionService(preflight, store, approvals, clock);
+
+        var preview = await service.GetPreviewAsync(approved, CancellationToken.None);
+
+        Assert.Single(preview.Edits);
+        Assert.Null(preview.Edits[0].OriginalContent);
+        Assert.Equal("new source\n", preview.Edits[0].ProposedContent);
+        Assert.Equal("octo/example", preview.RepositoryFullName);
+        Assert.True(await approvals.IsApprovedForExactActionAsync(
+            approved.ActionId, approved.ActionHash, CancellationToken.None));
+        Assert.False(preflight.Called);
+    }
+
+    [Fact]
+    public async Task RejectsTamperedReplacementOriginalSnapshotBeforeConsumingApproval()
+    {
+        var clock = new FixedClock(new DateTimeOffset(2026, 12, 3, 8, 0, 0, TimeSpan.Zero));
+        const string original = "the original text\n";
+        const string replacement = "the proposed text\n";
+        var originalHash = Hash(original);
+        var proposedHash = Hash(replacement);
+        var summary = $"Workspace edit proposal: Replace source. Exact changes: REPLACE src/Existing.cs; before={originalHash}; after={proposedHash}";
+        var target = $"github:12345/octo/example;worktree={Worktree};commit={Commit};checkpoint={Checkpoint}";
+        var approvals = new InMemoryApprovalService(clock);
+        var action = new ProposedAction(Guid.NewGuid(), ProposedActionKind.ModifyWorkspaceFiles,
+            target, summary, string.Empty, clock.GetUtcNow().AddMinutes(10));
+        action = action with { ActionHash = ActionFingerprint.Create(action.Kind, action.Target, action.Summary, action.ExpiresAt) };
+        var requested = await approvals.RequestApprovalAsync(action, CancellationToken.None);
+        var approved = await approvals.DecideAsync(requested.ActionId, ApprovalState.Approved, CancellationToken.None);
+        var checkpoint = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            schemaVersion = 2,
+            repositoryId = 12345,
+            repositoryFullName = "octo/example",
+            worktreeId = Worktree,
+            commitSha = Commit,
+            summary = "Replace source",
+            edits = new[]
+            {
+                new
+                {
+                    relativePath = "src/Existing.cs",
+                    operation = "replace",
+                    expectedSha256 = originalHash,
+                    proposedSha256 = proposedHash,
+                    content = replacement,
+                    targetExists = true,
+                    currentSha256 = originalHash,
+                    currentContent = "tampered original"
+                }
+            }
+        });
+        var store = new MemoryCheckpointStore(Checkpoint, checkpoint);
+        var preflight = new StubPreflight(new GitHubWorktreeEditValidation(
+            12345, "octo/example", Worktree, Commit,
+            [new GitHubWorktreeEditPrecondition(
+                "src/Existing.cs", "replace", originalHash, true, originalHash, Encoding.UTF8.GetByteCount(original), original)]));
+        var service = new WorkspaceEditApprovalConsumptionService(preflight, store, approvals, clock);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            service.GetPreviewAsync(approved, CancellationToken.None));
+
+        Assert.True(await approvals.IsApprovedForExactActionAsync(
+            approved.ActionId, approved.ActionHash, CancellationToken.None));
+        Assert.False(preflight.Called);
+    }
+
+    [Fact]
+    public async Task RejectsCheckpointWithUnexpectedOriginalSnapshotForCreateEdit()
+    {
+        var (approved, approvals, store, clock, _) = await CreateApprovedFixture();
+        var tampered = CreateCheckpoint("new source\n", Hash("new source\n"));
+        using (var document = JsonDocument.Parse(tampered))
+        {
+            var root = document.RootElement;
+            var checkpoint = new
+            {
+                schemaVersion = root.GetProperty("schemaVersion").GetInt32(),
+                repositoryId = root.GetProperty("repositoryId").GetInt64(),
+                repositoryFullName = root.GetProperty("repositoryFullName").GetString(),
+                worktreeId = root.GetProperty("worktreeId").GetString(),
+                commitSha = root.GetProperty("commitSha").GetString(),
+                summary = root.GetProperty("summary").GetString(),
+                edits = new[]
+                {
+                    new
+                    {
+                        relativePath = "src/New.cs", operation = "create", expectedSha256 = (string?)null,
+                        proposedSha256 = Hash("new source\n"), content = "new source\n",
+                        targetExists = false, currentSha256 = (string?)null, currentContent = "unexpected"
+                    }
+                }
+            };
+            store.Bytes = JsonSerializer.SerializeToUtf8Bytes(checkpoint);
+        }
+
+        var preflight = new StubPreflight(new GitHubWorktreeEditValidation(
+            12345, "octo/example", Worktree, Commit,
+            [new GitHubWorktreeEditPrecondition("src/New.cs", "create", null, false, null, null)]));
+        var service = new WorkspaceEditApprovalConsumptionService(preflight, store, approvals, clock);
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            service.GetPreviewAsync(approved, CancellationToken.None));
+        Assert.True(await approvals.IsApprovedForExactActionAsync(
+            approved.ActionId, approved.ActionHash, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task DoesNotConsumeApprovalWhenWorkspacePreflightNoLongerMatches()
     {
         var (approved, approvals, store, clock, hash) = await CreateApprovedFixture();
@@ -98,7 +211,7 @@ public sealed class WorkspaceEditApprovalConsumptionServiceTests
     private static byte[] CreateCheckpoint(string content, string proposedHash) =>
         JsonSerializer.SerializeToUtf8Bytes(new
         {
-            schemaVersion = 1,
+            schemaVersion = 2,
             repositoryId = 12345,
             repositoryFullName = "octo/example",
             worktreeId = Worktree,
@@ -109,7 +222,8 @@ public sealed class WorkspaceEditApprovalConsumptionServiceTests
                 new
                 {
                     relativePath = "src/New.cs", operation = "create", expectedSha256 = (string?)null,
-                    proposedSha256 = proposedHash, content, targetExists = false, currentSha256 = (string?)null
+                    proposedSha256 = proposedHash, content, targetExists = false, currentSha256 = (string?)null,
+                    currentContent = (string?)null
                 }
             }
         });

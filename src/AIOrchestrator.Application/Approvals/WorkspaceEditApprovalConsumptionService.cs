@@ -9,7 +9,23 @@ namespace AIOrchestrator.Application.Approvals;
 
 public sealed record ApprovedWorkspaceEdit(
     string RelativePath, string Operation, string? ExpectedSha256, string ProposedSha256,
-    string Content, bool TargetExists, string? CurrentSha256);
+    string Content, bool TargetExists, string? CurrentSha256, string? CurrentContent);
+
+public sealed record WorkspaceEditPreviewEdit(
+    string RelativePath,
+    string Operation,
+    string? OriginalSha256,
+    string ProposedSha256,
+    string? OriginalContent,
+    string ProposedContent);
+
+public sealed record WorkspaceEditApprovalPreview(
+    long RepositoryId,
+    string RepositoryFullName,
+    string WorktreeId,
+    string CommitSha,
+    string Summary,
+    IReadOnlyList<WorkspaceEditPreviewEdit> Edits);
 
 /// <summary>
 /// In-memory result of consuming an exact workspace-edit approval. This is not a write
@@ -63,6 +79,66 @@ public sealed class WorkspaceEditApprovalConsumptionService
         _checkpoints = checkpoints ?? throw new ArgumentNullException(nameof(checkpoints));
         _approvals = approvals ?? throw new ArgumentNullException(nameof(approvals));
         _clock = clock ?? TimeProvider.System;
+    }
+
+    /// <summary>
+    /// Loads the exact protected before/after snapshot for human review without consuming
+    /// or changing the approval. The snapshot is the one captured when the request was made;
+    /// final application still performs fresh workspace and file-hash validation.
+    /// </summary>
+    public async Task<WorkspaceEditApprovalPreview> GetPreviewAsync(
+        ApprovalRecord approval, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(approval);
+        if (approval.ActionKind != ProposedActionKind.ModifyWorkspaceFiles ||
+            approval.State is not (ApprovalState.Pending or ApprovalState.Approved) ||
+            approval.ActionId == Guid.Empty ||
+            approval.ExpiresAt <= _clock.GetUtcNow() ||
+            string.IsNullOrWhiteSpace(approval.Target) ||
+            string.IsNullOrWhiteSpace(approval.Summary) ||
+            string.IsNullOrWhiteSpace(approval.ActionHash))
+            throw new InvalidOperationException("The workspace-edit approval is not available for review.");
+
+        var action = new ProposedAction(approval.ActionId, ProposedActionKind.ModifyWorkspaceFiles,
+            approval.Target, approval.Summary, approval.ActionHash, approval.ExpiresAt);
+        if (!ActionFingerprint.IsValid(action))
+            throw new InvalidDataException("The approval fingerprint does not match its persisted action metadata.");
+
+        var target = ParseTarget(approval.Target);
+        var checkpointBytes = await _checkpoints.LoadAsync(target.CheckpointReference, cancellationToken)
+            .ConfigureAwait(false) ?? throw new InvalidDataException("The protected workspace-edit review snapshot is missing.");
+
+        try
+        {
+            var plan = ParseCheckpoint(checkpointBytes);
+            if (plan.RepositoryId != target.RepositoryId ||
+                !string.Equals(plan.RepositoryFullName, target.RepositoryFullName, StringComparison.Ordinal) ||
+                !string.Equals(plan.WorktreeId, target.WorktreeId, StringComparison.Ordinal) ||
+                !string.Equals(plan.CommitSha, target.CommitSha, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The protected review snapshot does not match the approved repository, worktree, or commit.");
+
+            var expectedSummary = BuildApprovalSummary(plan.Summary, plan.Edits);
+            if (!string.Equals(expectedSummary, approval.Summary, StringComparison.Ordinal))
+                throw new InvalidDataException("The protected review snapshot does not match the exact approval summary.");
+
+            return new WorkspaceEditApprovalPreview(
+                plan.RepositoryId,
+                plan.RepositoryFullName,
+                plan.WorktreeId,
+                plan.CommitSha,
+                plan.Summary,
+                plan.Edits.Select(edit => new WorkspaceEditPreviewEdit(
+                    edit.RelativePath,
+                    edit.Operation,
+                    edit.CurrentSha256,
+                    edit.ProposedSha256,
+                    edit.CurrentContent,
+                    edit.Content)).ToArray());
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(checkpointBytes);
+        }
     }
 
     public async Task<ConsumedWorkspaceEditPlan> ConsumeApprovedAsync(
@@ -155,7 +231,7 @@ public sealed class WorkspaceEditApprovalConsumptionService
         var root = document.RootElement;
         RequireProperties(root, "schemaVersion", "repositoryId", "repositoryFullName",
             "worktreeId", "commitSha", "summary", "edits");
-        if (root.GetProperty("schemaVersion").GetInt32() != 1)
+        if (root.GetProperty("schemaVersion").GetInt32() != 2)
             throw new InvalidDataException("The protected workspace-edit checkpoint version is unsupported.");
         var repositoryId = root.GetProperty("repositoryId").GetInt64();
         var repository = RequiredString(root, "repositoryFullName", 202);
@@ -174,28 +250,46 @@ public sealed class WorkspaceEditApprovalConsumptionService
         foreach (var item in array.EnumerateArray())
         {
             RequireProperties(item, "relativePath", "operation", "expectedSha256",
-                "proposedSha256", "content", "targetExists", "currentSha256");
+                "proposedSha256", "content", "targetExists", "currentSha256", "currentContent");
             var path = RequiredString(item, "relativePath", 240);
             var operation = RequiredString(item, "operation", 7);
             var proposedHash = RequiredString(item, "proposedSha256", 64);
             var content = RequiredContent(item, "content", 4_000);
             var expectedHash = OptionalString(item, "expectedSha256", 64);
             var currentHash = OptionalString(item, "currentSha256", 64);
+            var currentContent = OptionalContent(item, "currentContent", 8_192);
             var targetExists = item.GetProperty("targetExists").GetBoolean();
             totalCharacters = checked(totalCharacters + content.Length);
             if (totalCharacters > 10_000 || !paths.Add(path) ||
                 operation is not ("create" or "replace") ||
                 proposedHash.Length != 64 || !proposedHash.All(Uri.IsHexDigit) ||
-                (operation == "create" && (expectedHash is not null || targetExists || currentHash is not null)) ||
-                (operation == "replace" && (expectedHash is null || currentHash is null || !targetExists ||
+                (operation == "create" && (expectedHash is not null || targetExists || currentHash is not null || currentContent is not null)) ||
+                (operation == "replace" && (expectedHash is null || currentHash is null || currentContent is null || !targetExists ||
                     expectedHash.Length != 64 || currentHash.Length != 64 ||
-                    !expectedHash.All(Uri.IsHexDigit) || !currentHash.All(Uri.IsHexDigit))))
+                    !expectedHash.All(Uri.IsHexDigit) || !currentHash.All(Uri.IsHexDigit) ||
+                    !FixedHashEquals(expectedHash, currentHash))))
                 throw new InvalidDataException("The protected workspace-edit checkpoint contains an invalid edit.");
             var contentHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
             if (!FixedHashEquals(proposedHash, contentHash))
                 throw new InvalidDataException("A proposed file-content hash does not match the protected checkpoint.");
+
+            if (currentContent is not null)
+            {
+                var currentBytes = new UTF8Encoding(false, true).GetBytes(currentContent);
+                try
+                {
+                    if (currentBytes.Length > 8 * 1024 ||
+                        !FixedHashEquals(currentHash!, Convert.ToHexString(SHA256.HashData(currentBytes))))
+                        throw new InvalidDataException("The original file snapshot does not match its protected SHA-256 hash.");
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(currentBytes);
+                }
+            }
+
             edits.Add(new ApprovedWorkspaceEdit(path, operation, expectedHash, proposedHash,
-                content, targetExists, currentHash));
+                content, targetExists, currentHash, currentContent));
         }
         return new ConsumedWorkspaceEditPlan(repositoryId, repository, worktree, commit, summary, edits);
     }
@@ -247,6 +341,19 @@ public sealed class WorkspaceEditApprovalConsumptionService
         if (value.Length > maximum || value.Any(character =>
             character == '\0' || (char.IsControl(character) && character is not ('\r' or '\n' or '\t'))))
             throw new InvalidDataException("Checkpoint content field exceeds its bounds.");
+        return value;
+    }
+
+    private static string? OptionalContent(JsonElement element, string name, int maximum)
+    {
+        var property = element.GetProperty(name);
+        if (property.ValueKind == JsonValueKind.Null) return null;
+        if (property.ValueKind != JsonValueKind.String)
+            throw new InvalidDataException("Checkpoint original-content field is invalid.");
+        var value = property.GetString()!;
+        if (value.Length > maximum || value.Any(character =>
+            character == '\0' || (char.IsControl(character) && character is not ('\r' or '\n' or '\t'))))
+            throw new InvalidDataException("Checkpoint original-content field exceeds its bounds.");
         return value;
     }
 

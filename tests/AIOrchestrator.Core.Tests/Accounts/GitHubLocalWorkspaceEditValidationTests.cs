@@ -38,6 +38,8 @@ public sealed class GitHubLocalWorkspaceEditValidationTests
             Assert.Equal(Commit, result.CommitSha);
             Assert.Equal(2, result.Edits.Count);
             Assert.Equal(hash, result.Edits[0].CurrentSha256);
+            Assert.Equal(original, result.Edits[0].CurrentContent);
+            Assert.Null(result.Edits[1].CurrentContent);
             Assert.True(result.Edits[0].TargetExists);
             Assert.False(result.Edits[1].TargetExists);
             Assert.Equal(original, await File.ReadAllTextAsync(target));
