@@ -14,7 +14,8 @@ public sealed record GitHubWorktreeEditPrecondition(
     string? ExpectedSha256,
     bool TargetExists,
     string? CurrentSha256,
-    long? CurrentLength);
+    long? CurrentLength,
+    string? CurrentContent = null);
 
 public sealed record GitHubWorktreeEditValidation(
     long RepositoryId,
@@ -156,7 +157,7 @@ public sealed partial class GitHubLocalWorkspaceService
                 throw new InvalidOperationException($"The proposed replacement hash does not match the current file: {displayPath}");
 
             results.Add(new GitHubWorktreeEditPrecondition(
-                displayPath, edit.Operation, edit.ExpectedSha256, true, currentHash, bytes.LongLength));
+                displayPath, edit.Operation, edit.ExpectedSha256, true, currentHash, bytes.LongLength, existingText));
         }
 
         return new GitHubWorktreeEditValidation(

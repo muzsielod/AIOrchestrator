@@ -77,8 +77,27 @@ public sealed class WorkspaceEditApprovalService
                 throw new InvalidDataException("Workspace validation did not describe the exact proposed edits.");
 
             var contentBytes = Encoding.UTF8.GetBytes(edit.Content);
+            byte[]? currentContentBytes = null;
             try
             {
+                if (edit.Operation == "replace")
+                {
+                    if (!precondition.TargetExists || precondition.CurrentContent is null ||
+                        precondition.CurrentSha256 is null || precondition.CurrentLength is null)
+                        throw new InvalidDataException("A replacement preview must include the exact original UTF-8 snapshot.");
+                    currentContentBytes = new UTF8Encoding(false, true).GetBytes(precondition.CurrentContent);
+                    var currentHash = Convert.ToHexString(SHA256.HashData(currentContentBytes)).ToLowerInvariant();
+                    if (currentContentBytes.LongLength != precondition.CurrentLength ||
+                        !FixedHashEquals(precondition.CurrentSha256, currentHash) ||
+                        !FixedHashEquals(edit.ExpectedSha256!, currentHash))
+                        throw new InvalidDataException("The original file snapshot does not match its validated SHA-256 precondition.");
+                }
+                else if (precondition.TargetExists || precondition.CurrentSha256 is not null ||
+                    precondition.CurrentLength is not null || precondition.CurrentContent is not null)
+                {
+                    throw new InvalidDataException("A create proposal cannot include an original-file snapshot.");
+                }
+
                 stagedEdits.Add(new StagedWorkspaceEdit(
                     precondition.RelativePath,
                     edit.Operation,
@@ -86,17 +105,20 @@ public sealed class WorkspaceEditApprovalService
                     Convert.ToHexString(SHA256.HashData(contentBytes)).ToLowerInvariant(),
                     edit.Content,
                     precondition.TargetExists,
-                    precondition.CurrentSha256));
+                    precondition.CurrentSha256,
+                    precondition.CurrentContent));
             }
             finally
             {
                 CryptographicOperations.ZeroMemory(contentBytes);
+                if (currentContentBytes is not null)
+                    CryptographicOperations.ZeroMemory(currentContentBytes);
             }
         }
 
         var summary = BuildApprovalSummary(proposal.Summary, stagedEdits);
         var checkpoint = new WorkspaceEditCheckpoint(
-            SchemaVersion: 1,
+            SchemaVersion: 2,
             RepositoryId: validation.RepositoryId,
             RepositoryFullName: validation.RepositoryFullName,
             WorktreeId: validation.WorktreeId,
@@ -174,6 +196,19 @@ public sealed class WorkspaceEditApprovalService
             .ConfigureAwait(false);
     }
 
+    private static bool FixedHashEquals(string expected, string actual)
+    {
+        try
+        {
+            return CryptographicOperations.FixedTimeEquals(
+                Convert.FromHexString(expected), Convert.FromHexString(actual));
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
     private static string BuildApprovalSummary(string proposalSummary, IReadOnlyList<StagedWorkspaceEdit> edits)
     {
         var lines = edits.Select(edit =>
@@ -200,5 +235,6 @@ public sealed class WorkspaceEditApprovalService
         string ProposedSha256,
         string Content,
         bool TargetExists,
-        string? CurrentSha256);
+        string? CurrentSha256,
+        string? CurrentContent);
 }
