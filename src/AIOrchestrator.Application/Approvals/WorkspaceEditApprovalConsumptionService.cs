@@ -16,9 +16,32 @@ public sealed record ApprovedWorkspaceEdit(
 /// operation; a later apply service must revalidate all file preconditions immediately
 /// before performing any filesystem mutation.
 /// </summary>
-public sealed record ConsumedWorkspaceEditPlan(
-    long RepositoryId, string RepositoryFullName, string WorktreeId, string CommitSha,
-    string Summary, IReadOnlyList<ApprovedWorkspaceEdit> Edits);
+public sealed class ConsumedWorkspaceEditPlan
+{
+    private int _applyState;
+
+    internal ConsumedWorkspaceEditPlan(
+        long repositoryId, string repositoryFullName, string worktreeId, string commitSha,
+        string summary, IReadOnlyList<ApprovedWorkspaceEdit> edits)
+    {
+        RepositoryId = repositoryId;
+        RepositoryFullName = repositoryFullName;
+        WorktreeId = worktreeId;
+        CommitSha = commitSha;
+        Summary = summary;
+        Edits = Array.AsReadOnly(edits.ToArray());
+    }
+
+    public long RepositoryId { get; }
+    public string RepositoryFullName { get; }
+    public string WorktreeId { get; }
+    public string CommitSha { get; }
+    public string Summary { get; }
+    public IReadOnlyList<ApprovedWorkspaceEdit> Edits { get; }
+
+    internal bool TryBeginApply() =>
+        Interlocked.CompareExchange(ref _applyState, 1, 0) == 0;
+}
 
 /// <summary>
 /// Validates the persisted approval and DPAPI checkpoint, repeats read-only workspace
