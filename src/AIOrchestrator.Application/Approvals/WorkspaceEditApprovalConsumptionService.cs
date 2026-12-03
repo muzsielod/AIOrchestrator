@@ -352,7 +352,7 @@ public sealed class WorkspaceEditApprovalConsumptionService
             throw new InvalidDataException("Checkpoint original-content field is invalid.");
         var value = property.GetString()!;
         if (value.Length > maximum || value.Any(character =>
-            character == '\\0' || (char.IsControl(character) && character is not ('\\r' or '\\n' or '\\t'))))
+            character == '\0' || (char.IsControl(character) && character is not ('\r' or '\n' or '\t'))))
             throw new InvalidDataException("Checkpoint original-content field exceeds its bounds.");
         return value;
     }

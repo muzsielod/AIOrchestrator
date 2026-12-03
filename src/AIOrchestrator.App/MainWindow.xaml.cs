@@ -3638,7 +3638,7 @@ public sealed partial class MainWindow : Window
         var content = new StackPanel { Spacing = 10 };
         content.Children.Add(new TextBlock
         {
-            Text = $"Repository: {preview.RepositoryFullName} · Worktree: {preview.WorktreeId}\\nBase commit: {preview.CommitSha}",
+            Text = $"Repository: {preview.RepositoryFullName} · Worktree: {preview.WorktreeId}\nBase commit: {preview.CommitSha}",
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
             Opacity = 0.8
@@ -3659,7 +3659,12 @@ public sealed partial class MainWindow : Window
 
         foreach (var edit in preview.Edits)
         {
-            content.Children.Add(new Divider());
+            content.Children.Add(new Border
+            {
+                BorderBrush = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)),
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Margin = new Thickness(0, 4)
+            });
             content.Children.Add(new TextBlock
             {
                 Text = $"{edit.Operation.ToUpperInvariant()} · {edit.RelativePath}",
@@ -3670,7 +3675,7 @@ public sealed partial class MainWindow : Window
             });
             content.Children.Add(new TextBlock
             {
-                Text = $"Original SHA-256: {edit.OriginalSha256 ?? "ABSENT"}\\nProposed SHA-256: {edit.ProposedSha256}",
+                Text = $"Original SHA-256: {edit.OriginalSha256 ?? "ABSENT"}\nProposed SHA-256: {edit.ProposedSha256}",
                 FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
                 FontSize = 11,
                 Opacity = 0.75,
