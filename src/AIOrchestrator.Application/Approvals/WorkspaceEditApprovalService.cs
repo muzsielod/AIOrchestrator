@@ -93,6 +93,7 @@ public sealed class WorkspaceEditApprovalService
             }
         }
 
+        var summary = BuildApprovalSummary(proposal.Summary, stagedEdits);
         var checkpoint = new WorkspaceEditCheckpoint(
             SchemaVersion: 1,
             RepositoryId: validation.RepositoryId,
@@ -123,7 +124,6 @@ public sealed class WorkspaceEditApprovalService
         }
 
         var target = $"github:{validation.RepositoryId}/{validation.RepositoryFullName};worktree={validation.WorktreeId};commit={validation.CommitSha};checkpoint={checkpointReference}";
-        var summary = BuildApprovalSummary(proposal.Summary, stagedEdits);
         var expiresAt = _clock.GetUtcNow().AddMinutes(10);
         var action = new ProposedAction(
             Guid.NewGuid(), ProposedActionKind.ModifyWorkspaceFiles,
