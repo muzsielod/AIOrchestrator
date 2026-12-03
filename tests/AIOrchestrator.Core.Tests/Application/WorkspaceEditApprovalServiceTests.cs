@@ -78,8 +78,8 @@ public sealed class WorkspaceEditApprovalServiceTests
         var clock = new FixedTimeProvider(now);
         var checkpointStore = new MemoryCheckpointStore();
         var approvals = new InMemoryApprovalService(clock);
-        const string original = "original source\\n";
-        const string replacement = "replacement source\\n";
+        const string original = "original source\n";
+        const string replacement = "replacement source\n";
         var originalHash = Hash(Encoding.UTF8.GetBytes(original));
         var preflight = new StubPreflight(new GitHubWorktreeEditValidation(
             12345, "octo/example", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Commit,
@@ -104,6 +104,30 @@ public sealed class WorkspaceEditApprovalServiceTests
         Assert.Equal(replacement, preview.Edits[0].ProposedContent);
         Assert.Equal(originalHash, preview.Edits[0].OriginalSha256);
         Assert.Equal(Hash(Encoding.UTF8.GetBytes(replacement)), preview.Edits[0].ProposedSha256);
+    }
+
+    [Fact]
+    public async Task RejectsOriginalSnapshotLargerThanEightKiBBeforeSavingCheckpoint()
+    {
+        var store = new MemoryCheckpointStore();
+        var approvals = new InMemoryApprovalService();
+        var original = new string('x', 8 * 1024 + 1);
+        var originalBytes = Encoding.UTF8.GetBytes(original);
+        var originalHash = Hash(originalBytes);
+        var preflight = new StubPreflight(new GitHubWorktreeEditValidation(
+            12345, "octo/example", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Commit,
+            [new GitHubWorktreeEditPrecondition(
+                "src/Program.cs", "replace", originalHash, true, originalHash, originalBytes.Length, original)]));
+        var service = new WorkspaceEditApprovalService(preflight, store, approvals);
+        var proposal = new ImplementationProposal(1, "Replace oversized file",
+            [new ProposedFileEdit("src/Program.cs", "replace", originalHash, "replacement")]);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.RequestAsync(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Commit, proposal, CancellationToken.None));
+
+        Assert.Null(store.Bytes);
+        Assert.Null(store.SavedReference);
+        Assert.Empty(await approvals.GetPendingAsync(CancellationToken.None));
     }
 
     [Fact]
