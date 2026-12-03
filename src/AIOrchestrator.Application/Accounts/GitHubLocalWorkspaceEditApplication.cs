@@ -362,17 +362,22 @@ public sealed partial class GitHubLocalWorkspaceService
                     ReconcilePossiblyCompletedOperations(prepared);
                     var rollbackFailures = RollbackWorkspaceEdits(prepared);
                     preserveRecovery = rollbackFailures.Count > 0;
-                    var recoveryDirectory = preserveRecovery ? transactionDirectory : null;
-                    if (!preserveRecovery)
-                        _ = CleanupTransactionDirectory(transactionDirectory);
+                    var cleanupWarnings = preserveRecovery
+                        ? Array.Empty<string>()
+                        : CleanupTransactionDirectory(transactionDirectory);
+                    if (cleanupWarnings.Count > 0)
+                        preserveRecovery = true;
 
+                    var recoveryDirectory = preserveRecovery ? transactionDirectory : null;
                     var changed = prepared.Where(item => item.WasApplied)
                         .Select(item => item.RelativePath).Distinct(StringComparer.Ordinal).ToArray();
-                    var message = preserveRecovery
+                    var message = rollbackFailures.Count > 0
                         ? "Applying the approved workspace edits failed and rollback was incomplete. Review the recovery directory before continuing."
-                        : "Applying the approved workspace edits failed. All workspace files changed by this attempt were rolled back.";
+                        : cleanupWarnings.Count > 0
+                            ? "Applying the approved workspace edits failed. Workspace files were rolled back, but temporary transaction cleanup was incomplete; review the recovery directory."
+                            : "Applying the approved workspace edits failed. All workspace files changed by this attempt were rolled back.";
                     throw new WorkspaceEditApplicationException(
-                        message, changed, rollbackFailures, recoveryDirectory, applyException);
+                        message, changed, rollbackFailures, cleanupWarnings, recoveryDirectory, applyException);
                 }
 
                 var cleanupWarnings = CleanupTransactionDirectory(transactionDirectory);
