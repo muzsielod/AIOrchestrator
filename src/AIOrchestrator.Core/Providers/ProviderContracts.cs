@@ -63,12 +63,27 @@ public sealed record ModelCapabilities(
     bool? SupportsThinking = null,
     bool? SupportsStructuredOutput = null);
 
+/// <summary>
+/// Optional runtime facts reported by a local model host. These are selection hints,
+/// not a benchmark or a guarantee of model quality.
+/// </summary>
+public sealed record ModelRuntimeMetadata(
+    string? Family = null,
+    long? ParameterCount = null,
+    string? ParameterSize = null,
+    string? QuantizationLevel = null,
+    long? SizeBytes = null,
+    bool? IsLoaded = null,
+    long? SizeVramBytes = null,
+    int? LoadedContextWindowTokens = null);
+
 public sealed record ModelDescriptor(
     string ProviderId,
     string ModelId,
     string DisplayName,
     ModelCapabilities Capabilities,
-    CostClass CostClass);
+    CostClass CostClass,
+    ModelRuntimeMetadata? RuntimeMetadata = null);
 
 public sealed record ProviderUsage(
     long? InputTokens,
