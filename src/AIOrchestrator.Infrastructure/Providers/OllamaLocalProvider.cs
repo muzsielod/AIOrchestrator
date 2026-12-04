@@ -66,14 +66,17 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
                     {
                         var (capabilities, parameterCount) = await GetModelCapabilitiesAsync(
                             model.Name!, cancellationToken).ConfigureAwait(false);
-                        runningModels.TryGetValue(model.Name!, out var running);
+                        RunningModel? running = null;
+                        var isLoaded = runningModels is null
+                            ? null
+                            : runningModels.TryGetValue(model.Name!, out running);
                         var metadata = new ModelRuntimeMetadata(
                             Family: model.Details?.Family,
                             ParameterCount: parameterCount,
                             ParameterSize: model.Details?.ParameterSize,
                             QuantizationLevel: model.Details?.QuantizationLevel,
                             SizeBytes: model.Size,
-                            IsLoaded: running is not null,
+                            IsLoaded: isLoaded,
                             SizeVramBytes: running?.SizeVramBytes,
                             LoadedContextWindowTokens: running?.ContextLength);
                         return new ModelDescriptor(
@@ -100,18 +103,21 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
         }
     }
 
-    private async Task<IReadOnlyDictionary<string, RunningModel>> GetRunningModelsAsync(
+    private async Task<IReadOnlyDictionary<string, RunningModel>?> GetRunningModelsAsync(
         CancellationToken cancellationToken)
     {
         try
         {
             using var response = await _httpClient.GetAsync("api/ps", cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                return new Dictionary<string, RunningModel>(StringComparer.OrdinalIgnoreCase);
+                return null;
 
             var result = await response.Content.ReadFromJsonAsync<RunningModelsResponse>(
                 cancellationToken: cancellationToken).ConfigureAwait(false);
-            return (result?.Models ?? [])
+            if (result?.Models is null)
+                return null;
+
+            return result.Models
                 .Where(model => !string.IsNullOrWhiteSpace(model.Name))
                 .GroupBy(model => model.Name!, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.First(),
@@ -119,11 +125,11 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
         }
         catch (HttpRequestException)
         {
-            return new Dictionary<string, RunningModel>(StringComparer.OrdinalIgnoreCase);
+            return null;
         }
         catch (JsonException)
         {
-            return new Dictionary<string, RunningModel>(StringComparer.OrdinalIgnoreCase);
+            return null;
         }
     }
 
