@@ -2318,7 +2318,7 @@ public sealed partial class MainWindow : Window
         catch (Exception exception)
         {
             var details = FormatGitHubAuthorizationException(exception);
-            GitHubAppConnectionStatus.Text = "The GitHub account was not connected.\\n\\n" + details;
+            GitHubAppConnectionStatus.Text = "The GitHub account was not connected.\n\n" + details;
             ShowError("GitHub authorization failed", details);
             await ShowGitHubAuthorizationErrorDialogAsync(details);
         }
