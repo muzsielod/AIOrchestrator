@@ -54,9 +54,11 @@ public sealed partial class MainWindow : Window
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        StartupDiagnostics.Write("NavigationView Loaded event received.");
         await InitializeRuntimeAsync();
         if (!File.Exists(SetupDismissedMarkerPath))
             SelectNavigationItem("setup");
+        StartupDiagnostics.Write("Main window startup initialization event completed.");
     }
 
     private async Task InitializeRuntimeAsync()
@@ -2315,8 +2317,10 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            GitHubAppConnectionStatus.Text = "The GitHub account was not connected.";
-            ShowError("GitHub authorization failed", exception.Message);
+            var details = FormatGitHubAuthorizationException(exception);
+            GitHubAppConnectionStatus.Text = "The GitHub account was not connected.\n\n" + details;
+            ShowError("GitHub authorization failed", details);
+            await ShowGitHubAuthorizationErrorDialogAsync(details);
         }
         finally
         {
@@ -4512,6 +4516,49 @@ public sealed partial class MainWindow : Window
             Background = new SolidColorBrush(Color.FromArgb(255, 38, 41, 48)),
             CornerRadius = new CornerRadius(10), Padding = new Thickness(16), Child = stack
         };
+    }
+
+    private static string FormatGitHubAuthorizationException(Exception exception)
+    {
+        var details = new StringBuilder();
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (details.Length > 0)
+                details.AppendLine();
+
+            details.Append(current.GetType().FullName ?? current.GetType().Name)
+                .Append(": ")
+                .AppendLine(current.Message)
+                .Append("HRESULT: 0x")
+                .Append(current.HResult.ToString("X8"));
+        }
+
+        return details.ToString();
+    }
+
+    private async Task ShowGitHubAuthorizationErrorDialogAsync(string details)
+    {
+        var message = new TextBlock
+        {
+            Text = details,
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true
+        };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "GitHub authorization failed — diagnostic details",
+            Content = new ScrollViewer
+            {
+                Content = message,
+                MaxHeight = 420,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            },
+            CloseButtonText = "Close",
+            DefaultButton = ContentDialogButton.Close
+        };
+
+        await dialog.ShowAsync();
     }
 
     private void ShowError(string title, string message)
