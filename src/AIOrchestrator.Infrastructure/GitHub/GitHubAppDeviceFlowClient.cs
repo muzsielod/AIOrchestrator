@@ -90,7 +90,8 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
             HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         var deviceBody = await ReadBoundedAsync(deviceResponse, cancellationToken).ConfigureAwait(false);
         if (!deviceResponse.IsSuccessStatusCode)
-            throw new InvalidOperationException($"GitHub device authorization could not start (HTTP {(int)deviceResponse.StatusCode}).");
+            throw new InvalidOperationException(FormatHttpFailure(
+                "GitHub device authorization request", deviceResponse, deviceBody));
 
         var device = Deserialize<DeviceCodeResponse>(deviceBody, "GitHub returned an invalid device authorization response.");
         if (string.IsNullOrWhiteSpace(device.DeviceCode) || device.DeviceCode.Length > 512 ||
@@ -252,6 +253,89 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
         ValidateUser(user);
         return new GitHubIdentityValidationResult(
             GitHubIdentityValidationStatus.Valid, user.Id, user.Login);
+    }
+
+    private static string FormatHttpFailure(
+        string operation,
+        HttpResponseMessage response,
+        string responseBody)
+    {
+        var requestUri = response.RequestMessage?.RequestUri;
+        var details = new List<string>
+        {
+            operation + " failed.",
+            "Endpoint: " + (requestUri is null
+                ? "unknown"
+                : requestUri.GetLeftPart(UriPartial.Path)),
+            $"HTTP status: {(int)response.StatusCode} {response.ReasonPhrase}".Trim()
+        };
+
+        var recognizedJson = false;
+        try
+        {
+            using var document = JsonDocument.Parse(responseBody);
+            if (document.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                AddResponseField(document.RootElement, "error", "GitHub OAuth error", details, ref recognizedJson);
+                AddResponseField(document.RootElement, "error_description", "GitHub explanation", details, ref recognizedJson);
+                AddResponseField(document.RootElement, "message", "GitHub message", details, ref recognizedJson);
+                AddResponseField(document.RootElement, "error_uri", "Error documentation", details, ref recognizedJson);
+                AddResponseField(document.RootElement, "documentation_url", "GitHub documentation", details, ref recognizedJson);
+            }
+        }
+        catch (JsonException)
+        {
+            // Some intermediaries return plain text or an HTML error page instead of JSON.
+        }
+
+        if (!recognizedJson && !string.IsNullOrWhiteSpace(responseBody))
+        {
+            var isJson = responseBody.TrimStart().StartsWith('{') ||
+                responseBody.TrimStart().StartsWith('[');
+            if (isJson)
+            {
+                details.Add("Response body: JSON received, but it contained no recognized error fields. Raw JSON was omitted to avoid exposing credential fields.");
+            }
+            else
+            {
+                details.Add("Response body: " + SanitizeDiagnosticText(responseBody, 2048));
+            }
+        }
+
+        if (response.Content.Headers.ContentType is { } contentType)
+            details.Add("Content type: " + contentType);
+        if (response.Headers.TryGetValues("X-GitHub-Request-Id", out var requestIds))
+            details.Add("GitHub request ID: " + SanitizeDiagnosticText(requestIds.FirstOrDefault() ?? "unavailable", 128));
+
+        return string.Join(Environment.NewLine, details);
+    }
+
+    private static void AddResponseField(
+        JsonElement root,
+        string propertyName,
+        string label,
+        ICollection<string> details,
+        ref bool recognized)
+    {
+        if (!root.TryGetProperty(propertyName, out var property) ||
+            property.ValueKind != JsonValueKind.String)
+            return;
+
+        var value = property.GetString();
+        if (string.IsNullOrWhiteSpace(value))
+            return;
+
+        details.Add(label + ": " + SanitizeDiagnosticText(value, 2048));
+        recognized = true;
+    }
+
+    private static string SanitizeDiagnosticText(string value, int maximumLength)
+    {
+        var safe = new string(value.Where(character =>
+            !char.IsControl(character) || character is '\\r' or '\\n' or '\\t').ToArray());
+        return safe.Length <= maximumLength
+            ? safe
+            : safe[..maximumLength] + " … (truncated)";
     }
 
     private static bool IsSafeToken(string? value) =>

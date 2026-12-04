@@ -65,6 +65,32 @@ public sealed class GitHubAppConnectionServiceTests
     }
 
     [Fact]
+    public async Task DeviceCodeRequestFailureIncludesGitHubOAuthErrorDetailsAndRequestId()
+    {
+        var response = Json(HttpStatusCode.BadRequest, """
+            {
+                "error": "device_flow_disabled",
+                "error_description": "Device flow has not been enabled for this app.",
+                "error_uri": "https://docs.github.com/apps"
+            }
+            """);
+        response.Headers.TryAddWithoutValidation("X-GitHub-Request-Id", "ABC123");
+        var handler = new QueueHandler(response);
+        using var client = new GitHubAppDeviceFlowClient(handler);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            client.AuthenticateAsync("public-client-id", null, CancellationToken.None));
+
+        Assert.Contains("HTTP status: 400 Bad Request", exception.Message);
+        Assert.Contains("GitHub OAuth error: device_flow_disabled", exception.Message);
+        Assert.Contains("Device flow has not been enabled for this app.", exception.Message);
+        Assert.Contains("GitHub request ID: ABC123", exception.Message);
+        Assert.DoesNotContain("access-token", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("refresh-token", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
     public async Task DeviceFlowDeniedDoesNotCreateAccountOrStoreSecret()
     {
         var handler = new QueueHandler(
