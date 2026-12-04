@@ -95,19 +95,22 @@ public sealed class OllamaLocalProviderTests
             if (path.EndsWith("/api/tags", StringComparison.Ordinal))
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent(
-                        "{\\"models\\":[{\\"name\\":\\"qwen3.5:9b\\",\\"size\\":6200000000,\\"details\\":{\\"family\\":\\"qwen\\",\\"parameter_size\\":\\"9B\\",\\"quantization_level\\":\\"Q4_K_M\\"}}]}")
+                    Content = new StringContent("""
+                        {"models":[{"name":"qwen3.5:9b","size":6200000000,"details":{"family":"qwen","parameter_size":"9B","quantization_level":"Q4_K_M"}}]}
+                        """)
                 };
             if (path.EndsWith("/api/ps", StringComparison.Ordinal))
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent(
-                        "{\\"models\\":[{\\"name\\":\\"qwen3.5:9b\\",\\"size_vram\\":4000000000,\\"context_length\\":8192}]}")
+                    Content = new StringContent("""
+                        {"models":[{"name":"qwen3.5:9b","size_vram":4000000000,"context_length":8192}]}
+                        """)
                 };
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(
-                    "{\\"thinking\\":{\\"values\\":[true,false],\\"default\\":true},\\"capabilities\\":[\\"completion\\"],\\"model_info\\":{\\"general.parameter_count\\":9020000000,\\"qwen.context_length\\":32768}}")
+                Content = new StringContent("""
+                    {"thinking":{"values":[true,false],"default":true},"capabilities":["completion"],"model_info":{"general.parameter_count":9020000000,"qwen.context_length":32768}}
+                    """)
             };
         });
         using var provider = new OllamaLocalProvider(handler);
@@ -134,16 +137,16 @@ public sealed class OllamaLocalProviderTests
             if (request.RequestUri!.AbsolutePath.EndsWith("/api/tags", StringComparison.Ordinal))
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent("{\\"models\\":[{\\"name\\":\\"embedding-model\\"}]}")
+                    Content = new StringContent("""{"models":[{"name":"embedding-model"}]}""")
                 };
             if (request.RequestUri.AbsolutePath.EndsWith("/api/ps", StringComparison.Ordinal))
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent("{\\"models\\":[]}")
+                    Content = new StringContent("""{"models":[]}""")
                 };
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent("{\\"capabilities\\":[\\"embedding\\"]}")
+                Content = new StringContent("""{"capabilities":["embedding"]}""")
             };
         });
         using var provider = new OllamaLocalProvider(handler);
