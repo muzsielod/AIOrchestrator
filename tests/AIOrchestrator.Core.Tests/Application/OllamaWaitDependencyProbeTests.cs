@@ -23,7 +23,7 @@ public sealed class OllamaWaitDependencyProbeTests
         using var provider = Provider(req => { paths.Add(req.RequestUri!.AbsolutePath); return Ok(req.RequestUri.AbsolutePath.EndsWith("version", StringComparison.Ordinal) ? "{\"version\":\"0.5.0\"}" : "{\"models\":[{\"name\":\"qwen2.5-coder:7b\"}]}"); });
         var result = await new OllamaWaitDependencyProbe(provider).CheckAsync(CreateWaitingTask(OllamaWaitDependencyProbe.ForModel("qwen2.5-coder:7b")), CancellationToken.None);
         Assert.Equal(DependencyAvailability.Available, result.Availability);
-        Assert.Equal(new[] { "/api/version", "/api/tags" }, paths);
+        Assert.Equal(new[] { "/api/version", "/api/tags", "/api/show" }, paths);
     }
 
     [Fact]
