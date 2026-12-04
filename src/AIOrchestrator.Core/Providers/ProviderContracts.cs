@@ -59,7 +59,9 @@ public sealed record ModelCapabilities(
     bool ImageInput,
     bool FileInput,
     bool ToolCalling,
-    int? ContextWindowTokens);
+    int? ContextWindowTokens,
+    bool? SupportsThinking = null,
+    bool? SupportsStructuredOutput = null);
 
 public sealed record ModelDescriptor(
     string ProviderId,
@@ -86,7 +88,8 @@ public sealed record ProviderRequest(
     string UserPrompt,
     IReadOnlyList<string> AttachmentIds,
     int? MaxOutputTokens,
-    bool JsonMode = false);
+    bool JsonMode = false,
+    bool? Think = null);
 
 public sealed record ProviderResponse(
     string Text,
