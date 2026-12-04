@@ -2315,8 +2315,10 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            GitHubAppConnectionStatus.Text = "The GitHub account was not connected.";
-            ShowError("GitHub authorization failed", exception.Message);
+            var details = FormatGitHubAuthorizationException(exception);
+            GitHubAppConnectionStatus.Text = "The GitHub account was not connected.\\n\\n" + details;
+            ShowError("GitHub authorization failed", details);
+            await ShowGitHubAuthorizationErrorDialogAsync(details);
         }
         finally
         {
@@ -2373,18 +2375,27 @@ public sealed partial class MainWindow : Window
         try
         {
             var result = await _runtime.GitHubAppTokens.ValidateAndRefreshAsync(CancellationToken.None);
-            GitHubAppConnectionStatus.Text = result.Status switch
+            var statusMessage = result.Status switch
             {
                 GitHubAppCredentialStatus.Valid =>
-                    $"GitHub identity validated for {result.Login}. Access token expires {result.AccessTokenExpiresAt?.LocalDateTime:g}; refresh token expires {result.RefreshTokenExpiresAt?.LocalDateTime:g}. No repository operation was performed.",
+                    $"GitHub identity validated for {result.Login}. No repository operation was performed.",
                 GitHubAppCredentialStatus.ReauthorizationRequired =>
-                    "The GitHub authorization or refresh token is expired, revoked, or inconsistent. Reconnect this GitHub App account before repository access.",
+                    "GitHub requires a new authorization. The diagnostic below identifies the credential failure.",
                 GitHubAppCredentialStatus.AccessRestricted =>
-                    "GitHub refused the identity check. This is not treated as proof of revocation, but repository operations remain blocked.",
+                    "GitHub refused the identity check. This is not treated as proof of revocation; repository operations remain blocked.",
                 GitHubAppCredentialStatus.TemporarilyUnavailable =>
                     "GitHub could not be reached or is temporarily unavailable. Credentials were not treated as revoked; retry validation.",
                 _ => "No GitHub account is connected."
             };
+            var expiryDetails = new StringBuilder();
+            if (result.AccessTokenExpiresAt is { } accessExpiry)
+                expiryDetails.AppendLine($"Access token expiry: {accessExpiry.LocalDateTime:g}");
+            if (result.RefreshTokenExpiresAt is { } refreshExpiry)
+                expiryDetails.AppendLine($"Refresh token expiry: {refreshExpiry.LocalDateTime:g}");
+            GitHubAppConnectionStatus.Text =
+                statusMessage + Environment.NewLine +
+                $"Diagnostic code: {result.DiagnosticCode}" + Environment.NewLine +
+                expiryDetails.ToString().TrimEnd();
             DisconnectGitHubAppButton.IsEnabled = result.Status != GitHubAppCredentialStatus.NotConnected;
             DiscoverGitHubInstallationsButton.IsEnabled = result.Status == GitHubAppCredentialStatus.Valid;
             ValidateGitHubAppButton.IsEnabled =
@@ -4537,6 +4548,48 @@ public sealed partial class MainWindow : Window
             Background = new SolidColorBrush(Color.FromArgb(255, 38, 41, 48)),
             CornerRadius = new CornerRadius(10), Padding = new Thickness(16), Child = stack
         };
+    }
+
+    private static string FormatGitHubAuthorizationException(Exception exception)
+    {
+        var details = new StringBuilder();
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (details.Length > 0)
+                details.AppendLine();
+
+            details.Append(current.GetType().FullName ?? current.GetType().Name)
+                .Append(": ")
+                .AppendLine(current.Message)
+                .Append("HRESULT: 0x")
+                .Append(current.HResult.ToString("X8"));
+        }
+
+        return details.ToString();
+    }
+
+    private async Task ShowGitHubAuthorizationErrorDialogAsync(string details)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "GitHub authorization failed — diagnostic details",
+            Content = new ScrollViewer
+            {
+                Content = new TextBlock
+                {
+                    Text = details,
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true
+                },
+                MaxHeight = 420,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            },
+            CloseButtonText = "Close",
+            DefaultButton = ContentDialogButton.Close
+        };
+
+        await dialog.ShowAsync();
     }
 
     private void ShowError(string title, string message)
