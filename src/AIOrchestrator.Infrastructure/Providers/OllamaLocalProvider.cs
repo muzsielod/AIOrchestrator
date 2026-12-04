@@ -67,7 +67,7 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
                         var (capabilities, parameterCount) = await GetModelCapabilitiesAsync(
                             model.Name!, cancellationToken).ConfigureAwait(false);
                         RunningModel? running = null;
-                        var isLoaded = runningModels is null
+                        bool? isLoaded = runningModels is null
                             ? null
                             : runningModels.TryGetValue(model.Name!, out running);
                         var metadata = new ModelRuntimeMetadata(
