@@ -165,8 +165,7 @@ public sealed class CollaborativeAgentServiceTests
 
         var turns = await CollectAsync(service.RunAutomaticallyAsync("Do work."));
 
-        Assert.All(turns, turn => Assert.Equal("ollama-local", LocalModel.ProviderId));
-        Assert.DoesNotContain(turns, turn => turn.ModelId == "cloud-model");
+        Assert.DoesNotContain(turns, turn => turn.ModelId == cloudModel.ModelId);
     }
 
     [Fact]
