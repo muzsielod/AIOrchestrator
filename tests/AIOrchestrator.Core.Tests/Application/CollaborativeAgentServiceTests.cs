@@ -189,7 +189,9 @@ public sealed class CollaborativeAgentServiceTests
 
         var turns = await CollectAsync(service.RunAutomaticallyAsync("Do work."));
 
-        Assert.All(turns, turn => Assert.Equal("adequate-context", turn.ModelId));
+        Assert.Equal("loaded-small-context", turns[0].ModelId);
+        Assert.Equal("adequate-context", turns[1].ModelId);
+        Assert.Equal(CollaborativeAgentRole.Implementer, turns[1].Role);
     }
 
     [Fact]
