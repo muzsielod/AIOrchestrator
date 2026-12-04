@@ -2926,10 +2926,11 @@ public sealed partial class MainWindow : Window
             return;
 
         var modelId = (ChatModelSelector.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+        var autoSelectModels = AutoSelectCollaborativeModelsCheckBox.IsChecked == true;
         var task = CollaborativeAgentTaskBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(modelId))
+        if (!autoSelectModels && string.IsNullOrWhiteSpace(modelId))
         {
-            ShowError("Select a local model", "Choose an installed verified-free Ollama model before starting collaboration.");
+            ShowError("Select a local model", "Choose an installed verified-free Ollama model or enable automatic per-role selection.");
             return;
         }
         if (string.IsNullOrWhiteSpace(task) || task.Length > 8_000)
@@ -2942,12 +2943,15 @@ public sealed partial class MainWindow : Window
         _collaborationCancellation = new CancellationTokenSource();
         var cancellationToken = _collaborationCancellation.Token;
         CollaborativeAgentResults.Children.Clear();
-        CollaborativeAgentStatusText.Text = "Starting Planner on the selected local model…";
+        CollaborativeAgentStatusText.Text = autoSelectModels
+            ? "Discovering installed Ollama models and selecting the roles…"
+            : $"Starting Planner on {modelId}…";
         RunCollaborativeAgentsButton.IsEnabled = false;
         CancelCollaborativeAgentsButton.IsEnabled = true;
         ChatSendButton.IsEnabled = false;
         ChatAttachFilesButton.IsEnabled = false;
         ChatModelSelector.IsEnabled = false;
+        AutoSelectCollaborativeModelsCheckBox.IsEnabled = false;
         CollaborativeAgentTaskBox.IsEnabled = false;
         CollaborativeAgentContextBox.IsEnabled = false;
         UpdateGitHubLocalWorktreeButtons();
@@ -2955,14 +2959,24 @@ public sealed partial class MainWindow : Window
         try
         {
             var completed = 0;
-            await foreach (var turn in _runtime.CollaborativeAgents.RunAsync(
-                modelId, task, cancellationToken, CollaborativeAgentContextBox.Text).WithCancellation(cancellationToken))
+            var selectionProgress = new Progress<CollaborativeAgentModelAssignment>(assignment =>
+            {
+                CollaborativeAgentStatusText.Text =
+                    $"{assignment.Role} → {assignment.ModelId}. {assignment.Reason}";
+            });
+            var roleStream = autoSelectModels
+                ? _runtime.CollaborativeAgents.RunAutomaticallyAsync(
+                    task, cancellationToken, CollaborativeAgentContextBox.Text,
+                    modelId, selectionProgress)
+                : _runtime.CollaborativeAgents.RunAsync(
+                    modelId!, task, cancellationToken, CollaborativeAgentContextBox.Text);
+            await foreach (var turn in roleStream.WithCancellation(cancellationToken))
             {
                 AddCollaborativeAgentTurn(turn);
                 completed++;
                 CollaborativeAgentStatusText.Text = completed < 4
-                    ? $"Completed {turn.Role}. Starting the next role…"
-                    : "All four roles completed · local FreeOnly execution.";
+                    ? $"Completed {turn.Role} using {turn.ModelId}. Preparing the next role…"
+                    : "All four roles completed · local Ollama only · no cloud calls.";
             }
             CollaborativeAgentTaskBox.Text = string.Empty;
         }
@@ -2985,6 +2999,7 @@ public sealed partial class MainWindow : Window
             ChatSendButton.IsEnabled = true;
             ChatAttachFilesButton.IsEnabled = true;
             ChatModelSelector.IsEnabled = true;
+            AutoSelectCollaborativeModelsCheckBox.IsEnabled = true;
             CollaborativeAgentTaskBox.IsEnabled = true;
             CollaborativeAgentContextBox.IsEnabled = true;
             UpdateGitHubLocalWorktreeButtons();
@@ -3000,6 +3015,16 @@ public sealed partial class MainWindow : Window
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap
         });
+        if (!string.IsNullOrWhiteSpace(turn.ModelSelectionReason))
+        {
+            content.Children.Add(new TextBlock
+            {
+                Text = turn.ModelSelectionReason,
+                FontSize = 12,
+                Opacity = 0.75,
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
         if (turn.Proposal is { } proposal)
         {
             content.Children.Add(new TextBlock
