@@ -149,13 +149,13 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
             if (root.TryGetProperty("capabilities", out var modelCapabilities) &&
                 modelCapabilities.ValueKind == JsonValueKind.Array)
             {
-                var values = modelCapabilities.EnumerateArray()
+                var capabilityNames = modelCapabilities.EnumerateArray()
                     .Where(value => value.ValueKind == JsonValueKind.String)
                     .Select(value => value.GetString())
                     .Where(value => !string.IsNullOrWhiteSpace(value))
                     .ToArray();
-                if (values.Any(value => string.Equals(value, "embedding", StringComparison.OrdinalIgnoreCase)) &&
-                    !values.Any(value => string.Equals(value, "completion", StringComparison.OrdinalIgnoreCase) ||
+                if (capabilityNames.Any(value => string.Equals(value, "embedding", StringComparison.OrdinalIgnoreCase)) &&
+                    !capabilityNames.Any(value => string.Equals(value, "completion", StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(value, "tools", StringComparison.OrdinalIgnoreCase)))
                     textOutput = false;
             }
@@ -165,10 +165,10 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
             // describes other features such as completion, tools, and vision.
             if (root.TryGetProperty("thinking", out var thinking) &&
                 thinking.ValueKind == JsonValueKind.Object &&
-                thinking.TryGetProperty("values", out var values) &&
-                values.ValueKind == JsonValueKind.Array)
+                thinking.TryGetProperty("values", out var thinkingValues) &&
+                thinkingValues.ValueKind == JsonValueKind.Array)
             {
-                var supportedValues = values.EnumerateArray().ToArray();
+                var supportedValues = thinkingValues.EnumerateArray().ToArray();
                 if (supportedValues.Length > 0)
                 {
                     supportsThinking = supportedValues.Any(value =>
