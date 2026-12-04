@@ -193,6 +193,33 @@ public sealed class CollaborativeAgentServiceTests
     }
 
     [Fact]
+    public async Task AutomaticSelectionUsesLoadedContextInsteadOfArchitectureMaximum()
+    {
+        var loadedWithSmallContext = LocalModel with
+        {
+            ModelId = "loaded-small-context",
+            Capabilities = LocalModel.Capabilities with { ContextWindowTokens = 32768 },
+            RuntimeMetadata = new ModelRuntimeMetadata(
+                ParameterCount: 1_000_000_000,
+                IsLoaded: true,
+                LoadedContextWindowTokens: 2048)
+        };
+        var adequate = LocalModel with
+        {
+            ModelId = "adequate-context",
+            Capabilities = LocalModel.Capabilities with { ContextWindowTokens = 8192 },
+            RuntimeMetadata = new ModelRuntimeMetadata(ParameterCount: 7_000_000_000)
+        };
+        var executor = new FakeExecutor([loadedWithSmallContext, adequate],
+            "Plan output", ValidProposalJson, "Review findings", "Test matrix");
+        var service = new CollaborativeAgentService(executor);
+
+        var turns = await CollectAsync(service.RunAutomaticallyAsync("Do work."));
+
+        Assert.All(turns, turn => Assert.Equal("adequate-context", turn.ModelId));
+    }
+
+    [Fact]
     public async Task RejectsUnknownOrNotVerifiedFreeModelBeforeStartingAnyRole()
     {
         var paid = LocalModel with { CostClass = CostClass.Paid };
