@@ -269,19 +269,19 @@ public sealed class CollaborativeAgentService
         if (metricName is not null)
         {
             var useParameterCount = metricName == "reported parameter count";
-            var ranked = eligible
-                .Where(model => useParameterCount
-                    ? model.RuntimeMetadata?.ParameterCount is > 0
-                    : model.RuntimeMetadata?.SizeBytes is > 0)
-                .OrderBy(model => useParameterCount
-                    ? model.RuntimeMetadata!.ParameterCount!.Value
-                    : model.RuntimeMetadata!.SizeBytes!.Value)
+            long Metric(ModelDescriptor model) => useParameterCount
+                ? model.RuntimeMetadata!.ParameterCount!.Value
+                : model.RuntimeMetadata!.SizeBytes!.Value;
+            var ranked = eligible.Where(model => useParameterCount
+                ? model.RuntimeMetadata?.ParameterCount is > 0
+                : model.RuntimeMetadata?.SizeBytes is > 0);
+            var preferLargest = role is CollaborativeAgentRole.Implementer or CollaborativeAgentRole.Reviewer;
+            var ordered = (preferLargest
+                    ? ranked.OrderByDescending(Metric)
+                    : ranked.OrderBy(Metric))
                 .ThenByDescending(model => model.RuntimeMetadata?.IsLoaded == true)
                 .ThenBy(model => model.ModelId, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
-
-            var preferLargest = role is CollaborativeAgentRole.Implementer or CollaborativeAgentRole.Reviewer;
-            var ordered = preferLargest ? ranked.Reverse().ToArray() : ranked;
             var chosen = role == CollaborativeAgentRole.Reviewer && !string.IsNullOrWhiteSpace(implementerModelId)
                 ? ordered.FirstOrDefault(model => model.ModelId != implementerModelId) ?? ordered[0]
                 : ordered[0];
@@ -296,7 +296,7 @@ public sealed class CollaborativeAgentService
                 CollaborativeAgentRole.Implementer =>
                     $"Largest compatible installed model by {metricName} ({metricValue}) for the implementation proposal.",
                 CollaborativeAgentRole.Reviewer when chosen.ModelId != implementerModelId =>
-                    $"Strongest compatible model by {metricName} other than the Implementer's model, to provide a more independent review.",
+                    $"Strongest compatible different model by {metricName}, rather than reusing the Implementer's model, to provide a more independent review.",
                 CollaborativeAgentRole.Reviewer =>
                     $"Only one suitable model could be ranked; reusing the Implementer's model ({metricValue}).",
                 CollaborativeAgentRole.Tester =>
