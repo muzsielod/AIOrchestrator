@@ -147,7 +147,7 @@ public sealed class CollaborativeAgentServiceTests
         Assert.All(turns.Where(turn => turn.Role != CollaborativeAgentRole.Reviewer),
             turn => Assert.Equal("qwen-local", turn.ModelId));
         Assert.Equal("other-local", turns[2].ModelId);
-        Assert.Contains("metadata is unavailable", turns[0].ModelSelectionReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("comparable model-size metadata", turns[0].ModelSelectionReason, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
