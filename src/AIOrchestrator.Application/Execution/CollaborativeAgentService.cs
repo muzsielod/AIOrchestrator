@@ -176,7 +176,7 @@ public sealed class CollaborativeAgentService
                 implementerModelId = selected.ModelId;
 
             var request = BuildRequest(
-                selected, systemPrompt, prompt, requestedOutputTokens);
+                selected, role, systemPrompt, prompt, requestedOutputTokens);
             var output = new StringBuilder();
             var roleOutputLimit = role == CollaborativeAgentRole.Implementer
                 ? MaximumImplementerOutputCharacters
@@ -366,6 +366,7 @@ public sealed class CollaborativeAgentService
 
     private static ProviderRequest BuildRequest(
         ModelDescriptor selectedModel,
+        CollaborativeAgentRole role,
         string systemPrompt,
         string prompt,
         int requestedOutputTokens)
@@ -378,7 +379,8 @@ public sealed class CollaborativeAgentService
             prompt,
             [],
             MaxOutputTokens: outputTokenBudget,
-            JsonMode: true == selectedModel.Capabilities.SupportsStructuredOutput && false,
+            JsonMode: role == CollaborativeAgentRole.Implementer &&
+                selectedModel.Capabilities.SupportsStructuredOutput != false,
             Think: selectedModel.Capabilities.SupportsThinking == true ? false : null);
     }
 
