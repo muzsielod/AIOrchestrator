@@ -254,9 +254,11 @@ public sealed class GitHubAppRepositoryClient : IDisposable
         var body = await ReadBoundedAsync(response, cancellationToken).ConfigureAwait(false);
 
         if (response.StatusCode == HttpStatusCode.Unauthorized)
-            throw new GitHubRepositoryUnauthorizedException();
+            throw new GitHubRepositoryUnauthorizedException(
+                FormatGitHubApiFailure("GitHub repository authentication", response, body));
         if (response.StatusCode == HttpStatusCode.Forbidden)
-            throw new GitHubRepositoryAccessException();
+            throw new GitHubRepositoryAccessException(
+                FormatGitHubApiFailure("GitHub repository authorization", response, body));
         if (response.StatusCode == HttpStatusCode.NotFound)
             throw new GitHubRepositoryNotFoundException();
         if ((int)response.StatusCode == 429 || (int)response.StatusCode >= 500)
@@ -366,9 +368,11 @@ public sealed class GitHubAppRepositoryClient : IDisposable
             HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         var body = await ReadBoundedAsync(response, cancellationToken, maximumBytes).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.Unauthorized)
-            throw new GitHubRepositoryUnauthorizedException();
+            throw new GitHubRepositoryUnauthorizedException(
+                FormatGitHubApiFailure("GitHub repository authentication", response, body));
         if (response.StatusCode == HttpStatusCode.Forbidden)
-            throw new GitHubRepositoryAccessException();
+            throw new GitHubRepositoryAccessException(
+                FormatGitHubApiFailure("GitHub repository authorization", response, body));
         if (response.StatusCode == HttpStatusCode.NotFound)
             throw new GitHubRepositoryNotFoundException();
         if ((int)response.StatusCode == 429 || (int)response.StatusCode >= 500)
@@ -376,6 +380,68 @@ public sealed class GitHubAppRepositoryClient : IDisposable
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException($"GitHub repository browsing failed (HTTP {(int)response.StatusCode}).");
         return body;
+    }
+
+    private static string FormatGitHubApiFailure(
+        string operation,
+        HttpResponseMessage response,
+        string responseBody)
+    {
+        var requestUri = response.RequestMessage?.RequestUri;
+        var details = new List<string>
+        {
+            operation + " failed.",
+            "Endpoint: " + (requestUri is null
+                ? "unknown"
+                : requestUri.GetLeftPart(UriPartial.Path)),
+            $"HTTP status: {(int)response.StatusCode} {response.ReasonPhrase}".Trim()
+        };
+
+        try
+        {
+            using var document = JsonDocument.Parse(responseBody);
+            if (document.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                AddGitHubErrorField(document.RootElement, "message", "GitHub message", details);
+                AddGitHubErrorField(document.RootElement, "documentation_url", "GitHub documentation", details);
+            }
+        }
+        catch (JsonException)
+        {
+            if (!string.IsNullOrWhiteSpace(responseBody))
+                details.Add("GitHub returned a non-JSON error body; raw content was omitted.");
+        }
+
+        if (response.Headers.TryGetValues("X-GitHub-Request-Id", out var requestIds))
+            details.Add("GitHub request ID: " + SanitizeGitHubErrorText(requestIds.FirstOrDefault() ?? "unavailable", 128));
+        if (response.Headers.TryGetValues("X-RateLimit-Remaining", out var remaining))
+            details.Add("Rate-limit remaining: " + SanitizeGitHubErrorText(remaining.FirstOrDefault() ?? "unknown", 32));
+        if (response.Headers.RetryAfter is { } retryAfter)
+            details.Add("Retry-After: " + (retryAfter.Delta?.ToString() ?? retryAfter.Date?.ToString("O") ?? "present"));
+
+        return string.Join(Environment.NewLine, details);
+    }
+
+    private static void AddGitHubErrorField(
+        JsonElement root,
+        string propertyName,
+        string label,
+        ICollection<string> details)
+    {
+        if (root.TryGetProperty(propertyName, out var property) &&
+            property.ValueKind == JsonValueKind.String &&
+            !string.IsNullOrWhiteSpace(property.GetString()))
+            details.Add(label + ": " + SanitizeGitHubErrorText(property.GetString()!, 2048));
+    }
+
+    private static string SanitizeGitHubErrorText(string value, int maximumLength)
+    {
+        var safe = new string(value.Where(character =>
+            !char.IsControl(character) || character == (char)13 ||
+            character == (char)10 || character == (char)9).ToArray());
+        return safe.Length <= maximumLength
+            ? safe
+            : safe[..maximumLength] + " … (truncated)";
     }
 
     private static string BuildContentsApiPath(string repositoryFullName, string path)
@@ -502,11 +568,15 @@ public sealed class GitHubAppRepositoryClient : IDisposable
 
 public sealed class GitHubRepositoryUnauthorizedException : Exception
 {
-    public GitHubRepositoryUnauthorizedException() : base("GitHub rejected the user access token. Validate or reconnect the GitHub account.") { }
+    public GitHubRepositoryUnauthorizedException(string? diagnostic = null)
+        : base("GitHub rejected the user access token. Validate or reconnect the GitHub account." +
+            (string.IsNullOrWhiteSpace(diagnostic) ? string.Empty : Environment.NewLine + diagnostic)) { }
 }
 public sealed class GitHubRepositoryAccessException : Exception
 {
-    public GitHubRepositoryAccessException() : base("GitHub denied access. Check the GitHub App installation and its Metadata: read permission.") { }
+    public GitHubRepositoryAccessException(string? diagnostic = null)
+        : base("GitHub denied access. Check the GitHub App installation, the requested repository scope, and the authenticated user's own repository access." +
+            (string.IsNullOrWhiteSpace(diagnostic) ? string.Empty : Environment.NewLine + diagnostic)) { }
 }
 public sealed class GitHubRepositoryNotFoundException : Exception
 {
