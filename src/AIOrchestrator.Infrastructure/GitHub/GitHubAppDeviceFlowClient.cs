@@ -332,7 +332,7 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
     private static string SanitizeDiagnosticText(string value, int maximumLength)
     {
         var safe = new string(value.Where(character =>
-            !char.IsControl(character) || character is '\\r' or '\\n' or '\\t').ToArray());
+            !char.IsControl(character) || character is '\r' or '\n' or '\t').ToArray());
         return safe.Length <= maximumLength
             ? safe
             : safe[..maximumLength] + " … (truncated)";
