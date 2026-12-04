@@ -179,6 +179,13 @@ try {
     )
     Assert-Exists (Join-Path $installDirectory 'AIOrchestrator.App.exe') 'Installed executable'
     Assert-Exists (Join-Path $installDirectory 'unins000.exe') 'Per-user uninstaller'
+    $publishedPriFiles = @(Get-ChildItem -LiteralPath $publishDirectory -File -Filter '*.pri')
+    foreach ($priFile in $publishedPriFiles) {
+        Assert-Exists (Join-Path $installDirectory $priFile.Name) "Installed WinUI resource index ($($priFile.Name))"
+    }
+    if ($publishedPriFiles.Count -eq 0) {
+        throw 'Published WinUI output contained no PRI resource index; refusing to validate an installer without compiled XAML resources.'
+    }
     Assert-Exists $startMenuShortcut 'Start Menu shortcut'
     Assert-Exists $desktopShortcut 'Optional desktop shortcut'
     Assert-RegisteredVersion '0.1.0'
