@@ -87,6 +87,73 @@ public sealed class OllamaLocalProviderTests
     }
 
     [Fact]
+    public async Task DiscoversSizingQuantizationAndLoadedStateFromOllamaMetadata()
+    {
+        var handler = new StubHandler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/api/tags", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "{\\"models\\":[{\\"name\\":\\"qwen3.5:9b\\",\\"size\\":6200000000,\\"details\\":{\\"family\\":\\"qwen\\",\\"parameter_size\\":\\"9B\\",\\"quantization_level\\":\\"Q4_K_M\\"}}]}")
+                };
+            if (path.EndsWith("/api/ps", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "{\\"models\\":[{\\"name\\":\\"qwen3.5:9b\\",\\"size_vram\\":4000000000,\\"context_length\\":8192}]}")
+                };
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    "{\\"thinking\\":{\\"values\\":[true,false],\\"default\\":true},\\"capabilities\\":[\\"completion\\"],\\"model_info\\":{\\"general.parameter_count\\":9020000000,\\"qwen.context_length\\":32768}}")
+            };
+        });
+        using var provider = new OllamaLocalProvider(handler);
+
+        var model = Assert.Single(await provider.GetModelsAsync(CancellationToken.None));
+
+        Assert.Equal(9_020_000_000, model.RuntimeMetadata!.ParameterCount);
+        Assert.Equal("9B", model.RuntimeMetadata.ParameterSize);
+        Assert.Equal("qwen", model.RuntimeMetadata.Family);
+        Assert.Equal("Q4_K_M", model.RuntimeMetadata.QuantizationLevel);
+        Assert.Equal(6_200_000_000, model.RuntimeMetadata.SizeBytes);
+        Assert.True(model.RuntimeMetadata.IsLoaded);
+        Assert.Equal(4_000_000_000, model.RuntimeMetadata.SizeVramBytes);
+        Assert.Equal(8192, model.RuntimeMetadata.LoadedContextWindowTokens);
+        Assert.Equal(32768, model.Capabilities.ContextWindowTokens);
+        Assert.True(model.Capabilities.SupportsStructuredOutput);
+    }
+
+    [Fact]
+    public async Task DoesNotExposeEmbeddingOnlyModelsAsTextGenerators()
+    {
+        var handler = new StubHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/api/tags", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\\"models\\":[{\\"name\\":\\"embedding-model\\"}]}")
+                };
+            if (request.RequestUri.AbsolutePath.EndsWith("/api/ps", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\\"models\\":[]}")
+                };
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\\"capabilities\\":[\\"embedding\\"]}")
+            };
+        });
+        using var provider = new OllamaLocalProvider(handler);
+
+        var model = Assert.Single(await provider.GetModelsAsync(CancellationToken.None));
+
+        Assert.False(model.Capabilities.TextOutput);
+    }
+
+    [Fact]
     public async Task TreatsFalseOnlyThinkingValuesAsNoThinkingSupport()
     {
         var handler = new StubHandler(request =>
