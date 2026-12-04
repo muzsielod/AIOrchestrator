@@ -73,12 +73,22 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
                 .ConfigureAwait(false);
             var root = document.RootElement;
 
-            if (root.TryGetProperty("capabilities", out var capabilities) &&
-                capabilities.ValueKind == JsonValueKind.Array)
+            // Ollama exposes per-model thinking controls in the top-level "thinking"
+            // object. Do not infer this from the general capabilities list: that list
+            // describes features such as completion, tools, and vision.
+            if (root.TryGetProperty("thinking", out var thinking) &&
+                thinking.ValueKind == JsonValueKind.Object &&
+                thinking.TryGetProperty("values", out var values) &&
+                values.ValueKind == JsonValueKind.Array)
             {
-                supportsThinking = capabilities.EnumerateArray().Any(item =>
-                    item.ValueKind == JsonValueKind.String &&
-                    string.Equals(item.GetString(), "thinking", StringComparison.OrdinalIgnoreCase));
+                var supportedValues = values.EnumerateArray().ToArray();
+                if (supportedValues.Length > 0)
+                {
+                    supportsThinking = supportedValues.Any(value =>
+                        value.ValueKind == JsonValueKind.True ||
+                        (value.ValueKind == JsonValueKind.String &&
+                         !string.IsNullOrWhiteSpace(value.GetString())));
+                }
             }
 
             if (root.TryGetProperty("model_info", out var modelInfo) &&
