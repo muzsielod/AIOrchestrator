@@ -231,7 +231,11 @@
                                         CornerRadius="12" Padding="16">
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="Collaborative local roles" FontSize="20" FontWeight="SemiBold" />
-                                        <TextBlock Text="Run Planner → Implementer → Reviewer → Tester in sequence on the selected verified-free local model. The Implementer returns a strict, bounded JSON file-edit proposal with relative paths and expected hashes. The app validates and displays it, but does not apply it. Roles cannot edit files, run commands/tests, use tools, push, or trigger workflows. Results stay in memory only." TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Run Planner → Implementer → Reviewer → Tester in sequence using installed local Ollama models. Auto mode prefers lighter models for Planner and Tester, stronger models for Implementer and Reviewer, and a different Reviewer model when available. Model ranking uses Ollama-reported sizing metadata, not benchmark scores. The Implementer returns a strict, bounded JSON file-edit proposal; the app validates and displays it but does not apply it. Roles cannot edit files, run commands/tests, use tools, push, or trigger workflows. Results stay in memory only." TextWrapping="Wrap" Opacity="0.8" />
+                                        <CheckBox x:Name="AutoSelectCollaborativeModelsCheckBox"
+                                                  Content="Automatically select an installed model for each role"
+                                                  IsChecked="True" />
+                                        <TextBlock Text="Auto mode uses only installed Ollama models. The selected Chat model is a fallback only when model sizing metadata is insufficient; uncheck this option to use that one model for all four roles." TextWrapping="Wrap" Opacity="0.7" />
                                         <TextBox x:Name="CollaborativeAgentTaskBox"
                                                  Header="Task for the four roles"
                                                  AcceptsReturn="True" TextWrapping="Wrap"
