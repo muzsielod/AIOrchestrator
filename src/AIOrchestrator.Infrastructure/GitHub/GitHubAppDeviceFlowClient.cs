@@ -90,7 +90,8 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
             HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         var deviceBody = await ReadBoundedAsync(deviceResponse, cancellationToken).ConfigureAwait(false);
         if (!deviceResponse.IsSuccessStatusCode)
-            throw new InvalidOperationException($"GitHub device authorization could not start (HTTP {(int)deviceResponse.StatusCode}).");
+            throw new InvalidOperationException(FormatHttpFailure(
+                "GitHub device authorization request", deviceResponse, deviceBody));
 
         var device = Deserialize<DeviceCodeResponse>(deviceBody, "GitHub returned an invalid device authorization response.");
         if (string.IsNullOrWhiteSpace(device.DeviceCode) || device.DeviceCode.Length > 512 ||
@@ -142,7 +143,8 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
                 case "expired_token":
                     throw new TimeoutException("The GitHub device code expired. Start a new connection.");
                 default:
-                    throw new InvalidOperationException("GitHub device authorization failed. Check the GitHub App configuration and try again.");
+                    throw new InvalidOperationException(FormatHttpFailure(
+                        "GitHub device token exchange", tokenResponse, tokenBody));
             }
         }
 
@@ -163,7 +165,8 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
             HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         var userBody = await ReadBoundedAsync(userResponse, cancellationToken).ConfigureAwait(false);
         if (!userResponse.IsSuccessStatusCode)
-            throw new InvalidOperationException($"GitHub identity verification failed (HTTP {(int)userResponse.StatusCode}).");
+            throw new InvalidOperationException(FormatHttpFailure(
+                "GitHub identity verification", userResponse, userBody));
         var user = Deserialize<UserResponse>(userBody, "GitHub returned an invalid user profile.");
         ValidateUser(user);
 
@@ -208,7 +211,8 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
         if (string.Equals(token.Error, "bad_refresh_token", StringComparison.Ordinal))
             throw new GitHubRefreshTokenInvalidException();
         if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"GitHub token refresh failed (HTTP {(int)response.StatusCode}).");
+            throw new HttpRequestException(FormatHttpFailure(
+                "GitHub user-token refresh", response, body));
         if (!string.IsNullOrWhiteSpace(token.Error))
             throw new InvalidOperationException("GitHub rejected the token refresh. Check the GitHub App client ID and configuration.");
 
@@ -252,6 +256,82 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
         ValidateUser(user);
         return new GitHubIdentityValidationResult(
             GitHubIdentityValidationStatus.Valid, user.Id, user.Login);
+    }
+
+    private static string FormatHttpFailure(
+        string operation,
+        HttpResponseMessage response,
+        string responseBody)
+    {
+        var requestUri = response.RequestMessage?.RequestUri;
+        var details = new List<string>
+        {
+            operation + " failed.",
+            "Endpoint: " + (requestUri is null
+                ? "unknown"
+                : requestUri.GetLeftPart(UriPartial.Path)),
+            $"HTTP status: {(int)response.StatusCode} {response.ReasonPhrase}".Trim()
+        };
+
+        var recognizedJson = false;
+        try
+        {
+            using var document = JsonDocument.Parse(responseBody);
+            if (document.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                AddResponseField(document.RootElement, "error", "GitHub OAuth error", details, ref recognizedJson);
+                AddResponseField(document.RootElement, "error_description", "GitHub explanation", details, ref recognizedJson);
+                AddResponseField(document.RootElement, "message", "GitHub message", details, ref recognizedJson);
+                AddResponseField(document.RootElement, "error_uri", "Error documentation", details, ref recognizedJson);
+                AddResponseField(document.RootElement, "documentation_url", "GitHub documentation", details, ref recognizedJson);
+            }
+        }
+        catch (JsonException)
+        {
+            // Gateways and proxies can return HTML or plain text rather than JSON.
+        }
+
+        if (!recognizedJson && !string.IsNullOrWhiteSpace(responseBody))
+        {
+            details.Add(responseBody.TrimStart().StartsWith('{') || responseBody.TrimStart().StartsWith('[')
+                ? "Response body: JSON received, but raw JSON was omitted to avoid exposing credential fields."
+                : "Response body: non-JSON content was omitted; use the request ID below when reporting the failure.");
+        }
+
+        if (response.Content.Headers.ContentType is { } contentType)
+            details.Add("Content type: " + SanitizeDiagnosticText(contentType.ToString(), 256));
+        if (response.Headers.TryGetValues("X-GitHub-Request-Id", out var requestIds))
+            details.Add("GitHub request ID: " + SanitizeDiagnosticText(requestIds.FirstOrDefault() ?? "unavailable", 128));
+
+        return string.Join(Environment.NewLine, details);
+    }
+
+    private static void AddResponseField(
+        JsonElement root,
+        string propertyName,
+        string label,
+        ICollection<string> details,
+        ref bool recognized)
+    {
+        if (!root.TryGetProperty(propertyName, out var property) ||
+            property.ValueKind != JsonValueKind.String)
+            return;
+
+        var value = property.GetString();
+        if (string.IsNullOrWhiteSpace(value))
+            return;
+
+        details.Add(label + ": " + SanitizeDiagnosticText(value, 2048));
+        recognized = true;
+    }
+
+    private static string SanitizeDiagnosticText(string value, int maximumLength)
+    {
+        var safe = new string(value.Where(character =>
+            !char.IsControl(character) || character is '\\r' or '\\n' or '\\t').ToArray());
+        return safe.Length <= maximumLength
+            ? safe
+            : safe[..maximumLength] + " … (truncated)";
     }
 
     private static bool IsSafeToken(string? value) =>
@@ -308,7 +388,11 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
         [property: JsonPropertyName("refresh_token")] string? RefreshToken,
         [property: JsonPropertyName("expires_in")] int ExpiresIn,
         [property: JsonPropertyName("refresh_token_expires_in")] int RefreshTokenExpiresIn,
-        [property: JsonPropertyName("error")] string? Error);
+        [property: JsonPropertyName("error")] string? Error,
+        [property: JsonPropertyName("error_description")] string? ErrorDescription,
+        [property: JsonPropertyName("error_uri")] string? ErrorUri,
+        [property: JsonPropertyName("documentation_url")] string? DocumentationUrl,
+        [property: JsonPropertyName("message")] string? Message);
 
     private sealed record UserResponse(
         [property: JsonPropertyName("id")] long Id,
