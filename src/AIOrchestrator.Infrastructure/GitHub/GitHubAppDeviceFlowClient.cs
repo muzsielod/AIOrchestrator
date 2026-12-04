@@ -214,7 +214,8 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
             throw new HttpRequestException(FormatHttpFailure(
                 "GitHub user-token refresh", response, body));
         if (!string.IsNullOrWhiteSpace(token.Error))
-            throw new InvalidOperationException("GitHub rejected the token refresh. Check the GitHub App client ID and configuration.");
+            throw new InvalidOperationException(FormatHttpFailure(
+                "GitHub user-token refresh", response, body));
 
         if (!IsSafeToken(token.AccessToken) || !IsSafeToken(token.RefreshToken) ||
             token.ExpiresIn is < 60 or > 86400 ||
@@ -328,7 +329,7 @@ public sealed class GitHubAppDeviceFlowClient : IDisposable
     private static string SanitizeDiagnosticText(string value, int maximumLength)
     {
         var safe = new string(value.Where(character =>
-            !char.IsControl(character) || character is '\\r' or '\\n' or '\\t').ToArray());
+            !char.IsControl(character) || character is '\r' or '\n' or '\t').ToArray());
         return safe.Length <= maximumLength
             ? safe
             : safe[..maximumLength] + " … (truncated)";
