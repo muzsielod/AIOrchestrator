@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.UI.Xaml;
@@ -122,8 +123,44 @@ internal static class StartupDiagnostics
         }
     }
 
-    public static void WriteException(string context, Exception exception) =>
-        Write($"{context}{Environment.NewLine}{exception}");
+    public static void WriteException(string context, Exception exception)
+    {
+        var details = new StringBuilder()
+            .AppendLine(context)
+            .AppendLine(exception.ToString());
+
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            details.Append("Exception HRESULT: 0x")
+                .AppendLine(current.HResult.ToString("X8"));
+
+            foreach (var property in current.GetType().GetProperties(
+                         BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                if (!property.Name.Contains("Line", StringComparison.OrdinalIgnoreCase) &&
+                    !property.Name.Contains("Position", StringComparison.OrdinalIgnoreCase) &&
+                    !property.Name.Contains("BaseUri", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                try
+                {
+                    var value = property.GetValue(current);
+                    if (value is not null)
+                        details.Append(property.Name).Append(": ").AppendLine(value.ToString());
+                }
+                catch
+                {
+                    // Diagnostic reflection must not interfere with startup.
+                }
+            }
+
+            foreach (System.Collections.DictionaryEntry item in current.Data)
+                details.Append("Exception.Data[").Append(item.Key).Append("] = ")
+                    .AppendLine(item.Value?.ToString());
+        }
+
+        Write(details.ToString());
+    }
 
     private static void Append(string path, string content)
     {
