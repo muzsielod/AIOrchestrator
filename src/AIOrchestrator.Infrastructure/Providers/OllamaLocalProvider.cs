@@ -133,6 +133,7 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
         bool? supportsThinking = null;
         int? contextWindowTokens = null;
         long? parameterCount = null;
+        bool? textOutput = null;
         try
         {
             using var response = await _httpClient.PostAsJsonAsync(
@@ -144,6 +145,20 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
             using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             var root = document.RootElement;
+
+            if (root.TryGetProperty("capabilities", out var modelCapabilities) &&
+                modelCapabilities.ValueKind == JsonValueKind.Array)
+            {
+                var values = modelCapabilities.EnumerateArray()
+                    .Where(value => value.ValueKind == JsonValueKind.String)
+                    .Select(value => value.GetString())
+                    .Where(value => !string.IsNullOrWhiteSpace(value))
+                    .ToArray();
+                if (values.Any(value => string.Equals(value, "embedding", StringComparison.OrdinalIgnoreCase)) &&
+                    !values.Any(value => string.Equals(value, "completion", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(value, "tools", StringComparison.OrdinalIgnoreCase)))
+                    textOutput = false;
+            }
 
             // Ollama exposes per-model thinking controls in the top-level "thinking"
             // object. Unknown metadata stays unknown; the general capabilities array
@@ -190,14 +205,14 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
             // Treat malformed/unsupported detail metadata as unknown, not as model incompatibility.
         }
 
-        return (CreateTextCapabilities(contextWindowTokens, supportsThinking), parameterCount);
+        return (CreateTextCapabilities(contextWindowTokens, supportsThinking, textOutput), parameterCount);
     }
 
     private static ModelCapabilities CreateTextCapabilities(
-        int? contextWindowTokens = null, bool? supportsThinking = null) =>
+        int? contextWindowTokens = null, bool? supportsThinking = null, bool? textOutput = null) =>
         new(
             TextInput: true,
-            TextOutput: true,
+            TextOutput: textOutput ?? true,
             Streaming: true,
             ImageInput: false,
             FileInput: false,
