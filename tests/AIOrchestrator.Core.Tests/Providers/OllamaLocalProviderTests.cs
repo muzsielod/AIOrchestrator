@@ -74,7 +74,7 @@ public sealed class OllamaLocalProviderTests
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(
-                    "{\"capabilities\":[\"completion\",\"thinking\"],\"model_info\":{\"qwen.context_length\":32768}}")
+                    "{\"thinking\":{\"values\":[true,false],\"default\":true},\"capabilities\":[\"completion\"],\"model_info\":{\"qwen.context_length\":32768}}")
             };
         });
         using var provider = new OllamaLocalProvider(handler);
@@ -84,6 +84,52 @@ public sealed class OllamaLocalProviderTests
         Assert.Equal("qwen3.5:9b", model.ModelId);
         Assert.True(model.Capabilities.SupportsThinking);
         Assert.Equal(32768, model.Capabilities.ContextWindowTokens);
+    }
+
+    [Fact]
+    public async Task TreatsFalseOnlyThinkingValuesAsNoThinkingSupport()
+    {
+        var handler = new StubHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/api/tags", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"models\":[{\"name\":\"plain-model\"}]}")
+                };
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"thinking\":{\"values\":[false],\"default\":false}}")
+            };
+        });
+        using var provider = new OllamaLocalProvider(handler);
+
+        var model = Assert.Single(await provider.GetModelsAsync(CancellationToken.None));
+
+        Assert.False(model.Capabilities.SupportsThinking);
+    }
+
+    [Fact]
+    public async Task LeavesThinkingCapabilityUnknownWhenOllamaOmitsThinkingMetadata()
+    {
+        var handler = new StubHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/api/tags", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"models\":[{\"name\":\"legacy-model\"}]}")
+                };
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"capabilities\":[\"completion\"]}")
+            };
+        });
+        using var provider = new OllamaLocalProvider(handler);
+
+        var model = Assert.Single(await provider.GetModelsAsync(CancellationToken.None));
+
+        Assert.Null(model.Capabilities.SupportsThinking);
     }
 
     [Fact]
