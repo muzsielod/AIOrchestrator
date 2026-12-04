@@ -61,6 +61,78 @@ public sealed class OllamaLocalProviderTests
     }
 
     [Fact]
+    public async Task DiscoversThinkingAndContextCapabilitiesFromModelDetails()
+    {
+        var handler = new StubHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/api/tags", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"models\":[{\"name\":\"qwen3.5:9b\"}]}")
+                };
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    "{\"capabilities\":[\"completion\",\"thinking\"],\"model_info\":{\"qwen.context_length\":32768}}")
+            };
+        });
+        using var provider = new OllamaLocalProvider(handler);
+
+        var model = Assert.Single(await provider.GetModelsAsync(CancellationToken.None));
+
+        Assert.Equal("qwen3.5:9b", model.ModelId);
+        Assert.True(model.Capabilities.SupportsThinking);
+        Assert.Equal(32768, model.Capabilities.ContextWindowTokens);
+    }
+
+    [Fact]
+    public async Task SendsExplicitThinkingPreferenceOnlyWhenRequested()
+    {
+        string? body = null;
+        var handler = new StubHandler(request =>
+        {
+            body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    "{\"message\":{\"content\":\"answer\"},\"done\":true}\n",
+                    Encoding.UTF8, "application/x-ndjson")
+            };
+        });
+        using var provider = new OllamaLocalProvider(handler);
+        var request = new ProviderRequest("qwen3.5:9b", "", "test", [], 128, Think: false);
+
+        var chunks = new List<string>();
+        await foreach (var chunk in provider.StreamAsync(request, CancellationToken.None))
+            chunks.Add(chunk);
+
+        Assert.Equal(new[] { "answer" }, chunks);
+        Assert.Contains("\"think\":false", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReportsThinkingOnlyCompletionInsteadOfReturningAnEmptyStream()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                "{\"message\":{\"thinking\":\"internal reasoning\",\"content\":\"\"},\"done\":true,\"done_reason\":\"length\"}\n",
+                Encoding.UTF8, "application/x-ndjson")
+        });
+        using var provider = new OllamaLocalProvider(handler);
+        var request = new ProviderRequest("qwen3.5:9b", "", "test", [], 128);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await foreach (var _ in provider.StreamAsync(request, CancellationToken.None)) { }
+        });
+
+        Assert.Contains("reasoning tokens but no final content", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("internal reasoning", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task PullModelUsesOnlyTheLoopbackPullEndpointAndReportsProgress()
     {
         string? receivedBody = null;
