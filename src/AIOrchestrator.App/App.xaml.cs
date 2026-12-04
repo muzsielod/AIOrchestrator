@@ -64,7 +64,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             StartupDiagnostics.LogPath;
         try
         {
-            NativeMethods.MessageBoxW(
+            NativeMethods.MessageBox(
                 IntPtr.Zero,
                 message,
                 "AI Orchestrator startup failure",
@@ -140,6 +140,6 @@ internal static class NativeMethods
     public const uint MbIconError = 0x00000010;
     public const uint MbTopmost = 0x00040000;
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern int MessageBoxW(IntPtr windowHandle, string text, string caption, uint type);
+    [DllImport("user32.dll", EntryPoint = "MessageBoxW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    public static extern int MessageBox(IntPtr windowHandle, string text, string caption, uint type);
 }
