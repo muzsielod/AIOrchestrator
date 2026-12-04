@@ -65,6 +65,63 @@ public sealed class GitHubAppConnectionServiceTests
     }
 
     [Fact]
+    public async Task DeviceCodeRequestFailureIncludesGitHubOAuthErrorDetailsAndRequestId()
+    {
+        var response = Json(HttpStatusCode.BadRequest, """
+            {
+                "error": "device_flow_disabled",
+                "error_description": "Device flow has not been enabled for this app.",
+                "error_uri": "https://docs.github.com/apps"
+            }
+            """);
+        response.Headers.TryAddWithoutValidation("X-GitHub-Request-Id", "ABC123");
+        var handler = new QueueHandler(response);
+        using var client = new GitHubAppDeviceFlowClient(handler);
+        var accounts = new FakeAccountStore();
+        var secrets = new FakeSecretStore();
+        var service = new GitHubAppConnectionService(accounts, secrets, client);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ConnectAsync("public-client-id", null, CancellationToken.None));
+
+        Assert.Contains("HTTP status: 400 Bad Request", exception.Message);
+        Assert.Contains("GitHub OAuth error: device_flow_disabled", exception.Message);
+        Assert.Contains("Device flow has not been enabled for this app.", exception.Message);
+        Assert.Contains("GitHub request ID: ABC123", exception.Message);
+        Assert.DoesNotContain("access-token", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("refresh-token", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(accounts.Items);
+        Assert.Empty(secrets.Items);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task DeviceTokenExchangeFailureIncludesOAuthErrorWithoutRawResponse()
+    {
+        var handler = new QueueHandler(
+            Json(HttpStatusCode.OK, """
+                {"device_code":"device-code","user_code":"ABCD-EFGH","verification_uri":"https://github.com/login/device","expires_in":900,"interval":1}
+                """),
+            Json(HttpStatusCode.BadRequest, """
+                {"error":"incorrect_client_credentials","error_description":"The supplied client ID is not recognized.","error_uri":"https://docs.github.com/apps"}
+                """));
+        using var client = new GitHubAppDeviceFlowClient(handler);
+        var accounts = new FakeAccountStore();
+        var secrets = new FakeSecretStore();
+        var service = new GitHubAppConnectionService(accounts, secrets, client);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ConnectAsync("public-client-id", null, CancellationToken.None));
+
+        Assert.Contains("GitHub device token exchange failed.", exception.Message);
+        Assert.Contains("GitHub OAuth error: incorrect_client_credentials", exception.Message);
+        Assert.Contains("The supplied client ID is not recognized.", exception.Message);
+        Assert.DoesNotContain("device-code", exception.Message);
+        Assert.Empty(accounts.Items);
+        Assert.Empty(secrets.Items);
+    }
+
+    [Fact]
     public async Task DeviceFlowDeniedDoesNotCreateAccountOrStoreSecret()
     {
         var handler = new QueueHandler(
