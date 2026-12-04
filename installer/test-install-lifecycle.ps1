@@ -44,6 +44,86 @@ function Assert-RegisteredVersion([string] $ExpectedVersion) {
     }
 }
 
+function Test-InstalledApplicationLaunch([string] $ExecutablePath) {
+    $startupLog = Join-Path $env:TEMP ('AIOrchestrator-startup-' + [Guid]::NewGuid().ToString('N') + '.log')
+    $previousLogPath = $env:AIORCHESTRATOR_STARTUP_LOG
+    $applicationProcess = $null
+
+    try {
+        if (Test-Path -LiteralPath $startupLog) {
+            Remove-Item -LiteralPath $startupLog -Force
+        }
+
+        $env:AIORCHESTRATOR_STARTUP_LOG = $startupLog
+        $applicationProcess = Start-Process -FilePath $ExecutablePath -WorkingDirectory (Split-Path -Parent $ExecutablePath) -PassThru
+    }
+    finally {
+        if ($null -eq $previousLogPath) {
+            Remove-Item Env:AIORCHESTRATOR_STARTUP_LOG -ErrorAction SilentlyContinue
+        } else {
+            $env:AIORCHESTRATOR_STARTUP_LOG = $previousLogPath
+        }
+    }
+
+    try {
+        $deadline = [DateTimeOffset]::UtcNow.AddSeconds(30)
+        $windowLoaded = $false
+
+        while ([DateTimeOffset]::UtcNow -lt $deadline) {
+            $applicationProcess.Refresh()
+            if ($applicationProcess.HasExited) {
+                $detail = if (Test-Path -LiteralPath $startupLog) {
+                    Get-Content -LiteralPath $startupLog -Raw
+                } else {
+                    'No managed startup log was created; this may indicate a native runtime or loader failure.'
+                }
+                throw "Installed application exited before its main window loaded (exit code $($applicationProcess.ExitCode)). Startup details: $detail"
+            }
+
+            if (Test-Path -LiteralPath $startupLog) {
+                $detail = Get-Content -LiteralPath $startupLog -Raw
+                if ($detail.Contains('Window launch failed.') -or $detail.Contains('Application XAML initialization failed.')) {
+                    throw "Installed application reported a startup failure: $detail"
+                }
+                if ($detail.Contains('NavigationView Loaded event received.')) {
+                    $windowLoaded = $true
+                    break
+                }
+            }
+
+            Start-Sleep -Milliseconds 500
+        }
+
+        if (-not $windowLoaded) {
+            $detail = if (Test-Path -LiteralPath $startupLog) {
+                Get-Content -LiteralPath $startupLog -Raw
+            } else {
+                'No managed startup log was created.'
+            }
+            throw "Installed application did not reach the main-window Loaded event within 30 seconds. Startup details: $detail"
+        }
+
+        Start-Sleep -Seconds 2
+        $applicationProcess.Refresh()
+        if ($applicationProcess.HasExited) {
+            throw "Installed application exited immediately after loading its main window (exit code $($applicationProcess.ExitCode))."
+        }
+
+        Write-Host 'Installed application launch smoke test passed: the main WinUI window loaded and the process remained alive.'
+    }
+    finally {
+        if ($null -ne $applicationProcess) {
+            $applicationProcess.Refresh()
+            if (-not $applicationProcess.HasExited) {
+                Stop-Process -Id $applicationProcess.Id -Force -ErrorAction SilentlyContinue
+            }
+        }
+        if (Test-Path -LiteralPath $startupLog) {
+            Remove-Item -LiteralPath $startupLog -Force
+        }
+    }
+}
+
 function Invoke-Installer {
     param([Parameter(Mandatory = $true)][string] $Path, [string[]] $Arguments = @())
     $process = Start-Process -FilePath $Path -ArgumentList $Arguments -Wait -PassThru
@@ -102,6 +182,7 @@ try {
     Assert-Exists $startMenuShortcut 'Start Menu shortcut'
     Assert-Exists $desktopShortcut 'Optional desktop shortcut'
     Assert-RegisteredVersion '0.1.0'
+    Test-InstalledApplicationLaunch (Join-Path $installDirectory 'AIOrchestrator.App.exe')
 
     Write-Host 'Compiling version 0.1.1 for the in-place upgrade check...'
     & $compiler '/DAppVersion=0.1.1' "/DPublishDir=$publishDirectory" $installerScript
