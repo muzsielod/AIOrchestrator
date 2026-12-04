@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using AIOrchestrator.Core.Providers;
 
 namespace AIOrchestrator.Infrastructure.Providers;
@@ -13,7 +14,11 @@ namespace AIOrchestrator.Infrastructure.Providers;
 /// </summary>
 public sealed class OllamaLocalProvider : IAiProvider, IDisposable
 {
+    private static readonly TimeSpan ModelCatalogCacheLifetime = TimeSpan.FromSeconds(30);
     private readonly HttpClient _httpClient;
+    private readonly SemaphoreSlim _modelsGate = new(1, 1);
+    private IReadOnlyList<ModelDescriptor>? _modelsCache;
+    private DateTimeOffset _modelsCacheExpiresAt;
 
     public OllamaLocalProvider(HttpMessageHandler? handler = null, Uri? endpoint = null)
     {
@@ -39,34 +44,101 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
 
     public async Task<IReadOnlyList<ModelDescriptor>> GetModelsAsync(CancellationToken cancellationToken)
     {
-        using var response = await _httpClient.GetAsync("api/tags", cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        var result = await response.Content.ReadFromJsonAsync<TagsResponse>(cancellationToken: cancellationToken)
-            .ConfigureAwait(false) ?? new TagsResponse([]);
-
-        var descriptors = new List<ModelDescriptor>();
-        foreach (var model in result.Models.Where(model => !string.IsNullOrWhiteSpace(model.Name)))
+        await _modelsGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var capabilities = await GetModelCapabilitiesAsync(model.Name!, cancellationToken).ConfigureAwait(false);
-            descriptors.Add(new ModelDescriptor(
-                ProviderId, model.Name!, model.Name!, capabilities, CostClass.FreeVerified));
-        }
+            if (_modelsCache is not null && DateTimeOffset.UtcNow < _modelsCacheExpiresAt)
+                return _modelsCache;
 
-        return descriptors.OrderBy(model => model.ModelId, StringComparer.OrdinalIgnoreCase).ToArray();
+            using var response = await _httpClient.GetAsync("api/tags", cancellationToken).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync<TagsResponse>(cancellationToken: cancellationToken)
+                .ConfigureAwait(false) ?? new TagsResponse([]);
+
+            var runningModels = await GetRunningModelsAsync(cancellationToken).ConfigureAwait(false);
+            using var detailsGate = new SemaphoreSlim(4, 4);
+            var descriptorTasks = result.Models
+                .Where(model => !string.IsNullOrWhiteSpace(model.Name))
+                .Select(async model =>
+                {
+                    await detailsGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        var (capabilities, parameterCount) = await GetModelCapabilitiesAsync(
+                            model.Name!, cancellationToken).ConfigureAwait(false);
+                        runningModels.TryGetValue(model.Name!, out var running);
+                        var metadata = new ModelRuntimeMetadata(
+                            Family: model.Details?.Family,
+                            ParameterCount: parameterCount,
+                            ParameterSize: model.Details?.ParameterSize,
+                            QuantizationLevel: model.Details?.QuantizationLevel,
+                            SizeBytes: model.Size,
+                            IsLoaded: running is not null,
+                            SizeVramBytes: running?.SizeVramBytes,
+                            LoadedContextWindowTokens: running?.ContextLength);
+                        return new ModelDescriptor(
+                            ProviderId, model.Name!, model.Name!, capabilities,
+                            CostClass.FreeVerified, metadata);
+                    }
+                    finally
+                    {
+                        detailsGate.Release();
+                    }
+                })
+                .ToArray();
+
+            var descriptors = (await Task.WhenAll(descriptorTasks).ConfigureAwait(false))
+                .OrderBy(model => model.ModelId, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            _modelsCache = descriptors;
+            _modelsCacheExpiresAt = DateTimeOffset.UtcNow.Add(ModelCatalogCacheLifetime);
+            return descriptors;
+        }
+        finally
+        {
+            _modelsGate.Release();
+        }
     }
 
-    private async Task<ModelCapabilities> GetModelCapabilitiesAsync(
+    private async Task<IReadOnlyDictionary<string, RunningModel>> GetRunningModelsAsync(
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await _httpClient.GetAsync("api/ps", cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                return new Dictionary<string, RunningModel>(StringComparer.OrdinalIgnoreCase);
+
+            var result = await response.Content.ReadFromJsonAsync<RunningModelsResponse>(
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            return (result?.Models ?? [])
+                .Where(model => !string.IsNullOrWhiteSpace(model.Name))
+                .GroupBy(model => model.Name!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.First(),
+                    StringComparer.OrdinalIgnoreCase);
+        }
+        catch (HttpRequestException)
+        {
+            return new Dictionary<string, RunningModel>(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, RunningModel>(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private async Task<(ModelCapabilities Capabilities, long? ParameterCount)> GetModelCapabilitiesAsync(
         string modelId, CancellationToken cancellationToken)
     {
         bool? supportsThinking = null;
         int? contextWindowTokens = null;
+        long? parameterCount = null;
         try
         {
             using var response = await _httpClient.PostAsJsonAsync(
                 "api/show", new { model = modelId }, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                return CreateTextCapabilities();
+                return (CreateTextCapabilities(), null);
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken)
@@ -74,8 +146,8 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
             var root = document.RootElement;
 
             // Ollama exposes per-model thinking controls in the top-level "thinking"
-            // object. Do not infer this from the general capabilities list: that list
-            // describes features such as completion, tools, and vision.
+            // object. Unknown metadata stays unknown; the general capabilities array
+            // describes other features such as completion, tools, and vision.
             if (root.TryGetProperty("thinking", out var thinking) &&
                 thinking.ValueKind == JsonValueKind.Object &&
                 thinking.TryGetProperty("values", out var values) &&
@@ -103,6 +175,9 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
                             ? Math.Max(current, value)
                             : value;
                     }
+                    if (string.Equals(property.Name, "general.parameter_count", StringComparison.OrdinalIgnoreCase) &&
+                        property.Value.TryGetInt64(out var count) && count > 0)
+                        parameterCount = count;
                 }
             }
         }
@@ -115,7 +190,7 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
             // Treat malformed/unsupported detail metadata as unknown, not as model incompatibility.
         }
 
-        return CreateTextCapabilities(contextWindowTokens, supportsThinking);
+        return (CreateTextCapabilities(contextWindowTokens, supportsThinking), parameterCount);
     }
 
     private static ModelCapabilities CreateTextCapabilities(
@@ -128,7 +203,8 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
             FileInput: false,
             ToolCalling: false,
             ContextWindowTokens: contextWindowTokens,
-            SupportsThinking: supportsThinking);
+            SupportsThinking: supportsThinking,
+            SupportsStructuredOutput: true);
 
     public async Task<ProviderStatus> CheckHealthAsync(CancellationToken cancellationToken)
     {
@@ -443,5 +519,17 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
     public void Dispose() => _httpClient.Dispose();
 
     private sealed record TagsResponse(List<ModelTag> Models);
-    private sealed record ModelTag(string? Name);
+    private sealed record ModelTag(
+        [property: JsonPropertyName("name")] string? Name,
+        [property: JsonPropertyName("size")] long? Size,
+        [property: JsonPropertyName("details")] ModelTagDetails? Details);
+    private sealed record ModelTagDetails(
+        [property: JsonPropertyName("family")] string? Family,
+        [property: JsonPropertyName("parameter_size")] string? ParameterSize,
+        [property: JsonPropertyName("quantization_level")] string? QuantizationLevel);
+    private sealed record RunningModelsResponse(List<RunningModel>? Models);
+    private sealed record RunningModel(
+        [property: JsonPropertyName("name")] string? Name,
+        [property: JsonPropertyName("size_vram")] long? SizeVramBytes,
+        [property: JsonPropertyName("context_length")] int? ContextLength);
 }
