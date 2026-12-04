@@ -582,7 +582,7 @@
                                         <HyperlinkButton Content="Create a GitHub App"
                                                         NavigateUri="https://github.com/settings/apps/new"
                                                         HorizontalAlignment="Left" />
-                                        <TextBlock Text="Enable Device Flow and grant Metadata: read for repository discovery and Contents: read for browsing and local clone. Pull-request creation requires Pull requests: write. Local commit push requires Contents: write. Both write permissions are optional and must be configured and approved separately in GitHub; the app never changes permissions for you. Actions workflow dispatch is not enabled."
+                                        <TextBlock Text="Enable Device Flow in the GitHub App settings. Sign-in confirms your GitHub identity only; it does not grant repository access by itself. Install this GitHub App on the target user account or organization and grant Metadata: read for installation repository discovery. Grant Contents: read for repository browsing and local clone. The connected user must also have access to each repository. Pull-request creation requires Pull requests: write; local commit push requires Contents: write. Those write permissions are optional and must be configured and approved separately in GitHub. AI Orchestrator never changes App permissions or installs the App for you."
                                                    TextWrapping="Wrap" Opacity="0.75" />
                                         <TextBox x:Name="GitHubAppClientIdBox"
                                                  PlaceholderText="GitHub App client ID" />
