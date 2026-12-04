@@ -130,6 +130,37 @@ public sealed class OllamaLocalProviderTests
     }
 
     [Fact]
+    public async Task LeavesLoadedStateUnknownWhenOllamaProcessEndpointIsUnavailable()
+    {
+        var handler = new StubHandler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/api/tags", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"models":[{"name":"test-model","size":1000}]}""")
+                };
+            if (path.EndsWith("/api/ps", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    {"capabilities":["completion"],"model_info":{"general.parameter_count":3000000000,"test.context_length":8192}}
+                    """)
+            };
+        });
+        using var provider = new OllamaLocalProvider(handler);
+
+        var model = Assert.Single(await provider.GetModelsAsync(CancellationToken.None));
+
+        Assert.Null(model.RuntimeMetadata!.IsLoaded);
+        Assert.Null(model.RuntimeMetadata.SizeVramBytes);
+        Assert.Null(model.RuntimeMetadata.LoadedContextWindowTokens);
+        Assert.Equal(3_000_000_000, model.RuntimeMetadata.ParameterCount);
+        Assert.Equal(8192, model.Capabilities.ContextWindowTokens);
+    }
+
+    [Fact]
     public async Task DoesNotExposeEmbeddingOnlyModelsAsTextGenerators()
     {
         var handler = new StubHandler(request =>
