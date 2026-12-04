@@ -49,6 +49,50 @@ public sealed class CollaborativeAgentServiceTests
     }
 
     [Fact]
+    public async Task DisablesThinkingOnlyForModelsThatAdvertiseThinkingCapability()
+    {
+        var thinkingModel = LocalModel with
+        {
+            Capabilities = LocalModel.Capabilities with { SupportsThinking = true }
+        };
+        var executor = new FakeExecutor(thinkingModel,
+            "Plan output", ValidProposalJson, "Review findings", "Test matrix");
+        var service = new CollaborativeAgentService(executor);
+
+        await CollectAsync(service.RunAsync("qwen-local", "Do work.", CancellationToken.None));
+
+        Assert.All(executor.Requests, request => Assert.False(request.Think));
+    }
+
+    [Fact]
+    public async Task LeavesThinkingPreferenceUnspecifiedForModelsWithUnknownCapability()
+    {
+        var executor = new FakeExecutor(LocalModel,
+            "Plan output", ValidProposalJson, "Review findings", "Test matrix");
+        var service = new CollaborativeAgentService(executor);
+
+        await CollectAsync(service.RunAsync("qwen-local", "Do work.", CancellationToken.None));
+
+        Assert.All(executor.Requests, request => Assert.Null(request.Think));
+    }
+
+    [Fact]
+    public async Task ClampsRoleOutputBudgetToSelectedModelContextWindow()
+    {
+        var smallContextModel = LocalModel with
+        {
+            Capabilities = LocalModel.Capabilities with { ContextWindowTokens = 2048 }
+        };
+        var executor = new FakeExecutor(smallContextModel,
+            "Plan output", ValidProposalJson, "Review findings", "Test matrix");
+        var service = new CollaborativeAgentService(executor);
+
+        await CollectAsync(service.RunAsync("qwen-local", "Do work.", CancellationToken.None));
+
+        Assert.All(executor.Requests, request => Assert.InRange(request.MaxOutputTokens!.Value, 1, 1536));
+    }
+
+    [Fact]
     public async Task RejectsUnknownOrNotVerifiedFreeModelBeforeStartingAnyRole()
     {
         var paid = LocalModel with { CostClass = CostClass.Paid };
