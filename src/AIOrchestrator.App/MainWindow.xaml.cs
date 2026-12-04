@@ -54,9 +54,11 @@ public sealed partial class MainWindow : Window
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        StartupDiagnostics.Write("NavigationView Loaded event received.");
         await InitializeRuntimeAsync();
         if (!File.Exists(SetupDismissedMarkerPath))
             SelectNavigationItem("setup");
+        StartupDiagnostics.Write("Main window startup initialization event completed.");
     }
 
     private async Task InitializeRuntimeAsync()
@@ -2315,8 +2317,11 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            GitHubAppConnectionStatus.Text = "The GitHub account was not connected.";
-            ShowError("GitHub authorization failed", exception.Message);
+            var details = FormatGitHubAuthorizationException(exception);
+            GitHubAppConnectionStatus.Text = "The GitHub account was not connected." +
+                Environment.NewLine + Environment.NewLine + details;
+            ShowError("GitHub authorization failed", details);
+            await ShowGitHubAuthorizationErrorDialogAsync(details);
         }
         finally
         {
@@ -2373,18 +2378,27 @@ public sealed partial class MainWindow : Window
         try
         {
             var result = await _runtime.GitHubAppTokens.ValidateAndRefreshAsync(CancellationToken.None);
-            GitHubAppConnectionStatus.Text = result.Status switch
+            var statusMessage = result.Status switch
             {
                 GitHubAppCredentialStatus.Valid =>
-                    $"GitHub identity validated for {result.Login}. Access token expires {result.AccessTokenExpiresAt?.LocalDateTime:g}; refresh token expires {result.RefreshTokenExpiresAt?.LocalDateTime:g}. No repository operation was performed.",
+                    $"GitHub identity validated for {result.Login}. No repository operation was performed.",
                 GitHubAppCredentialStatus.ReauthorizationRequired =>
-                    "The GitHub authorization or refresh token is expired, revoked, or inconsistent. Reconnect this GitHub App account before repository access.",
+                    "GitHub requires a new authorization. The diagnostic below identifies the credential failure.",
                 GitHubAppCredentialStatus.AccessRestricted =>
-                    "GitHub refused the identity check. This is not treated as proof of revocation, but repository operations remain blocked.",
+                    "GitHub refused the identity check. This is not treated as proof of revocation; repository operations remain blocked.",
                 GitHubAppCredentialStatus.TemporarilyUnavailable =>
                     "GitHub could not be reached or is temporarily unavailable. Credentials were not treated as revoked; retry validation.",
                 _ => "No GitHub account is connected."
             };
+            var expiryDetails = new StringBuilder();
+            if (result.AccessTokenExpiresAt is { } accessExpiry)
+                expiryDetails.AppendLine($"Access token expiry: {accessExpiry.LocalDateTime:g}");
+            if (result.RefreshTokenExpiresAt is { } refreshExpiry)
+                expiryDetails.AppendLine($"Refresh token expiry: {refreshExpiry.LocalDateTime:g}");
+            GitHubAppConnectionStatus.Text =
+                statusMessage + Environment.NewLine +
+                $"Diagnostic code: {result.DiagnosticCode}" + Environment.NewLine +
+                expiryDetails.ToString().TrimEnd();
             DisconnectGitHubAppButton.IsEnabled = result.Status != GitHubAppCredentialStatus.NotConnected;
             DiscoverGitHubInstallationsButton.IsEnabled = result.Status == GitHubAppCredentialStatus.Valid;
             ValidateGitHubAppButton.IsEnabled =
@@ -2926,10 +2940,11 @@ public sealed partial class MainWindow : Window
             return;
 
         var modelId = (ChatModelSelector.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+        var autoSelectModels = AutoSelectCollaborativeModelsCheckBox.IsChecked == true;
         var task = CollaborativeAgentTaskBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(modelId))
+        if (!autoSelectModels && string.IsNullOrWhiteSpace(modelId))
         {
-            ShowError("Select a local model", "Choose an installed verified-free Ollama model before starting collaboration.");
+            ShowError("Select a local model", "Choose an installed verified-free Ollama model or enable automatic per-role selection.");
             return;
         }
         if (string.IsNullOrWhiteSpace(task) || task.Length > 8_000)
@@ -2942,12 +2957,15 @@ public sealed partial class MainWindow : Window
         _collaborationCancellation = new CancellationTokenSource();
         var cancellationToken = _collaborationCancellation.Token;
         CollaborativeAgentResults.Children.Clear();
-        CollaborativeAgentStatusText.Text = "Starting Planner on the selected local model…";
+        CollaborativeAgentStatusText.Text = autoSelectModels
+            ? "Discovering installed Ollama models and selecting the roles…"
+            : $"Starting Planner on {modelId}…";
         RunCollaborativeAgentsButton.IsEnabled = false;
         CancelCollaborativeAgentsButton.IsEnabled = true;
         ChatSendButton.IsEnabled = false;
         ChatAttachFilesButton.IsEnabled = false;
         ChatModelSelector.IsEnabled = false;
+        AutoSelectCollaborativeModelsCheckBox.IsEnabled = false;
         CollaborativeAgentTaskBox.IsEnabled = false;
         CollaborativeAgentContextBox.IsEnabled = false;
         UpdateGitHubLocalWorktreeButtons();
@@ -2955,14 +2973,24 @@ public sealed partial class MainWindow : Window
         try
         {
             var completed = 0;
-            await foreach (var turn in _runtime.CollaborativeAgents.RunAsync(
-                modelId, task, cancellationToken, CollaborativeAgentContextBox.Text).WithCancellation(cancellationToken))
+            var selectionProgress = new Progress<CollaborativeAgentModelAssignment>(assignment =>
+            {
+                CollaborativeAgentStatusText.Text =
+                    $"{assignment.Role} → {assignment.ModelId}. {assignment.Reason}";
+            });
+            var roleStream = autoSelectModels
+                ? _runtime.CollaborativeAgents.RunAutomaticallyAsync(
+                    task, cancellationToken, CollaborativeAgentContextBox.Text,
+                    modelId, selectionProgress)
+                : _runtime.CollaborativeAgents.RunAsync(
+                    modelId!, task, cancellationToken, CollaborativeAgentContextBox.Text);
+            await foreach (var turn in roleStream.WithCancellation(cancellationToken))
             {
                 AddCollaborativeAgentTurn(turn);
                 completed++;
                 CollaborativeAgentStatusText.Text = completed < 4
-                    ? $"Completed {turn.Role}. Starting the next role…"
-                    : "All four roles completed · local FreeOnly execution.";
+                    ? $"Completed {turn.Role} using {turn.ModelId}. Preparing the next role…"
+                    : "All four roles completed · local Ollama only · no cloud calls.";
             }
             CollaborativeAgentTaskBox.Text = string.Empty;
         }
@@ -2985,6 +3013,7 @@ public sealed partial class MainWindow : Window
             ChatSendButton.IsEnabled = true;
             ChatAttachFilesButton.IsEnabled = true;
             ChatModelSelector.IsEnabled = true;
+            AutoSelectCollaborativeModelsCheckBox.IsEnabled = true;
             CollaborativeAgentTaskBox.IsEnabled = true;
             CollaborativeAgentContextBox.IsEnabled = true;
             UpdateGitHubLocalWorktreeButtons();
@@ -3000,6 +3029,16 @@ public sealed partial class MainWindow : Window
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap
         });
+        if (!string.IsNullOrWhiteSpace(turn.ModelSelectionReason))
+        {
+            content.Children.Add(new TextBlock
+            {
+                Text = turn.ModelSelectionReason,
+                FontSize = 12,
+                Opacity = 0.75,
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
         if (turn.Proposal is { } proposal)
         {
             content.Children.Add(new TextBlock
@@ -4512,6 +4551,48 @@ public sealed partial class MainWindow : Window
             Background = new SolidColorBrush(Color.FromArgb(255, 38, 41, 48)),
             CornerRadius = new CornerRadius(10), Padding = new Thickness(16), Child = stack
         };
+    }
+
+    private static string FormatGitHubAuthorizationException(Exception exception)
+    {
+        var details = new StringBuilder();
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (details.Length > 0)
+                details.AppendLine();
+
+            details.Append(current.GetType().FullName ?? current.GetType().Name)
+                .Append(": ")
+                .AppendLine(current.Message)
+                .Append("HRESULT: 0x")
+                .Append(current.HResult.ToString("X8"));
+        }
+
+        return details.ToString();
+    }
+
+    private async Task ShowGitHubAuthorizationErrorDialogAsync(string details)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "GitHub authorization failed — diagnostic details",
+            Content = new ScrollViewer
+            {
+                Content = new TextBlock
+                {
+                    Text = details,
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true
+                },
+                MaxHeight = 420,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            },
+            CloseButtonText = "Close",
+            DefaultButton = ContentDialogButton.Close
+        };
+
+        await dialog.ShowAsync();
     }
 
     private void ShowError(string title, string message)

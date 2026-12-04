@@ -159,6 +159,45 @@ public sealed class GitHubAppRepositoryClientTests
     }
 
     [Fact]
+    public async Task ForbiddenInstallationDiscoveryIncludesGitHubPermissionMessageAndRequestId()
+    {
+        var response = Json(HttpStatusCode.Forbidden, """
+            {
+                "message": "Resource not accessible by integration",
+                "documentation_url": "https://docs.github.com/rest/apps/installations"
+            }
+            """);
+        response.Headers.TryAddWithoutValidation("X-GitHub-Request-Id", "REQ403");
+        using var client = new GitHubAppRepositoryClient(new StubHandler(_ => response));
+
+        var exception = await Assert.ThrowsAsync<GitHubRepositoryAccessException>(() =>
+            client.ListInstallationsPageAsync("secret-token-do-not-display", 1, CancellationToken.None));
+
+        Assert.Contains("HTTP status: 403 Forbidden", exception.Message);
+        Assert.Contains("Resource not accessible by integration", exception.Message);
+        Assert.Contains("GitHub request ID: REQ403", exception.Message);
+        Assert.DoesNotContain("secret-token-do-not-display", exception.Message);
+    }
+
+    [Fact]
+    public async Task UnauthorizedInstallationDiscoveryIncludesGitHubMessageWithoutToken()
+    {
+        var response = Json(HttpStatusCode.Unauthorized, """
+            {"message":"Bad credentials"}
+            """);
+        response.Headers.TryAddWithoutValidation("X-GitHub-Request-Id", "REQ401");
+        using var client = new GitHubAppRepositoryClient(new StubHandler(_ => response));
+
+        var exception = await Assert.ThrowsAsync<GitHubRepositoryUnauthorizedException>(() =>
+            client.ListInstallationsPageAsync("secret-token-do-not-display", 1, CancellationToken.None));
+
+        Assert.Contains("HTTP status: 401 Unauthorized", exception.Message);
+        Assert.Contains("GitHub message: Bad credentials", exception.Message);
+        Assert.Contains("GitHub request ID: REQ401", exception.Message);
+        Assert.DoesNotContain("secret-token-do-not-display", exception.Message);
+    }
+
+    [Fact]
     public async Task InvalidRepositoryVisibilityFailsClosed()
     {
         using var client = new GitHubAppRepositoryClient(new StubHandler(_ => Json(HttpStatusCode.OK, """

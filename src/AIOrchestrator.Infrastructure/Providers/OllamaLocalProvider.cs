@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using AIOrchestrator.Core.Providers;
 
 namespace AIOrchestrator.Infrastructure.Providers;
@@ -13,7 +14,11 @@ namespace AIOrchestrator.Infrastructure.Providers;
 /// </summary>
 public sealed class OllamaLocalProvider : IAiProvider, IDisposable
 {
+    private static readonly TimeSpan ModelCatalogCacheLifetime = TimeSpan.FromSeconds(30);
     private readonly HttpClient _httpClient;
+    private readonly SemaphoreSlim _modelsGate = new(1, 1);
+    private IReadOnlyList<ModelDescriptor>? _modelsCache;
+    private DateTimeOffset _modelsCacheExpiresAt;
 
     public OllamaLocalProvider(HttpMessageHandler? handler = null, Uri? endpoint = null)
     {
@@ -39,29 +44,188 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
 
     public async Task<IReadOnlyList<ModelDescriptor>> GetModelsAsync(CancellationToken cancellationToken)
     {
-        using var response = await _httpClient.GetAsync("api/tags", cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        var result = await response.Content.ReadFromJsonAsync<TagsResponse>(cancellationToken: cancellationToken)
-            .ConfigureAwait(false) ?? new TagsResponse([]);
+        await _modelsGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_modelsCache is not null && DateTimeOffset.UtcNow < _modelsCacheExpiresAt)
+                return _modelsCache;
 
-        return result.Models
-            .Where(model => !string.IsNullOrWhiteSpace(model.Name))
-            .Select(model => new ModelDescriptor(
-                ProviderId,
-                model.Name!,
-                model.Name!,
-                new ModelCapabilities(
-                    TextInput: true,
-                    TextOutput: true,
-                    Streaming: true,
-                    ImageInput: false,
-                    FileInput: false,
-                    ToolCalling: false,
-                    ContextWindowTokens: null),
-                CostClass.FreeVerified))
-            .OrderBy(model => model.ModelId, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+            using var response = await _httpClient.GetAsync("api/tags", cancellationToken).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync<TagsResponse>(cancellationToken: cancellationToken)
+                .ConfigureAwait(false) ?? new TagsResponse([]);
+
+            var runningModels = await GetRunningModelsAsync(cancellationToken).ConfigureAwait(false);
+            using var detailsGate = new SemaphoreSlim(4, 4);
+            var descriptorTasks = result.Models
+                .Where(model => !string.IsNullOrWhiteSpace(model.Name))
+                .Select(async model =>
+                {
+                    await detailsGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        var (capabilities, parameterCount) = await GetModelCapabilitiesAsync(
+                            model.Name!, cancellationToken).ConfigureAwait(false);
+                        RunningModel? running = null;
+                        bool? isLoaded = runningModels is null
+                            ? null
+                            : runningModels.TryGetValue(model.Name!, out running);
+                        var metadata = new ModelRuntimeMetadata(
+                            Family: model.Details?.Family,
+                            ParameterCount: parameterCount,
+                            ParameterSize: model.Details?.ParameterSize,
+                            QuantizationLevel: model.Details?.QuantizationLevel,
+                            SizeBytes: model.Size,
+                            IsLoaded: isLoaded,
+                            SizeVramBytes: running?.SizeVramBytes,
+                            LoadedContextWindowTokens: running?.ContextLength);
+                        return new ModelDescriptor(
+                            ProviderId, model.Name!, model.Name!, capabilities,
+                            CostClass.FreeVerified, metadata);
+                    }
+                    finally
+                    {
+                        detailsGate.Release();
+                    }
+                })
+                .ToArray();
+
+            var descriptors = (await Task.WhenAll(descriptorTasks).ConfigureAwait(false))
+                .OrderBy(model => model.ModelId, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            _modelsCache = descriptors;
+            _modelsCacheExpiresAt = DateTimeOffset.UtcNow.Add(ModelCatalogCacheLifetime);
+            return descriptors;
+        }
+        finally
+        {
+            _modelsGate.Release();
+        }
     }
+
+    private async Task<IReadOnlyDictionary<string, RunningModel>?> GetRunningModelsAsync(
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await _httpClient.GetAsync("api/ps", cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            var result = await response.Content.ReadFromJsonAsync<RunningModelsResponse>(
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (result?.Models is null)
+                return null;
+
+            return result.Models
+                .Where(model => !string.IsNullOrWhiteSpace(model.Name))
+                .GroupBy(model => model.Name!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.First(),
+                    StringComparer.OrdinalIgnoreCase);
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<(ModelCapabilities Capabilities, long? ParameterCount)> GetModelCapabilitiesAsync(
+        string modelId, CancellationToken cancellationToken)
+    {
+        bool? supportsThinking = null;
+        int? contextWindowTokens = null;
+        long? parameterCount = null;
+        bool? textOutput = null;
+        try
+        {
+            using var response = await _httpClient.PostAsJsonAsync(
+                "api/show", new { model = modelId }, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                return (CreateTextCapabilities(), null);
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            var root = document.RootElement;
+
+            if (root.TryGetProperty("capabilities", out var modelCapabilities) &&
+                modelCapabilities.ValueKind == JsonValueKind.Array)
+            {
+                var capabilityNames = modelCapabilities.EnumerateArray()
+                    .Where(value => value.ValueKind == JsonValueKind.String)
+                    .Select(value => value.GetString())
+                    .Where(value => !string.IsNullOrWhiteSpace(value))
+                    .ToArray();
+                if (capabilityNames.Any(value => string.Equals(value, "embedding", StringComparison.OrdinalIgnoreCase)) &&
+                    !capabilityNames.Any(value => string.Equals(value, "completion", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(value, "tools", StringComparison.OrdinalIgnoreCase)))
+                    textOutput = false;
+            }
+
+            // Ollama exposes per-model thinking controls in the top-level "thinking"
+            // object. Unknown metadata stays unknown; the general capabilities array
+            // describes other features such as completion, tools, and vision.
+            if (root.TryGetProperty("thinking", out var thinking) &&
+                thinking.ValueKind == JsonValueKind.Object &&
+                thinking.TryGetProperty("values", out var thinkingValues) &&
+                thinkingValues.ValueKind == JsonValueKind.Array)
+            {
+                var supportedValues = thinkingValues.EnumerateArray().ToArray();
+                if (supportedValues.Length > 0)
+                {
+                    supportsThinking = supportedValues.Any(value =>
+                        value.ValueKind == JsonValueKind.True ||
+                        (value.ValueKind == JsonValueKind.String &&
+                         !string.IsNullOrWhiteSpace(value.GetString())));
+                }
+            }
+
+            if (root.TryGetProperty("model_info", out var modelInfo) &&
+                modelInfo.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var property in modelInfo.EnumerateObject())
+                {
+                    if (property.Name.EndsWith("context_length", StringComparison.OrdinalIgnoreCase) &&
+                        property.Value.TryGetInt32(out var value) && value > 0)
+                    {
+                        contextWindowTokens = contextWindowTokens is int current
+                            ? Math.Max(current, value)
+                            : value;
+                    }
+                    if (string.Equals(property.Name, "general.parameter_count", StringComparison.OrdinalIgnoreCase) &&
+                        property.Value.TryGetInt64(out var count) && count > 0)
+                        parameterCount = count;
+                }
+            }
+        }
+        catch (HttpRequestException)
+        {
+            // Older Ollama versions may not expose model details; unknown capabilities are safe defaults.
+        }
+        catch (JsonException)
+        {
+            // Treat malformed/unsupported detail metadata as unknown, not as model incompatibility.
+        }
+
+        return (CreateTextCapabilities(contextWindowTokens, supportsThinking, textOutput), parameterCount);
+    }
+
+    private static ModelCapabilities CreateTextCapabilities(
+        int? contextWindowTokens = null, bool? supportsThinking = null, bool? textOutput = null) =>
+        new(
+            TextInput: true,
+            TextOutput: textOutput ?? true,
+            Streaming: true,
+            ImageInput: false,
+            FileInput: false,
+            ToolCalling: false,
+            ContextWindowTokens: contextWindowTokens,
+            SupportsThinking: supportsThinking,
+            SupportsStructuredOutput: true);
 
     public async Task<ProviderStatus> CheckHealthAsync(CancellationToken cancellationToken)
     {
@@ -100,16 +264,18 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
         if (request.AttachmentIds.Count > 0)
             throw new NotSupportedException("The initial Ollama adapter supports text-only requests; attachments are not forwarded.");
 
-        var payload = new
+        var payload = new Dictionary<string, object?>
         {
-            model = request.ModelId,
-            stream = true,
-            format = request.JsonMode ? "json" : null,
-            messages = BuildMessages(request),
-            options = request.MaxOutputTokens is int maxTokens
+            ["model"] = request.ModelId,
+            ["stream"] = true,
+            ["format"] = request.JsonMode ? "json" : null,
+            ["messages"] = BuildMessages(request),
+            ["options"] = request.MaxOutputTokens is int maxTokens
                 ? new Dictionary<string, object> { ["num_predict"] = maxTokens }
                 : null
         };
+        if (request.Think is bool think)
+            payload["think"] = think;
 
         using var message = new HttpRequestMessage(HttpMethod.Post, "api/chat")
         {
@@ -171,12 +337,21 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             using var reader = new StreamReader(stream);
+            var receivedFinalContent = false;
+            var receivedThinking = false;
+            var receivedCompletionMarker = false;
+            string? completionReason = null;
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
                 if (line is null)
-                    yield break;
+                {
+                    if (!receivedCompletionMarker)
+                        throw new InvalidDataException(
+                            "Ollama ended the generation stream without a completion marker.");
+                    break;
+                }
                 if (string.IsNullOrWhiteSpace(line))
                     continue;
 
@@ -188,17 +363,43 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
                         ProviderInvocationFailureKind.Permanent, "ollama_stream_error",
                         "Ollama returned a model execution error after request dispatch.");
 
-                if (root.TryGetProperty("message", out var messageElement) &&
-                    messageElement.TryGetProperty("content", out var content) &&
-                    content.ValueKind == JsonValueKind.String)
+                if (root.TryGetProperty("message", out var messageElement))
                 {
-                    var chunk = content.GetString();
-                    if (!string.IsNullOrEmpty(chunk))
-                        yield return chunk;
+                    if (messageElement.TryGetProperty("thinking", out var thinking) &&
+                        thinking.ValueKind == JsonValueKind.String &&
+                        !string.IsNullOrEmpty(thinking.GetString()))
+                        receivedThinking = true;
+
+                    if (messageElement.TryGetProperty("content", out var content) &&
+                        content.ValueKind == JsonValueKind.String)
+                    {
+                        var chunk = content.GetString();
+                        if (!string.IsNullOrEmpty(chunk))
+                        {
+                            receivedFinalContent = true;
+                            yield return chunk;
+                        }
+                    }
                 }
 
+                if (root.TryGetProperty("done_reason", out var reason) &&
+                    reason.ValueKind == JsonValueKind.String)
+                    completionReason = reason.GetString();
+
                 if (root.TryGetProperty("done", out var done) && done.ValueKind == JsonValueKind.True)
-                    yield break;
+                {
+                    receivedCompletionMarker = true;
+                    break;
+                }
+            }
+
+            if (!receivedFinalContent)
+            {
+                var detail = receivedThinking
+                    ? "The model emitted reasoning tokens but no final content."
+                    : "The model completed without emitting final content.";
+                throw new InvalidOperationException(
+                    $"Ollama returned no usable final answer (done_reason: {completionReason ?? "unknown"}). {detail}");
             }
         }
     }
@@ -339,5 +540,17 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
     public void Dispose() => _httpClient.Dispose();
 
     private sealed record TagsResponse(List<ModelTag> Models);
-    private sealed record ModelTag(string? Name);
+    private sealed record ModelTag(
+        [property: JsonPropertyName("name")] string? Name,
+        [property: JsonPropertyName("size")] long? Size,
+        [property: JsonPropertyName("details")] ModelTagDetails? Details);
+    private sealed record ModelTagDetails(
+        [property: JsonPropertyName("family")] string? Family,
+        [property: JsonPropertyName("parameter_size")] string? ParameterSize,
+        [property: JsonPropertyName("quantization_level")] string? QuantizationLevel);
+    private sealed record RunningModelsResponse(List<RunningModel>? Models);
+    private sealed record RunningModel(
+        [property: JsonPropertyName("name")] string? Name,
+        [property: JsonPropertyName("size_vram")] long? SizeVramBytes,
+        [property: JsonPropertyName("context_length")] int? ContextLength);
 }

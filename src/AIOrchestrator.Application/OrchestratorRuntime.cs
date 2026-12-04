@@ -88,7 +88,10 @@ public sealed class OrchestratorRuntime : IDisposable
         OperationalLogger = operationalLogger;
         LocalTasks = localTasks;
         ChatTasks = chatTasks;
-        CollaborativeAgents = new CollaborativeAgentService(new LocalCollaborativeAgentModelExecutor(chatTasks, localTasks));
+        var collaborativeLocalTasks = new LocalTaskExecutionService(
+            localCatalog, Router, InvocationCoordinator, operationalLogger);
+        CollaborativeAgents = new CollaborativeAgentService(
+            new LocalCollaborativeAgentModelExecutor(localCatalog, collaborativeLocalTasks));
         GeminiDeveloperApiConnection = geminiDeveloperApiConnection;
         GeminiInference = new GeminiApprovedInferenceService(geminiDeveloperApiConnection, approvals);
         OpenAiInference = new OpenAiApprovedInferenceService(openAiApiConnection, approvals);

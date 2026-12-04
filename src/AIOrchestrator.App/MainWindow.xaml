@@ -231,7 +231,11 @@
                                         CornerRadius="12" Padding="16">
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="Collaborative local roles" FontSize="20" FontWeight="SemiBold" />
-                                        <TextBlock Text="Run Planner → Implementer → Reviewer → Tester in sequence on the selected verified-free local model. The Implementer returns a strict, bounded JSON file-edit proposal with relative paths and expected hashes. The app validates and displays it, but does not apply it. Roles cannot edit files, run commands/tests, use tools, push, or trigger workflows. Results stay in memory only." TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Run Planner → Implementer → Reviewer → Tester in sequence using installed local Ollama models. Auto mode prefers lighter models for Planner and Tester, stronger models for Implementer and Reviewer, and a different Reviewer model when available. Model ranking uses Ollama-reported sizing metadata, not benchmark scores. The Implementer returns a strict, bounded JSON file-edit proposal; the app validates and displays it but does not apply it. Roles cannot edit files, run commands/tests, use tools, push, or trigger workflows. Results stay in memory only." TextWrapping="Wrap" Opacity="0.8" />
+                                        <CheckBox x:Name="AutoSelectCollaborativeModelsCheckBox"
+                                                  Content="Automatically select an installed model for each role"
+                                                  IsChecked="True" />
+                                        <TextBlock Text="Auto mode uses only installed Ollama models. The selected Chat model is a fallback only when model sizing metadata is insufficient; uncheck this option to use that one model for all four roles." TextWrapping="Wrap" Opacity="0.7" />
                                         <TextBox x:Name="CollaborativeAgentTaskBox"
                                                  Header="Task for the four roles"
                                                  AcceptsReturn="True" TextWrapping="Wrap"
@@ -578,7 +582,7 @@
                                         <HyperlinkButton Content="Create a GitHub App"
                                                         NavigateUri="https://github.com/settings/apps/new"
                                                         HorizontalAlignment="Left" />
-                                        <TextBlock Text="Enable Device Flow and grant Metadata: read for repository discovery and Contents: read for browsing and local clone. Pull-request creation requires Pull requests: write. Local commit push requires Contents: write. Both write permissions are optional and must be configured and approved separately in GitHub; the app never changes permissions for you. Actions workflow dispatch is not enabled."
+                                        <TextBlock Text="Enable Device Flow in the GitHub App settings. Sign-in confirms your GitHub identity only; it does not grant repository access by itself. Install this GitHub App on the target user account or organization and grant Metadata: read for installation repository discovery. Grant Contents: read for repository browsing and local clone. The connected user must also have access to each repository. Pull-request creation requires Pull requests: write; local commit push requires Contents: write. Those write permissions are optional and must be configured and approved separately in GitHub. AI Orchestrator never changes App permissions or installs the App for you."
                                                    TextWrapping="Wrap" Opacity="0.75" />
                                         <TextBox x:Name="GitHubAppClientIdBox"
                                                  PlaceholderText="GitHub App client ID" />

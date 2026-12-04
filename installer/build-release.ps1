@@ -45,6 +45,24 @@ if (-not (Test-Path -LiteralPath $applicationExecutable -PathType Leaf)) {
     throw "Published application executable was not found: $applicationExecutable"
 }
 
+# WinUI's compiled XAML needs the PRI resource index beside the unpackaged executable.
+$publishedPriFiles = @(Get-ChildItem -LiteralPath $publishDirectory -File -Filter '*.pri')
+if ($publishedPriFiles.Count -eq 0) {
+    $intermediatePriRoot = Join-Path $repositoryRoot 'src\AIOrchestrator.App\obj\Release'
+    $intermediatePriFiles = if (Test-Path -LiteralPath $intermediatePriRoot) {
+        @(Get-ChildItem -LiteralPath $intermediatePriRoot -Recurse -File -Filter '*.pri' -ErrorAction SilentlyContinue)
+    } else {
+        @()
+    }
+    $intermediatePriSummary = if ($intermediatePriFiles.Count -gt 0) {
+        ($intermediatePriFiles | ForEach-Object { $_.FullName }) -join '; '
+    } else {
+        'none found'
+    }
+    throw "Published WinUI output is missing its PRI resource index. Intermediate PRI files: $intermediatePriSummary"
+}
+Write-Host ("Published WinUI PRI resource index(es): " + (($publishedPriFiles | ForEach-Object { $_.Name }) -join ', '))
+
 $compiler = $env:INNO_SETUP_COMPILER
 if ([string]::IsNullOrWhiteSpace($compiler)) {
     $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue

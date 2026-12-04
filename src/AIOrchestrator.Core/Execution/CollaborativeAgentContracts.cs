@@ -30,6 +30,15 @@ public sealed record ImplementationProposal(
 /// One ephemeral result from a bounded local collaboration run. Content is not persisted
 /// or operationally logged; callers own the in-memory session lifetime.
 /// </summary>
+/// <summary>Explains the local metadata-based model choice for one collaboration role.</summary>
+public sealed record CollaborativeAgentModelAssignment(
+    CollaborativeAgentRole Role,
+    string ModelId,
+    string Reason,
+    long? ParameterCount = null,
+    int? ContextWindowTokens = null,
+    bool IsLoaded = false);
+
 public sealed record CollaborativeAgentTurn(
     Guid SessionId,
     int Sequence,
@@ -38,4 +47,5 @@ public sealed record CollaborativeAgentTurn(
     string Output,
     DateTimeOffset StartedAt,
     DateTimeOffset CompletedAt,
-    ImplementationProposal? Proposal = null);
+    ImplementationProposal? Proposal = null,
+    string? ModelSelectionReason = null);
