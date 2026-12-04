@@ -54,9 +54,11 @@ public sealed partial class MainWindow : Window
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        StartupDiagnostics.Write("NavigationView Loaded event received.");
         await InitializeRuntimeAsync();
         if (!File.Exists(SetupDismissedMarkerPath))
             SelectNavigationItem("setup");
+        StartupDiagnostics.Write("Main window startup initialization event completed.");
     }
 
     private async Task InitializeRuntimeAsync()
