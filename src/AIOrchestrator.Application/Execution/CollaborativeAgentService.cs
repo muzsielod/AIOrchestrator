@@ -103,7 +103,7 @@ public sealed class CollaborativeAgentService
             cancellationToken.ThrowIfCancellationRequested();
             var role = RoleOrder[index];
             var startedAt = _timeProvider.GetUtcNow();
-            var request = BuildRequest(selected.ModelId, role, task, projectContext ?? string.Empty, priorTurns);
+            var request = BuildRequest(selected, role, task, projectContext ?? string.Empty, priorTurns);
             var output = new StringBuilder();
             var roleOutputLimit = role == CollaborativeAgentRole.Implementer
                 ? MaximumImplementerOutputCharacters
@@ -146,7 +146,7 @@ public sealed class CollaborativeAgentService
     }
 
     private static ProviderRequest BuildRequest(
-        string modelId,
+        ModelDescriptor selectedModel,
         CollaborativeAgentRole role,
         string task,
         string projectContext,
@@ -169,15 +169,34 @@ public sealed class CollaborativeAgentService
         });
         if (prompt.Length > MaximumPromptCharacters)
             throw new InvalidOperationException("The shared collaboration prompt exceeded the configured context budget.");
+        var systemPrompt = RoleSystemPrompt(role);
+        var requestedOutputTokens = role == CollaborativeAgentRole.Implementer
+            ? MaximumImplementerOutputTokens
+            : MaximumOutputTokensPerRole;
+        var outputTokenBudget = GetOutputTokenBudget(
+            selectedModel, systemPrompt, prompt, requestedOutputTokens);
+
         return new ProviderRequest(
-            modelId,
-            RoleSystemPrompt(role),
+            selectedModel.ModelId,
+            systemPrompt,
             prompt,
             [],
-            MaxOutputTokens: role == CollaborativeAgentRole.Implementer
-                ? MaximumImplementerOutputTokens
-                : MaximumOutputTokensPerRole,
-            JsonMode: role == CollaborativeAgentRole.Implementer);
+            MaxOutputTokens: outputTokenBudget,
+            JsonMode: role == CollaborativeAgentRole.Implementer,
+            Think: selectedModel.Capabilities.SupportsThinking == true ? false : null);
+    }
+
+    private static int GetOutputTokenBudget(
+        ModelDescriptor model, string systemPrompt, string userPrompt, int requestedTokens)
+    {
+        if (model.Capabilities.ContextWindowTokens is not int contextWindow || contextWindow <= 0)
+            return requestedTokens;
+
+        // Reserve room for the prompt and a small safety margin. Character-based estimation
+        // is deliberately conservative; providers remain responsible for their own tokenization.
+        var estimatedPromptTokens = (systemPrompt.Length + userPrompt.Length + 3) / 4;
+        var availableForOutput = contextWindow - estimatedPromptTokens - 256;
+        return Math.Max(1, Math.Min(requestedTokens, availableForOutput));
     }
 
     private static string RoleSystemPrompt(CollaborativeAgentRole role) => role switch
