@@ -225,9 +225,9 @@ public sealed class CollaborativeAgentService
         ModelDescriptor model,
         int requiredContextTokens)
     {
-        if (model.Capabilities.ContextWindowTokens is int context && context < requiredContextTokens)
+        if (GetEffectiveContextWindowTokens(model) is int context && context < requiredContextTokens)
             throw new InvalidOperationException(
-                $"The selected model '{model.ModelId}' reports a {context:N0}-token context window, but this role needs approximately {requiredContextTokens:N0} tokens. Choose a model with a larger context window.");
+                $"The selected model '{model.ModelId}' reports an active {context:N0}-token context window, but this role needs approximately {requiredContextTokens:N0} tokens. Choose a model with a larger context window.");
         if (role == CollaborativeAgentRole.Implementer &&
             model.Capabilities.SupportsStructuredOutput == false)
             throw new InvalidOperationException(
@@ -248,8 +248,8 @@ public sealed class CollaborativeAgentService
     {
         var eligible = available
             .Where(model =>
-                (model.Capabilities.ContextWindowTokens is null ||
-                 model.Capabilities.ContextWindowTokens >= requiredContextTokens) &&
+                (GetEffectiveContextWindowTokens(model) is not int context ||
+                 context >= requiredContextTokens) &&
                 (role != CollaborativeAgentRole.Implementer ||
                  model.Capabilities.SupportsStructuredOutput != false))
             .ToArray();
@@ -330,6 +330,14 @@ public sealed class CollaborativeAgentService
             model.Capabilities.ContextWindowTokens,
             model.RuntimeMetadata?.IsLoaded == true);
 
+    private static int? GetEffectiveContextWindowTokens(ModelDescriptor model)
+    {
+        if (model.RuntimeMetadata?.IsLoaded == true &&
+            model.RuntimeMetadata.LoadedContextWindowTokens is > 0 and int loadedContext)
+            return loadedContext;
+        return model.Capabilities.ContextWindowTokens;
+    }
+
     private static int EstimateRequiredContextTokens(
         string systemPrompt, string userPrompt, int requestedOutputTokens)
     {
@@ -387,7 +395,7 @@ public sealed class CollaborativeAgentService
     private static int GetOutputTokenBudget(
         ModelDescriptor model, string systemPrompt, string userPrompt, int requestedTokens)
     {
-        if (model.Capabilities.ContextWindowTokens is not int contextWindow || contextWindow <= 0)
+        if (GetEffectiveContextWindowTokens(model) is not int contextWindow || contextWindow <= 0)
             return requestedTokens;
 
         var estimatedPromptTokens = (systemPrompt.Length + userPrompt.Length + 3) / 4;
