@@ -48,6 +48,12 @@ public sealed class GitHubAppConnectionServiceTests
         Assert.DoesNotContain("access-token-secret", result.Account.DisplayName);
         Assert.DoesNotContain("refresh-token-secret", result.Account.SecretReferenceId);
 
+        // A newly constructed service must recover the public client ID from the same
+        // persisted token bundle without requiring the user to paste it again.
+        var restartedService = new GitHubAppConnectionService(accounts, secrets, client);
+        Assert.Equal("public-client-id",
+            await restartedService.GetSavedClientIdAsync(CancellationToken.None));
+
         Assert.Equal(HttpMethod.Post, handler.Requests[0].Method);
         Assert.Equal("/login/device/code", handler.Requests[0].RequestUri!.AbsolutePath);
         var deviceForm = await handler.RequestBodies[0];
