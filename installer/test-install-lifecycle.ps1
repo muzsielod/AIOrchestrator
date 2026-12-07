@@ -274,9 +274,11 @@ function Get-UserDataSnapshot {
         Get-ChildItem -LiteralPath $dataDirectory -File -Recurse -Force |
             Sort-Object -Property FullName |
             ForEach-Object {
-                $relativePath = $_.FullName.Substring($dataDirectory.Length).TrimStart(
+                $separators = [char[]]@(
                     [IO.Path]::DirectorySeparatorChar,
-                    [IO.Path]::AltDirectorySeparatorChar)
+                    [IO.Path]::AltDirectorySeparatorChar
+                )
+                $relativePath = $_.FullName.Substring($dataDirectory.Length).TrimStart($separators)
                 $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
                 '{0}|{1}|{2}' -f $relativePath, $_.Length, $hash
             }
@@ -400,7 +402,34 @@ try {
     Assert-Exists $setupDismissedMarkerPath 'Persisted setup-completion marker after uninstall'
     Assert-UserDataSnapshot -ExpectedSnapshot $userDataSnapshotAfterLaunch -Stage 'uninstall'
     Assert-CredentialCanary 'uninstall'
-    Write-Host 'Per-user install, in-place upgrade, uninstall, shortcut cleanup, SQLite data preservation, and Credential Manager preservation all passed.'
+
+    Write-Host 'Reinstalling version 0.1.1 over the preserved user profile...'
+    Invoke-Installer -Path $upgradeInstaller -Arguments @(
+        '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'
+    )
+    $installedByTest = $true
+    $uninstalledByTest = $false
+    Assert-Exists (Join-Path $installDirectory 'AIOrchestrator.App.exe') 'Reinstalled executable'
+    Assert-RegisteredVersion '0.1.1'
+    Assert-Exists $databasePath 'SQLite application database after reinstall'
+    Assert-Exists $setupDismissedMarkerPath 'Persisted setup-completion marker after reinstall'
+    Assert-UserDataSnapshot -ExpectedSnapshot $userDataSnapshotAfterLaunch -Stage 'reinstall'
+    Assert-CredentialCanary 'reinstall'
+
+    Write-Host 'Removing the reinstalled application files while retaining the user profile...'
+    Invoke-Installer -Path (Join-Path $installDirectory 'unins000.exe') -Arguments @(
+        '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+    )
+    $uninstalledByTest = $true
+    if (Test-Path -LiteralPath (Join-Path $installDirectory 'AIOrchestrator.App.exe')) {
+        throw 'The reinstalled application executable remained after uninstall.'
+    }
+    Assert-Exists $databasePath 'SQLite application database after final uninstall'
+    Assert-Exists $setupDismissedMarkerPath 'Persisted setup-completion marker after final uninstall'
+    Assert-UserDataSnapshot -ExpectedSnapshot $userDataSnapshotAfterLaunch -Stage 'final uninstall'
+    Assert-CredentialCanary 'final uninstall'
+
+    Write-Host 'Per-user install, in-place upgrade, uninstall, reinstall, shortcut cleanup, SQLite data preservation, and Credential Manager preservation all passed.'
 }
 finally {
     if ($installedByTest -and -not $uninstalledByTest) {
