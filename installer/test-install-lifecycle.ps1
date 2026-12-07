@@ -12,14 +12,136 @@ $installDirectory = Join-Path $env:LOCALAPPDATA 'Programs\AIOrchestrator'
 $startMenuShortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\AI Orchestrator.lnk'
 $desktopShortcut = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)) 'AI Orchestrator.lnk'
 $dataDirectory = Join-Path $env:LOCALAPPDATA 'AIOrchestrator'
+$databasePath = Join-Path $dataDirectory 'orchestrator.db'
+$setupDismissedMarkerPath = Join-Path $dataDirectory 'SetupWizardDismissed.v1'
 $canaryPath = Join-Path $dataDirectory ('release-validation-' + [Guid]::NewGuid().ToString('N') + '.txt')
 $createdDataDirectory = -not (Test-Path -LiteralPath $dataDirectory)
+$createdSetupMarker = -not (Test-Path -LiteralPath $setupDismissedMarkerPath)
+$credentialCanaryTarget = 'AIOrchestrator/' + [Guid]::NewGuid().ToString('N')
+$credentialCanarySecret = 'installer-validation-' + [Guid]::NewGuid().ToString('N')
+$credentialCanaryCreated = $false
+$userDataSnapshotAfterLaunch = $null
 $uninstallRoot = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
 $baseInstaller = Join-Path $installerDirectory 'AIOrchestrator-Setup-0.1.0.exe'
 $upgradeInstaller = Join-Path $installerDirectory 'AIOrchestrator-Setup-0.1.1.exe'
 $installerScript = Join-Path $PSScriptRoot 'AIOrchestrator.iss'
 $installedByTest = $false
 $uninstalledByTest = $false
+
+if (-not ('AIOrchestratorInstallerCredentialCanary' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class AIOrchestratorInstallerCredentialCanary
+{
+    private const uint GenericCredential = 1;
+    private const uint PersistLocalMachine = 2;
+    private const int NotFound = 1168;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeFileTime
+    {
+        public uint Low;
+        public uint High;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct NativeCredential
+    {
+        public uint Flags;
+        public uint Type;
+        [MarshalAs(UnmanagedType.LPWStr)] public string TargetName;
+        [MarshalAs(UnmanagedType.LPWStr)] public string Comment;
+        public NativeFileTime LastWritten;
+        public uint CredentialBlobSize;
+        public IntPtr CredentialBlob;
+        public uint Persist;
+        public uint AttributeCount;
+        public IntPtr Attributes;
+        [MarshalAs(UnmanagedType.LPWStr)] public string TargetAlias;
+        [MarshalAs(UnmanagedType.LPWStr)] public string UserName;
+    }
+
+    [DllImport("advapi32.dll", EntryPoint = "CredWriteW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CredWrite(ref NativeCredential credential, uint flags);
+
+    [DllImport("advapi32.dll", EntryPoint = "CredReadW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CredRead(string target, uint type, uint flags, out IntPtr credential);
+
+    [DllImport("advapi32.dll", EntryPoint = "CredDeleteW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CredDelete(string target, uint type, uint flags);
+
+    [DllImport("advapi32.dll", EntryPoint = "CredFree", SetLastError = false)]
+    private static extern void CredFree(IntPtr buffer);
+
+    public static void Write(string target, string secret)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(secret);
+        IntPtr blob = IntPtr.Zero;
+        try
+        {
+            blob = Marshal.AllocHGlobal(bytes.Length);
+            Marshal.Copy(bytes, 0, blob, bytes.Length);
+            var credential = new NativeCredential
+            {
+                Type = GenericCredential,
+                TargetName = target,
+                Comment = "AI Orchestrator installer lifecycle preservation canary",
+                CredentialBlobSize = (uint)bytes.Length,
+                CredentialBlob = blob,
+                Persist = PersistLocalMachine,
+                UserName = "installer-lifecycle-test"
+            };
+            if (!CredWrite(ref credential, 0))
+                throw new Win32Exception(Marshal.GetLastWin32Error(),
+                    "Could not create the Windows Credential Manager preservation canary.");
+        }
+        finally
+        {
+            Array.Clear(bytes, 0, bytes.Length);
+            if (blob != IntPtr.Zero)
+            {
+                for (int index = 0; index < bytes.Length; index++)
+                    Marshal.WriteByte(blob, index, 0);
+                Marshal.FreeHGlobal(blob);
+            }
+        }
+    }
+
+    public static bool Exists(string target)
+    {
+        if (!CredRead(target, GenericCredential, 0, out IntPtr credential))
+        {
+            int error = Marshal.GetLastWin32Error();
+            if (error == NotFound)
+                return false;
+            throw new Win32Exception(error,
+                "Could not inspect the Windows Credential Manager preservation canary.");
+        }
+
+        CredFree(credential);
+        return true;
+    }
+
+    public static void Delete(string target)
+    {
+        if (CredDelete(target, GenericCredential, 0))
+            return;
+
+        int error = Marshal.GetLastWin32Error();
+        if (error != NotFound)
+            throw new Win32Exception(error,
+                "Could not remove the Windows Credential Manager preservation canary.");
+    }
+}
+'@
+}
 
 function Get-ProductRegistration {
     if (-not (Test-Path -LiteralPath $uninstallRoot)) { return $null }
@@ -136,6 +258,44 @@ function Assert-Exists([string] $Path, [string] $Description) {
     if (-not (Test-Path -LiteralPath $Path)) { throw "$Description was not created: $Path" }
 }
 
+function Assert-CredentialCanary([string] $Stage) {
+    if (-not [AIOrchestratorInstallerCredentialCanary]::Exists($credentialCanaryTarget)) {
+        throw "The Windows Credential Manager canary was lost during $Stage."
+    }
+    Write-Host "Windows Credential Manager canary survived $Stage."
+}
+
+function Get-UserDataSnapshot {
+    if (-not (Test-Path -LiteralPath $dataDirectory)) {
+        return ''
+    }
+
+    $records = @(
+        Get-ChildItem -LiteralPath $dataDirectory -File -Recurse -Force |
+            Sort-Object -Property FullName |
+            ForEach-Object {
+                $relativePath = $_.FullName.Substring($dataDirectory.Length).TrimStart(
+                    [IO.Path]::DirectorySeparatorChar,
+                    [IO.Path]::AltDirectorySeparatorChar)
+                $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+                '{0}|{1}|{2}' -f $relativePath, $_.Length, $hash
+            }
+    )
+    return $records -join "`n"
+}
+
+function Assert-UserDataSnapshot([string] $ExpectedSnapshot, [string] $Stage) {
+    $actualSnapshot = Get-UserDataSnapshot
+    if ($actualSnapshot -cne $ExpectedSnapshot) {
+        $expectedLines = @($ExpectedSnapshot -split "`n" | Where-Object { $_ })
+        $actualLines = @($actualSnapshot -split "`n" | Where-Object { $_ })
+        $differences = @(Compare-Object -ReferenceObject $expectedLines -DifferenceObject $actualLines)
+        $detail = ($differences | Select-Object -First 10 | Out-String).Trim()
+        throw "The application data directory changed during $Stage. Difference: $detail"
+    }
+    Write-Host "SQLite database, setup marker, and all application data files survived $Stage unchanged."
+}
+
 if (-not (Test-Path -LiteralPath (Join-Path $publishDirectory 'AIOrchestrator.App.exe') -PathType Leaf)) {
     throw "Published application executable is missing: $publishDirectory"
 }
@@ -168,10 +328,16 @@ if ([string]::IsNullOrWhiteSpace($compiler) -or -not (Test-Path -LiteralPath $co
     throw 'Inno Setup 6 compiler not found. Install it or set INNO_SETUP_COMPILER to the full ISCC.exe path.'
 }
 
-New-Item -ItemType Directory -Path $dataDirectory -Force | Out-Null
-Set-Content -LiteralPath $canaryPath -Value 'must-survive-upgrade-and-uninstall' -Encoding ascii
-
 try {
+    New-Item -ItemType Directory -Path $dataDirectory -Force | Out-Null
+    Set-Content -LiteralPath $canaryPath -Value 'must-survive-upgrade-and-uninstall' -Encoding ascii
+    if ($createdSetupMarker) {
+        Set-Content -LiteralPath $setupDismissedMarkerPath -Value 'installer-upgrade-validation' -Encoding ascii
+    }
+
+    [AIOrchestratorInstallerCredentialCanary]::Write($credentialCanaryTarget, $credentialCanarySecret)
+    $credentialCanaryCreated = $true
+
     Write-Host 'Installing version 0.1.0 per-user...'
     $installedByTest = $true
     Invoke-Installer -Path $baseInstaller -Arguments @(
@@ -189,7 +355,11 @@ try {
     Assert-Exists $startMenuShortcut 'Start Menu shortcut'
     Assert-Exists $desktopShortcut 'Optional desktop shortcut'
     Assert-RegisteredVersion '0.1.0'
+    Assert-CredentialCanary 'initial installation'
+    Assert-Exists $setupDismissedMarkerPath 'Persisted setup-completion marker'
     Test-InstalledApplicationLaunch (Join-Path $installDirectory 'AIOrchestrator.App.exe')
+    Assert-Exists $databasePath 'SQLite application database after first launch'
+    $userDataSnapshotAfterLaunch = Get-UserDataSnapshot
 
     Write-Host 'Compiling version 0.1.1 for the in-place upgrade check...'
     & $compiler '/DAppVersion=0.1.1' "/DPublishDir=$publishDirectory" $installerScript
@@ -203,6 +373,10 @@ try {
     Assert-Exists (Join-Path $installDirectory 'AIOrchestrator.App.exe') 'Upgraded executable'
     Assert-RegisteredVersion '0.1.1'
     Assert-Exists $canaryPath 'User data canary after in-place upgrade'
+    Assert-Exists $databasePath 'SQLite application database after in-place upgrade'
+    Assert-Exists $setupDismissedMarkerPath 'Persisted setup-completion marker after in-place upgrade'
+    Assert-UserDataSnapshot -ExpectedSnapshot $userDataSnapshotAfterLaunch -Stage 'the in-place upgrade'
+    Assert-CredentialCanary 'the in-place upgrade'
 
     Write-Host 'Uninstalling the upgraded per-user installation...'
     Invoke-Installer -Path (Join-Path $installDirectory 'unins000.exe') -Arguments @(
@@ -222,7 +396,11 @@ try {
         throw 'The desktop shortcut remained after uninstall.'
     }
     Assert-Exists $canaryPath 'User data canary after uninstall'
-    Write-Host 'Per-user install, in-place upgrade, uninstall, shortcut cleanup, and user-data preservation all passed.'
+    Assert-Exists $databasePath 'SQLite application database after uninstall'
+    Assert-Exists $setupDismissedMarkerPath 'Persisted setup-completion marker after uninstall'
+    Assert-UserDataSnapshot -ExpectedSnapshot $userDataSnapshotAfterLaunch -Stage 'uninstall'
+    Assert-CredentialCanary 'uninstall'
+    Write-Host 'Per-user install, in-place upgrade, uninstall, shortcut cleanup, SQLite data preservation, and Credential Manager preservation all passed.'
 }
 finally {
     if ($installedByTest -and -not $uninstalledByTest) {
@@ -236,6 +414,16 @@ finally {
                 Write-Warning "Best-effort cleanup could not uninstall the test installation: $_"
             }
         }
+    }
+    if ($credentialCanaryCreated) {
+        try {
+            [AIOrchestratorInstallerCredentialCanary]::Delete($credentialCanaryTarget)
+        } catch {
+            Write-Warning "Best-effort cleanup could not remove the Credential Manager test canary: $_"
+        }
+    }
+    if ($createdSetupMarker -and (Test-Path -LiteralPath $setupDismissedMarkerPath)) {
+        Remove-Item -LiteralPath $setupDismissedMarkerPath -Force
     }
     if (Test-Path -LiteralPath $canaryPath) { Remove-Item -LiteralPath $canaryPath -Force }
     if ($createdDataDirectory -and (Test-Path -LiteralPath $dataDirectory) -and
