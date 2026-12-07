@@ -91,6 +91,40 @@ public sealed class GitHubAppConnectionService
             account.AuthenticationKind == ProviderAuthKind.OAuthDeviceCode);
     }
 
+    /// <summary>
+    /// Returns the public GitHub App client ID from the saved token bundle so the UI can
+    /// repopulate its configuration field after an application restart or upgrade.
+    /// Access and refresh tokens are never returned by this method.
+    /// </summary>
+    public async Task<string?> GetSavedClientIdAsync(CancellationToken cancellationToken)
+    {
+        var account = await GetConnectedAccountAsync(cancellationToken).ConfigureAwait(false);
+        if (account is null)
+            return null;
+
+        var serialized = await _secrets.RetrieveAsync(account.SecretReferenceId, cancellationToken)
+            .ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(serialized))
+            return null;
+
+        GitHubAppUserCredential? credential;
+        try
+        {
+            credential = JsonSerializer.Deserialize<GitHubAppUserCredential>(serialized);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        var clientId = credential?.ClientId;
+        return !string.IsNullOrWhiteSpace(clientId) &&
+               clientId.Length <= 256 &&
+               clientId.All(ch => !char.IsControl(ch) && !char.IsWhiteSpace(ch))
+            ? clientId
+            : null;
+    }
+
     public async Task DisconnectAsync(CancellationToken cancellationToken)
     {
         var account = await GetConnectedAccountAsync(cancellationToken).ConfigureAwait(false);

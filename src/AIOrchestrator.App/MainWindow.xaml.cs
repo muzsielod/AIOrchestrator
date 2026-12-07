@@ -2342,6 +2342,13 @@ public sealed partial class MainWindow : Window
 
         try
         {
+            var savedClientId = await _runtime.GitHubAppConnection.GetSavedClientIdAsync(CancellationToken.None);
+            if (!string.IsNullOrWhiteSpace(savedClientId) &&
+                string.IsNullOrWhiteSpace(GitHubAppClientIdBox.Text))
+            {
+                GitHubAppClientIdBox.Text = savedClientId;
+            }
+
             var account = await _runtime.GitHubAppConnection.GetConnectedAccountAsync(CancellationToken.None);
             var connected = account is not null;
             DisconnectGitHubAppButton.IsEnabled = connected;
