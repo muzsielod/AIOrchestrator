@@ -294,9 +294,19 @@ public sealed class ProjectTaskOrchestrationService
                 $"Dispatching {ready.Length} independent work package(s) in parallel."));
 
             using var waveCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var jobs = ready.Select(async task =>
+            // Assign all models before starting asynchronous work. Wrap when there are
+            // fewer eligible models than work packages; never index past the worker pool.
+            var assignments = ready.Select(task =>
             {
-                var assignedModel = workerModels[workerSequence++];
+                var model = workerModels[workerSequence % workerModels.Count];
+                workerSequence++;
+                return (Task: task, Model: model);
+            }).ToArray();
+
+            var jobs = assignments.Select(async assignment =>
+            {
+                var task = assignment.Task;
+                var assignedModel = assignment.Model;
                 try
                 {
                     progress?.Report(new("worker-started",
