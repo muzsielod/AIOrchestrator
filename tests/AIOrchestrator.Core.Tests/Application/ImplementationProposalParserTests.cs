@@ -149,14 +149,14 @@ public sealed class ImplementationProposalParserTests
     }
 
     [Fact]
-    public void RejectsAggregateContentAboveTenThousandCharacters()
+    public void RejectsAggregateContentAboveSixtyThousandCharacters()
     {
+        var extraEdits = string.Join(",",
+            Enumerable.Range(0, 16).Select(index =>
+                EditJson($"src/Extra{index}.cs", new string('x', 4_000))));
         var content = ValidJson.Replace(
             "\"edits\": [",
-            "\"edits\": [" +
-            EditJson("src/A.cs", new string('a', 3_500)) + "," +
-            EditJson("src/B.cs", new string('b', 3_500)) + "," +
-            EditJson("src/C.cs", new string('c', 3_001)) + ",",
+            "\"edits\": [" + extraEdits + ",",
             StringComparison.Ordinal);
 
         Assert.Throws<ImplementationProposalFormatException>(() =>
