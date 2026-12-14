@@ -254,7 +254,7 @@ public sealed class ProjectTaskOrchestrationService
                 $"Preparing a task plan with {plannerModel.ProviderId}/{plannerModel.ModelId}."));
             var raw = await _gateway.ExecuteProviderAsync(
                 plannerModel,
-                ProviderEnvelopeSystemPrompt,
+                ProviderEnvelopeSystemPrompt + Environment.NewLine + PlanOnlyInstructions,
                 BuildProviderPlannerPrompt(userRequest, projectContext ?? string.Empty),
                 MaximumPlannerOutputTokens,
                 cancellationToken).ConfigureAwait(false);
@@ -389,8 +389,8 @@ public sealed class ProjectTaskOrchestrationService
 
         var raw = await _gateway.ExecuteProviderAsync(
             model,
-            ProviderEnvelopeSystemPrompt,
-            BuildWorkerPrompt(payload),
+            ProviderEnvelopeSystemPrompt + Environment.NewLine + WorkerInstructions,
+            payload,
             MaximumWorkerOutputTokens,
             cancellationToken).ConfigureAwait(false);
         var proposal = ImplementationProposalParser.Parse(raw);
@@ -469,6 +469,4 @@ public sealed class ProjectTaskOrchestrationService
         "Return the task plan JSON directly, without the ChatTaskService message envelope." +
         Environment.NewLine + JsonSerializer.Serialize(new { userRequest, projectContext });
 
-    private static string BuildWorkerPrompt(string payload) =>
-        WorkerInstructions + Environment.NewLine + Environment.NewLine + payload;
 }
