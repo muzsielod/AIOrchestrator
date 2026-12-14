@@ -547,14 +547,14 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            var remainingText = quota.RemainingRequests?.ToString("N0", CultureInfo.InvariantCulture) ?? "unlimited / not reported";
+            var remainingText = quota.RemainingRequests?.ToString("N0", CultureInfo.InvariantCulture) ?? "not reported (sending blocked)";
             var entitlementText = quota.EntitlementRequests?.ToString("N0", CultureInfo.InvariantCulture) ?? "unknown";
             var usedText = quota.UsedRequests?.ToString("N0", CultureInfo.InvariantCulture) ?? "unknown";
             CopilotChatQuotaText.Text =
                 $"Quota type: {quota.QuotaType}. Included: {entitlementText}; used: {usedText}; remaining: {remainingText}. " +
                 $"Reset: {quota.ResetDate?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) ?? "not reported"}. " +
                 "This quota snapshot does not report the additional-usage budget.";
-            _copilotChatQuotaAvailable = quota.RemainingRequests is null or > 0;
+            _copilotChatQuotaAvailable = quota.RemainingRequests is > 0;
             UpdateCopilotChatSendAvailability();
         }
         catch (Exception exception)
