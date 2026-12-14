@@ -15,7 +15,7 @@ public sealed partial class GitHubLocalWorkspaceService
 {
     private const int MaximumAppliedFileCharacters = 4_000;
     private const int MaximumAppliedFileBytes = 12 * 1024;
-    private const int MaximumAppliedTotalBytes = 32 * 1024;
+    private const int MaximumAppliedTotalBytes = 256 * 1024;
     private static readonly UTF8Encoding StrictWorkspaceUtf8 = new(false, true);
 
     public async Task<WorkspaceEditApplicationResult> ApplyConsumedWorkspaceEditPlanAsync(
