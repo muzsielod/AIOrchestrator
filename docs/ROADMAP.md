@@ -37,6 +37,8 @@
 - [x] Local text attachment ingestion policy and untrusted-content framing.
 - [x] WinUI local file picker, attachment preview, removal, and protected-checkpoint disclosure.
 
+- [ ] Free account-based provider integrations: Copilot SDK inference only after authoritative free-entitlement/quota/no-overage checks; Antigravity official CLI proof of concept; research/eligibility gates for Codex, Claude Code, Perplexity, Le Chat, Qwen, Kimi, Z.ai, Meta AI and Duck.ai. No hidden consumer-web automation; no API-provider expansion in this milestone. See [docs/FREE-ACCOUNT-PROVIDER-INTEGRATION.md](FREE-ACCOUNT-PROVIDER-INTEGRATION.md).
+
 ## Phase 3 — Free-first orchestration
 - [x] Cost classification and FreeOnly enforcement.
 - [x] Durable wait queue and supervised periodic worker foundation.
