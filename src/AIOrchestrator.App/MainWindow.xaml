@@ -301,6 +301,8 @@
                                                   Unchecked="OnCopilotZeroBudgetChanged" />
                                         <TextBlock Text="This confirmation is session-only and resets when AI Orchestrator closes. Both the Free-plan status and the $0 budget are user-attested; the SDK does not expose either as verified account settings. Do not send messages until you have checked both in GitHub billing."
                                                    TextWrapping="Wrap" Opacity="0.75" />
+                                        <TextBlock Text="Copilot chat history is retained by the SDK only for this active chat session. AI Orchestrator requests deletion of the SDK session when the app closes; a cleanup failure is recorded in the local startup log."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
                                     </StackPanel>
                                 </Border>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
