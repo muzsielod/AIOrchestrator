@@ -174,6 +174,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public GoogleCloudGeminiProjectVerificationService GeminiProjectVerification { get; }
     public IOperationalLogger OperationalLogger { get; }
     public GitHubCopilotQuotaReader CopilotQuota { get; } = new();
+    public GitHubCopilotChatService CopilotChat { get; } = new();
 
     public static OrchestratorRuntime CreateForCurrentUser(
         string? dataDirectory = null, Uri? ollamaEndpoint = null,
@@ -296,10 +297,13 @@ public sealed class OrchestratorRuntime : IDisposable
                     operationalLogger, waitWorkerInterval, waitWorkerBatchSize);
             }
     
-            var copilotConnection = string.IsNullOrWhiteSpace(copilotCliExecutablePath)
+            var resolvedCopilotCliPath = string.IsNullOrWhiteSpace(copilotCliExecutablePath)
+                ? GitHubCopilotCliAuthenticator.TryFindExecutable()
+                : copilotCliExecutablePath;
+            var copilotConnection = string.IsNullOrWhiteSpace(resolvedCopilotCliPath)
                 ? null
                 : new ProviderAccountConnectionService(accounts,
-                    new GitHubCopilotCliAuthenticator(copilotCliExecutablePath));
+                    new GitHubCopilotCliAuthenticator(resolvedCopilotCliPath));
             var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
                 new SqliteAuditEventStore(database), database, localDataBackups, waitingTasks, checkpoints, resumeExecutions,
                 resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
@@ -336,6 +340,7 @@ public sealed class OrchestratorRuntime : IDisposable
         {
             if (WaitResumeWorker is not null)
                 await WaitResumeWorker.DisposeAsync().ConfigureAwait(false);
+            await CopilotChat.DisposeAsync().ConfigureAwait(false);
             Ollama.Dispose();
             OpenRouterProvider.Dispose();
             _googleCloudOAuth.Dispose();
