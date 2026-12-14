@@ -162,7 +162,13 @@ public sealed class ProjectTaskOrchestrationService
 
     private const string WorkerInstructions = """
         You are an implementation worker assigned exactly one work package.
-        Return a single JSON file-edit proposal using this schema:
+        Your entire response MUST use the host's outer JSON message envelope:
+        {"type":"message","text":"the file-edit proposal JSON document as a string"}.
+        The outer object must contain exactly the type and text properties. The text value must contain
+        exactly one JSON document matching the file-edit proposal schema below. Do not return the proposal
+        object at the outermost level. Do not put Markdown fences, explanations, or extra text inside text.
+        The host extracts text and validates the inner proposal separately.
+        The inner file-edit proposal schema is:
         {
           "schemaVersion": 1,
           "summary": "brief summary",
