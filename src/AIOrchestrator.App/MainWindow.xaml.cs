@@ -40,6 +40,9 @@ public sealed partial class MainWindow : Window
     private bool _loadingGitHubDirectory;
     private bool _setupRefreshInProgress;
     private CancellationTokenSource? _ollamaPullCancellation;
+    private CancellationTokenSource? _copilotChatConnectCancellation;
+    private bool _copilotChatBusy;
+    private bool _copilotChatQuotaAvailable;
 
     private static string SetupDismissedMarkerPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -87,6 +90,7 @@ public sealed partial class MainWindow : Window
         _githubWorkspaceCancellation?.Cancel();
         _githubTestCancellation?.Cancel();
         _ollamaPullCancellation?.Cancel();
+        _copilotChatConnectCancellation?.Cancel();
         if (_runtime is not null)
             await _runtime.DisposeAsync();
     }
@@ -99,6 +103,7 @@ public sealed partial class MainWindow : Window
         OverviewPanel.Visibility = tag == "overview" ? Visibility.Visible : Visibility.Collapsed;
         SetupPanel.Visibility = tag == "setup" ? Visibility.Visible : Visibility.Collapsed;
         ChatPanel.Visibility = tag == "chat" ? Visibility.Visible : Visibility.Collapsed;
+        CopilotChatPanel.Visibility = tag == "copilot" ? Visibility.Visible : Visibility.Collapsed;
         ApprovalsPanel.Visibility = tag == "approvals" ? Visibility.Visible : Visibility.Collapsed;
         WaitsPanel.Visibility = tag == "waits" ? Visibility.Visible : Visibility.Collapsed;
         ProvidersPanel.Visibility = tag == "providers" ? Visibility.Visible : Visibility.Collapsed;
@@ -108,6 +113,7 @@ public sealed partial class MainWindow : Window
 
         if (tag == "setup") _ = RefreshSetupStatusAsync();
         if (tag == "chat") _ = RefreshChatModelsAsync();
+        if (tag == "copilot") _ = RefreshCopilotChatStatusAsync();
         if (tag == "approvals") _ = RefreshApprovalsAsync();
         if (tag == "waits") _ = RefreshWaitsAsync();
         if (tag == "audit") _ = RefreshAuditAsync();
@@ -419,6 +425,247 @@ public sealed partial class MainWindow : Window
         }
 
         await RefreshSetupStatusAsync();
+    }
+
+    private async void OnCopilotChatConnectClick(object sender, RoutedEventArgs e) =>
+        await ConnectCopilotChatAccountAsync();
+
+    private async Task ConnectCopilotChatAccountAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        if (_runtime.GitHubCopilotAccountConnection is null)
+        {
+            CopilotChatConnectionStatusText.Text =
+                "The official GitHub Copilot CLI was not detected. Install it using GitHub's official instructions, then restart AI Orchestrator.";
+            await OpenSetupWebsiteAsync(
+                "https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli",
+                "GitHub Copilot CLI");
+            return;
+        }
+
+        ConnectCopilotChatButton.IsEnabled = false;
+        _copilotChatConnectCancellation?.Dispose();
+        _copilotChatConnectCancellation = new CancellationTokenSource();
+        CopilotChatConnectionStatusText.Text =
+            "Starting the official GitHub Copilot CLI sign-in. Complete authorization in the browser window opened by GitHub.";
+        try
+        {
+            var progress = new Progress<string>(line =>
+            {
+                if (!_isClosing)
+                    CopilotChatConnectionStatusText.Text = line;
+            });
+            var account = await _runtime.GitHubCopilotAccountConnection.ConnectAsync(
+                ProviderAuthKind.OfficialCli,
+                progress,
+                _copilotChatConnectCancellation.Token);
+            CopilotChatConnectionStatusText.Text =
+                $"Connected: {account.DisplayName}. The official Copilot CLI retains its own sign-in credential; AI Orchestrator stores only a non-secret reference.";
+            await RefreshCopilotChatStatusAsync();
+        }
+        catch (OperationCanceledException) when (_copilotChatConnectCancellation?.IsCancellationRequested == true)
+        {
+            CopilotChatConnectionStatusText.Text = "Copilot sign-in was cancelled. No provider prompt was sent.";
+        }
+        catch (Exception exception)
+        {
+            CopilotChatConnectionStatusText.Text =
+                "Copilot account connection failed. " + FormatGitHubAuthorizationException(exception);
+        }
+        finally
+        {
+            ConnectCopilotChatButton.IsEnabled = true;
+            _copilotChatConnectCancellation?.Dispose();
+            _copilotChatConnectCancellation = null;
+        }
+    }
+
+    private async void OnCopilotChatRefreshClick(object sender, RoutedEventArgs e) =>
+        await RefreshCopilotChatStatusAsync();
+
+    private async Task RefreshCopilotChatStatusAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        RefreshCopilotChatQuotaButton.IsEnabled = false;
+        CopilotChatSendButton.IsEnabled = false;
+        _copilotChatQuotaAvailable = false;
+        try
+        {
+            var accounts = await _runtime.Accounts.GetAllAsync(CancellationToken.None);
+            var account = accounts
+                .Where(item => string.Equals(item.ProviderId, "github-copilot", StringComparison.Ordinal))
+                .OrderByDescending(item => item.UpdatedAt)
+                .FirstOrDefault();
+
+            if (account is null)
+            {
+                CopilotChatConnectionStatusText.Text =
+                    GitHubCopilotCliAuthenticator.TryFindExecutable() is null
+                        ? "GitHub Copilot CLI is not detected. Install it using GitHub's official instructions, then restart this application."
+                        : "No Copilot account is connected. Choose Connect with GitHub Copilot to sign in.";
+                CopilotChatQuotaText.Text = "No quota request was made.";
+                return;
+            }
+
+            if (account.ConnectionState != ProviderConnectionState.Connected)
+            {
+                CopilotChatConnectionStatusText.Text =
+                    $"Saved Copilot account ({account.DisplayName}) is {account.ConnectionState}. Reconnect through the official CLI.";
+                CopilotChatQuotaText.Text = "No inference request was made.";
+                return;
+            }
+
+            CopilotChatConnectionStatusText.Text =
+                $"Connected account: {account.DisplayName}. Account sign-in is confirmed; free entitlement and billing safety are checked separately.";
+            CopilotChatQuotaText.Text = "Reading current Copilot chat allowance…";
+
+            var quota = await _runtime.CopilotChat.ReadQuotaAsync(CancellationToken.None);
+            if (!quota.IsKnown)
+            {
+                CopilotChatQuotaText.Text =
+                    "Quota confidence: Unknown. " + (quota.Diagnostic ?? "No supported chat quota was returned.");
+                return;
+            }
+
+            var remainingText = quota.RemainingRequests?.ToString("N0", CultureInfo.InvariantCulture) ?? "unlimited / not reported";
+            var entitlementText = quota.EntitlementRequests?.ToString("N0", CultureInfo.InvariantCulture) ?? "unknown";
+            var usedText = quota.UsedRequests?.ToString("N0", CultureInfo.InvariantCulture) ?? "unknown";
+            CopilotChatQuotaText.Text =
+                $"Quota type: {quota.QuotaType}. Included: {entitlementText}; used: {usedText}; remaining: {remainingText}. " +
+                $"Reset: {quota.ResetDate?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) ?? "not reported"}. " +
+                "This quota snapshot does not report the additional-usage budget.";
+            _copilotChatQuotaAvailable = quota.RemainingRequests is null or > 0;
+            UpdateCopilotChatSendAvailability();
+        }
+        catch (Exception exception)
+        {
+            CopilotChatQuotaText.Text =
+                "Quota confidence: Unknown. No prompt was sent. " + exception.Message;
+        }
+        finally
+        {
+            RefreshCopilotChatQuotaButton.IsEnabled = true;
+            UpdateCopilotChatSendAvailability();
+        }
+    }
+
+    private void OnCopilotZeroBudgetChanged(object sender, RoutedEventArgs e) =>
+        UpdateCopilotChatSendAvailability();
+
+    private void UpdateCopilotChatSendAvailability()
+    {
+        CopilotChatSendButton.IsEnabled =
+            !_copilotChatBusy &&
+            _copilotChatQuotaAvailable &&
+            CopilotZeroAdditionalUsageCheckBox.IsChecked == true;
+    }
+
+    private async void OnCopilotChatSendClick(object sender, RoutedEventArgs e) =>
+        await SendCopilotChatMessageAsync();
+
+    private async Task SendCopilotChatMessageAsync()
+    {
+        if (_copilotChatBusy) return;
+        var prompt = CopilotChatInput.Text.Trim();
+        if (prompt.Length == 0) return;
+        if (prompt.Length > 12_000)
+        {
+            CopilotChatMessageStatusText.Text = "Keep each Copilot message to 12,000 characters or fewer.";
+            return;
+        }
+        if (CopilotZeroAdditionalUsageCheckBox.IsChecked != true)
+        {
+            CopilotChatMessageStatusText.Text =
+                "Sending is blocked. Verify that GitHub Copilot additional usage is set to $0, then check the confirmation box.";
+            return;
+        }
+        if (!_copilotChatQuotaAvailable)
+        {
+            CopilotChatMessageStatusText.Text =
+                "Sending is blocked because no positive Copilot chat allowance has been confirmed. Refresh the allowance first.";
+            return;
+        }
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        _copilotChatBusy = true;
+        UpdateCopilotChatSendAvailability();
+        CopilotChatInput.IsEnabled = false;
+        RefreshCopilotChatQuotaButton.IsEnabled = false;
+        var sendPrompt = prompt;
+        CopilotChatInput.Text = string.Empty;
+        AddCopilotChatMessage("You", sendPrompt);
+        CopilotChatMessageStatusText.Text = "Sending one message through the official Copilot SDK. No automatic retry or fallback is enabled.";
+        try
+        {
+            var response = await _runtime.CopilotChat.SendFreeOnlyAsync(
+                sendPrompt,
+                additionalUsageBudgetConfirmedZero: true,
+                CancellationToken.None);
+            AddCopilotChatMessage("GitHub Copilot", response);
+            CopilotChatMessageStatusText.Text =
+                "Response received. The SDK used automatic model selection and no tool execution.";
+            await RefreshCopilotChatStatusAsync();
+        }
+        catch (TimeoutException exception)
+        {
+            CopilotChatMessageStatusText.Text =
+                "The response timed out. The request may already have reached GitHub; check the conversation before manually sending again. No automatic retry was made. " +
+                exception.Message;
+        }
+        catch (Exception exception)
+        {
+            CopilotChatMessageStatusText.Text =
+                "Copilot did not complete the message. The dispatch outcome may be uncertain; check the conversation before retrying. No automatic retry or paid fallback was made. " +
+                exception.Message;
+        }
+        finally
+        {
+            _copilotChatBusy = false;
+            CopilotChatInput.IsEnabled = true;
+            RefreshCopilotChatQuotaButton.IsEnabled = true;
+            UpdateCopilotChatSendAvailability();
+        }
+    }
+
+    private void AddCopilotChatMessage(string role, string content)
+    {
+        var stack = new StackPanel { Spacing = 5 };
+        stack.Children.Add(new TextBlock
+        {
+            Text = role,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Opacity = 0.8
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = content,
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true
+        });
+        CopilotChatMessages.Children.Add(new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(255, 38, 41, 48)),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(14),
+            Child = stack
+        });
+        while (CopilotChatMessages.Children.Count > 80)
+            CopilotChatMessages.Children.RemoveAt(0);
+        CopilotChatHistoryScroll.ChangeView(null, CopilotChatHistoryScroll.ExtentHeight, null);
     }
 
     private async void OnRefreshCopilotQuotaClick(object sender, RoutedEventArgs e) =>
