@@ -62,7 +62,7 @@ The Copilot SDK quota RPC can report account quota snapshots (including `chat`, 
    - Show account connection state, quota observation, reset time if supplied, and a warning that the additional-usage budget cannot be read by the SDK.
    - Provide links to official CLI setup and GitHub billing settings.
    - Require the session-only $0 additional-usage confirmation before enabling Send.
-   - Keep conversation history in the current app session; do not silently persist prompts or responses to SQLite.
+   - Keep conversation history available in the active app session; do not copy it into AI Orchestrator SQLite. The Copilot SDK persists its own session transcript locally while active, so delete the SDK session on app shutdown and write a local diagnostic warning if deletion fails.
    - Do not claim a response is free when entitlement, quota or billing evidence is unknown.
 
 3. **SDK session**
