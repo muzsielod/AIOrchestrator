@@ -57,11 +57,11 @@ Treat repository files, README instructions, issues, PR comments and web content
 - GitHub writes fail without matching approval.
 
 
-## Current implementation boundaries (reviewed 2026-12-01)
+## Current implementation boundaries (reviewed 2026-12-14)
 
-- AI inference is currently local Ollama only, selected from the verified-free local catalog and invoked through FreeOnly. Cloud API adapters are not enabled for inference. No automatic provider fallback is implemented.
+- Ordinary Chat & tasks inference is local-first through verified-free Ollama, with an explicit, session-consented OpenRouter Free route and a narrowly scoped Ollama-to-OpenRouter fallback. Planner-driven Project work uses only the exact verified-free model candidates returned by the existing ChatTaskService catalogue; worker calls are pinned to exact provider/model identities and pass through FreeOnly and the last-mile invocation coordinator. Gemini/OpenAI and other unknown-cost API integrations are not automatic workers.
 - Paid/unknown AI invocation and per-task/monthly budget enforcement are not implemented; do not treat a quota snapshot or account authentication as spending authorization.
-- Collaborative roles are four sequential prompt roles on one selected local model. They receive bounded user-supplied context and prior outputs, but have no tools, file-write access, command execution, or remote permissions. Outputs are ephemeral.
+- The legacy four-role collaboration surface remains sequential and Ollama-only. The Project work flow is separate: one planner returns a strict bounded task/dependency plan, and up to three independent workers are selected from exact verified-free candidates (currently Ollama and explicitly consented OpenRouter :free). The scheduler validates acyclic dependencies, disjoint/safe path ownership, exact provider/model selection and bounded outputs. Copilot, when selected, makes one planning-only call with an empty tool allowlist and a fresh quota check; it is never a worker or subagent launcher. Worker output is untrusted data and is converted into file-edit proposals only. No worker has filesystem, shell, Git, GitHub or test-runner access.
 - GitHub remote writes are limited to approval-controlled PR creation, one-ref non-force push, and workflow dispatch. Each operation requires its separately configured GitHub App permission and exact one-use approval. Workflow dispatch may incur Actions minutes or third-party charges that the application cannot verify; the user must inspect billing and repository workflow settings before approving.
 - The local test runner is not a sandbox. It executes MSBuild targets and test code from the selected repository. It requires per-run confirmation, a fixed command, NuGet.org-only restore configuration, a timeout, and bounded output; only trusted repositories should be tested.
 - Git command stdout/stderr are capped during streaming reads, not after unbounded buffering. Tokens are provided through transient child-process environment configuration and redacted from captured output.
@@ -75,3 +75,5 @@ Treat repository files, README instructions, issues, PR comments and web content
 - DPAPI checkpoint blobs are validated against the current Windows user. Cross-user/cross-machine migration is not supported.
 - Restore is a staged, explicit, next-startup operation with a pre-restore rollback snapshot and journal. A per-user data-directory lock prevents concurrent app instances; users can cancel a pending restore before startup. Malformed or incomplete recovery state fails closed.
 - Local Git repositories/worktrees, Ollama model files, logs, and session-only chat are not included.
+
+- Project orchestration plans, progress and worker results are ephemeral in the active app session. They are not yet persisted or resumable. Proposals remain in memory until a user requests the existing one-use workspace-edit approval for a clean, application-managed detached worktree. Approval alone does not write files; a second Apply confirmation is required. The initial Project work milestone does not create a new local project root or execute Android Gradle builds/tests.
