@@ -28,6 +28,52 @@ public sealed class GitHubCopilotCliAuthenticator : IProviderAuthenticator
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
+    public static string? TryFindExecutable()
+    {
+        var candidates = new List<string>();
+        var configured = Environment.GetEnvironmentVariable("COPILOT_CLI_PATH");
+        if (!string.IsNullOrWhiteSpace(configured) && Path.IsPathFullyQualified(configured))
+            candidates.Add(configured);
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            candidates.Add(Path.Combine(localAppData, "Programs", "GitHub Copilot CLI", "copilot.exe"));
+            candidates.Add(Path.Combine(localAppData, "GitHub Copilot CLI", "copilot.exe"));
+            candidates.Add(Path.Combine(localAppData, "Microsoft", "WinGet", "Links", "copilot.exe"));
+        }
+        if (!string.IsNullOrWhiteSpace(programFiles))
+            candidates.Add(Path.Combine(programFiles, "GitHub Copilot CLI", "copilot.exe"));
+
+        var pathValue = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrWhiteSpace(pathValue))
+        {
+            foreach (var directory in pathValue.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                try { candidates.Add(Path.Combine(directory.Trim('"'), "copilot.exe")); }
+                catch (ArgumentException) { }
+                catch (NotSupportedException) { }
+            }
+        }
+
+        foreach (var candidate in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var fullPath = Path.GetFullPath(candidate);
+                if (File.Exists(fullPath))
+                    return fullPath;
+            }
+            catch (Exception exception) when (
+                exception is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException)
+            {
+                // Invalid PATH entries are ignored; discovery never launches or installs anything.
+            }
+        }
+        return null;
+    }
+
     public string ProviderId => "github-copilot";
 
     public IReadOnlyList<ProviderAuthOption> SupportedAuthentication { get; } =
