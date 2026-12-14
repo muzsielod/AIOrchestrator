@@ -31,7 +31,7 @@ public sealed class GitHubCopilotChatService : IAsyncDisposable
         {
             return GitHubCopilotChatQuota.Unknown(
                 "Copilot is not ready. Sign in with the official GitHub Copilot CLI, then refresh. " +
-                SafeDiagnostic(exception));
+                $"SDK diagnostic: {exception.GetType().Name}.");
         }
         finally
         {
@@ -127,14 +127,13 @@ public sealed class GitHubCopilotChatService : IAsyncDisposable
         var result = await client.Rpc.Account.GetQuotaAsync().ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Free chat is reported under "chat". Some account states expose only
-        // "premium_interactions"; treat that as a conservative fallback, never as proof
-        // that additional paid usage is disabled.
-        if (!result.QuotaSnapshots.TryGetValue("chat", out var snapshot) &&
-            !result.QuotaSnapshots.TryGetValue("premium_interactions", out snapshot))
+        // This UI is specifically for Copilot Chat. A premium-interactions
+        // snapshot is not interchangeable with the chat allowance, so fail closed
+        // when GitHub does not return the exact chat quota bucket.
+        if (!result.QuotaSnapshots.TryGetValue("chat", out var snapshot))
         {
             return GitHubCopilotChatQuota.Unknown(
-                "Copilot returned no chat or premium_interactions quota snapshot.");
+                "Copilot did not return the chat quota snapshot.");
         }
 
         var entitlement = Convert.ToInt64(snapshot.EntitlementRequests,
@@ -145,7 +144,7 @@ public sealed class GitHubCopilotChatService : IAsyncDisposable
 
         return new GitHubCopilotChatQuota(
             true,
-            result.QuotaSnapshots.ContainsKey("chat") ? "chat" : "premium_interactions",
+            "chat",
             entitlement,
             used,
             remaining,
