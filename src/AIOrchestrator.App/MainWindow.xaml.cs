@@ -41,6 +41,7 @@ public sealed partial class MainWindow : Window
     private bool _setupRefreshInProgress;
     private CancellationTokenSource? _ollamaPullCancellation;
     private CancellationTokenSource? _copilotChatConnectCancellation;
+    private CancellationTokenSource? _copilotChatRequestCancellation;
     private bool _copilotChatBusy;
     private bool _copilotChatQuotaAvailable;
 
@@ -91,6 +92,7 @@ public sealed partial class MainWindow : Window
         _githubTestCancellation?.Cancel();
         _ollamaPullCancellation?.Cancel();
         _copilotChatConnectCancellation?.Cancel();
+        _copilotChatRequestCancellation?.Cancel();
         if (_runtime is not null)
             await _runtime.DisposeAsync();
     }
@@ -440,6 +442,14 @@ public sealed partial class MainWindow : Window
 
         if (_runtime.GitHubCopilotAccountConnection is null)
         {
+            var cliPath = GitHubCopilotCliAuthenticator.TryFindExecutable();
+            if (cliPath is not null)
+            {
+                CopilotChatConnectionStatusText.Text =
+                    "The Copilot CLI was found after this application initialized. Restart AI Orchestrator to load its sign-in connector.";
+                return;
+            }
+
             CopilotChatConnectionStatusText.Text =
                 "The official GitHub Copilot CLI was not detected. Install it using GitHub's official instructions, then restart AI Orchestrator.";
             await OpenSetupWebsiteAsync(
@@ -609,12 +619,14 @@ public sealed partial class MainWindow : Window
         CopilotChatInput.Text = string.Empty;
         AddCopilotChatMessage("You", sendPrompt);
         CopilotChatMessageStatusText.Text = "Sending one message through the official Copilot SDK. No automatic retry or fallback is enabled.";
+        _copilotChatRequestCancellation?.Dispose();
+        _copilotChatRequestCancellation = new CancellationTokenSource();
         try
         {
             var response = await _runtime.CopilotChat.SendFreeOnlyAsync(
                 sendPrompt,
                 additionalUsageBudgetConfirmedZero: true,
-                CancellationToken.None);
+                _copilotChatRequestCancellation.Token);
             AddCopilotChatMessage("GitHub Copilot", response);
             CopilotChatMessageStatusText.Text =
                 "Response received. The SDK used automatic model selection and no tool execution.";
@@ -638,6 +650,8 @@ public sealed partial class MainWindow : Window
             CopilotChatInput.IsEnabled = true;
             RefreshCopilotChatQuotaButton.IsEnabled = true;
             UpdateCopilotChatSendAvailability();
+            _copilotChatRequestCancellation?.Dispose();
+            _copilotChatRequestCancellation = null;
         }
     }
 
