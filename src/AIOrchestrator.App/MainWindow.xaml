@@ -22,6 +22,9 @@
                 <NavigationViewItem Content="Chat &amp; tasks" Tag="chat">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Message" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Copilot Chat" Tag="copilot">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Message" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Approvals" Tag="approvals">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Accept" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
@@ -261,6 +264,71 @@
                                         <StackPanel x:Name="CollaborativeAgentResults" Spacing="8" />
                                     </StackPanel>
                                 </Border>
+                            </StackPanel>
+
+                            <StackPanel x:Name="CopilotChatPanel" Spacing="16" Visibility="Collapsed">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="GitHub Copilot Chat" FontSize="30" FontWeight="SemiBold" />
+                                    <TextBlock Text="A dedicated chat interface using the official GitHub Copilot SDK and your existing Copilot CLI sign-in. Free-plan automatic model selection only; no shell, file, MCP, or agent tools."
+                                               FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                         Title="Protect against additional usage charges"
+                                         Message="Copilot Chat consumes the monthly AI-credit allowance. Before sending, set your GitHub Copilot additional-usage budget to $0 in GitHub billing. The SDK exposes quota but not that billing-budget setting, so AI Orchestrator cannot verify it automatically." />
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="18">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="Account and free allowance" FontSize="18" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="CopilotChatConnectionStatusText"
+                                                   Text="Checking for the official Copilot CLI and saved account…"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock x:Name="CopilotChatQuotaText"
+                                                   Text="Quota has not been checked."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectCopilotChatButton" Content="Connect with GitHub Copilot"
+                                                    Click="OnCopilotChatConnectClick" />
+                                            <Button x:Name="RefreshCopilotChatQuotaButton" Content="Refresh allowance"
+                                                    Click="OnCopilotChatRefreshClick" />
+                                        </StackPanel>
+                                        <HyperlinkButton Content="Open GitHub billing and additional-usage settings"
+                                                        NavigateUri="https://github.com/settings/billing"
+                                                        HorizontalAlignment="Left" />
+                                        <CheckBox x:Name="CopilotZeroAdditionalUsageCheckBox"
+                                                  Content="I verified that GitHub Copilot additional usage is set to $0"
+                                                  IsChecked="False"
+                                                  Checked="OnCopilotZeroBudgetChanged"
+                                                  Unchecked="OnCopilotZeroBudgetChanged" />
+                                        <TextBlock Text="This confirmation is session-only and resets when AI Orchestrator closes. It is your confirmation, not an automatic billing-setting check. Do not send messages until the $0 budget is saved in GitHub billing."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="14">
+                                    <ScrollViewer x:Name="CopilotChatHistoryScroll" Height="380"
+                                                  VerticalScrollBarVisibility="Auto">
+                                        <StackPanel x:Name="CopilotChatMessages" Spacing="10">
+                                            <TextBlock Text="Connect your Copilot account, verify the $0 additional-usage budget, and send a message to begin."
+                                                       Opacity="0.7" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </Border>
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="CopilotChatInput" Grid.Column="0"
+                                             AcceptsReturn="True" TextWrapping="Wrap"
+                                             MinHeight="64" MaxHeight="160"
+                                             PlaceholderText="Message GitHub Copilot…" />
+                                    <Button x:Name="CopilotChatSendButton" Grid.Column="1"
+                                            Content="Send" Click="OnCopilotChatSendClick"
+                                            VerticalAlignment="Stretch" IsEnabled="False" />
+                                </Grid>
+                                <TextBlock x:Name="CopilotChatMessageStatusText"
+                                           Text="No message has been sent in this session."
+                                           TextWrapping="Wrap" Opacity="0.75" />
                             </StackPanel>
 
                             <StackPanel x:Name="ApprovalsPanel" Spacing="16" Visibility="Collapsed">
