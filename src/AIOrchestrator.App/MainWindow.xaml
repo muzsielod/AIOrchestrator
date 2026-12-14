@@ -295,11 +295,11 @@
                                                         NavigateUri="https://github.com/settings/billing"
                                                         HorizontalAlignment="Left" />
                                         <CheckBox x:Name="CopilotZeroAdditionalUsageCheckBox"
-                                                  Content="I verified that GitHub Copilot additional usage is set to $0"
+                                                  Content="I confirm this is a Copilot Free account and additional usage is set to $0"
                                                   IsChecked="False"
                                                   Checked="OnCopilotZeroBudgetChanged"
                                                   Unchecked="OnCopilotZeroBudgetChanged" />
-                                        <TextBlock Text="This confirmation is session-only and resets when AI Orchestrator closes. It is your confirmation, not an automatic billing-setting check. Do not send messages until the $0 budget is saved in GitHub billing."
+                                        <TextBlock Text="This confirmation is session-only and resets when AI Orchestrator closes. Both the Free-plan status and the $0 budget are user-attested; the SDK does not expose either as verified account settings. Do not send messages until you have checked both in GitHub billing."
                                                    TextWrapping="Wrap" Opacity="0.75" />
                                     </StackPanel>
                                 </Border>
