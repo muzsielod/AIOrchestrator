@@ -103,17 +103,19 @@ public sealed class ImplementationProposalParserTests
     public void AllowsOmittedHashOnlyForCreateEdits()
     {
         var createWithoutHash = ValidJson.Replace(
-            "              \"expectedSha256\": null,\n",
+            "\"expectedSha256\": null,\n",
             string.Empty,
             StringComparison.Ordinal);
+        Assert.DoesNotContain("\"expectedSha256\": null", createWithoutHash);
 
         var proposal = ImplementationProposalParser.Parse(createWithoutHash);
         Assert.Null(proposal.Edits[1].ExpectedSha256);
 
         var replaceWithoutHash = ValidJson.Replace(
-            "              \"expectedSha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\n",
+            "\"expectedSha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\n",
             string.Empty,
             StringComparison.Ordinal);
+        Assert.DoesNotContain("\"expectedSha256\": \"", replaceWithoutHash);
 
         Assert.Throws<ImplementationProposalFormatException>(() =>
             ImplementationProposalParser.Parse(replaceWithoutHash));
