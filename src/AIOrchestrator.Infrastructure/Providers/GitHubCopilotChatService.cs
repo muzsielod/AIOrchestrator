@@ -15,7 +15,9 @@ public sealed class GitHubCopilotChatService : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private CopilotClient? _client;
     private CopilotSession? _session;
-    private bool _disposed;\n\n    public string? LastCleanupWarning { get; private set; }
+    private bool _disposed;
+
+    public string? LastCleanupWarning { get; private set; }
 
     public async Task<GitHubCopilotChatQuota> ReadQuotaAsync(
         CancellationToken cancellationToken = default)
