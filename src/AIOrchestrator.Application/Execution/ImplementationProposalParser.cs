@@ -20,7 +20,8 @@ public static class ImplementationProposalParser
 
         try
         {
-            using var document = JsonDocument.Parse(json, new JsonDocumentOptions
+            var normalizedJson = RemoveSingleJsonCodeFence(json);
+            using var document = JsonDocument.Parse(normalizedJson, new JsonDocumentOptions
             {
                 AllowTrailingCommas = false,
                 CommentHandling = JsonCommentHandling.Disallow,
@@ -47,10 +48,9 @@ public static class ImplementationProposalParser
             var totalContentCharacters = 0;
             foreach (var item in edits.EnumerateArray())
             {
-                EnsureObjectProperties(item, "path", "operation", "expectedSha256", "content");
+                EnsureEditObjectProperties(item);
                 var pathElement = item.GetProperty("path");
                 var operationElement = item.GetProperty("operation");
-                var hashElement = item.GetProperty("expectedSha256");
                 var contentElement = item.GetProperty("content");
                 if (pathElement.ValueKind != JsonValueKind.String ||
                     operationElement.ValueKind != JsonValueKind.String ||
@@ -65,12 +65,16 @@ public static class ImplementationProposalParser
                 if (operation is not ("create" or "replace"))
                     throw InvalidProposal();
 
-                string? expectedHash = hashElement.ValueKind switch
-                {
-                    JsonValueKind.Null => null,
-                    JsonValueKind.String => hashElement.GetString(),
-                    _ => throw InvalidProposal()
-                };
+                // A create operation has no pre-existing file, so an omitted hash is
+                // equivalent to null. A replace operation still requires an exact SHA-256.
+                string? expectedHash = item.TryGetProperty("expectedSha256", out var hashElement)
+                    ? hashElement.ValueKind switch
+                    {
+                        JsonValueKind.Null => null,
+                        JsonValueKind.String => hashElement.GetString(),
+                        _ => throw InvalidProposal()
+                    }
+                    : null;
 
                 if (operation == "create" && expectedHash is not null)
                     throw InvalidProposal();
@@ -106,6 +110,48 @@ public static class ImplementationProposalParser
         {
             throw InvalidProposal();
         }
+    }
+
+    private static string RemoveSingleJsonCodeFence(string json)
+    {
+        var trimmed = json.Trim();
+        if (!trimmed.StartsWith("```", StringComparison.Ordinal))
+            return trimmed;
+
+        if (!trimmed.EndsWith("```", StringComparison.Ordinal))
+            throw InvalidProposal();
+
+        var firstLineEnd = trimmed.IndexOf('\n');
+        if (firstLineEnd < 0)
+            throw InvalidProposal();
+
+        var language = trimmed[3..firstLineEnd].Trim();
+        if (language.Length > 0 && !language.Equals("json", StringComparison.OrdinalIgnoreCase))
+            throw InvalidProposal();
+
+        var payload = trimmed[(firstLineEnd + 1)..^3].Trim();
+        if (payload.Length == 0 || payload.Contains("```", StringComparison.Ordinal))
+            throw InvalidProposal();
+
+        return payload;
+    }
+
+    private static void EnsureEditObjectProperties(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            throw InvalidProposal();
+
+        var required = new HashSet<string>(["path", "operation", "content"], StringComparer.Ordinal);
+        var allowed = new HashSet<string>(["path", "operation", "expectedSha256", "content"], StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var property in element.EnumerateObject())
+        {
+            if (!allowed.Contains(property.Name) || !seen.Add(property.Name))
+                throw InvalidProposal();
+        }
+
+        if (required.Any(property => !seen.Contains(property)))
+            throw InvalidProposal();
     }
 
     private static void EnsureObjectProperties(JsonElement element, params string[] allowedProperties)
