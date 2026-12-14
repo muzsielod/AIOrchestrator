@@ -39,9 +39,9 @@ GitHub documents a monthly AI-credit allowance for Copilot Free and model select
 
 The Copilot SDK quota RPC can report account quota snapshots (including `chat`, `premium_interactions`, and `completions` where available). It does **not** expose the user's additional-usage budget setting. Therefore:
 
-- The user must set the GitHub Copilot additional-usage budget to **$0** in GitHub billing before using this tab.
-- The tab requires an explicit session-only checkbox confirming the user has set that budget to $0. The checkbox resets when the app closes.
-- This is a user attestation, not automatic verification of the GitHub billing setting. Changing the budget in GitHub while the app remains open is not detected.
+- The user must verify that the account is on **Copilot Free** (not a paid Copilot plan) and set the GitHub Copilot additional-usage budget to **$0** in GitHub billing before using this tab.
+- The tab requires an explicit session-only checkbox attesting to both the Free-plan status and the $0 additional-usage budget. The checkbox resets when the app closes.
+- This is a user attestation, not automatic verification of the plan or GitHub billing setting. Changing the plan or budget in GitHub while the app remains open is not detected.
 - The application reads quota before every message and blocks when quota is missing or exhausted. A successful login or positive quota snapshot alone is not proof of a $0 additional-usage budget.
 - Use automatic model selection only; do not allow manual selection of a potentially paid model on the Copilot Free path.
 - If the official SDK authentication/runtime rejects a Copilot Free account or the exact plan entitlement is unclear, the route must remain unavailable. Do not switch to a paid API or attempt hidden web automation as a workaround.
@@ -101,7 +101,7 @@ The Copilot SDK quota RPC can report account quota snapshots (including `chat`, 
 4. Copilot Free uses automatic model selection only.
 5. The SDK session has an explicit empty tool allowlist and no agent/tool execution.
 6. A fresh quota check is performed before every send; missing or exhausted quota blocks the request.
-7. The $0 additional-usage checkbox is required, resets on restart, and is clearly labelled as a user attestation rather than an SDK-verified setting.
+7. The Copilot Free / $0 additional-usage checkbox is required, resets on restart, and is clearly labelled as user attestation rather than SDK-verified account state.
 8. No API billing, paid model, paid fallback, trial activation, overage or automatic purchase is invoked.
 9. Ambiguous dispatch or timeout is never automatically retried.
 10. Existing configuration and credentials survive the app upgrade; Windows installer upgrade lifecycle tests pass.
