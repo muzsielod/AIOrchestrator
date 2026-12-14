@@ -15,7 +15,7 @@ public sealed class GitHubCopilotChatService : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private CopilotClient? _client;
     private CopilotSession? _session;
-    private bool _disposed;
+    private bool _disposed;\n\n    public string? LastCleanupWarning { get; private set; }
 
     public async Task<GitHubCopilotChatQuota> ReadQuotaAsync(
         CancellationToken cancellationToken = default)
@@ -67,13 +67,34 @@ public sealed class GitHubCopilotChatService : IAsyncDisposable
                 throw new InvalidOperationException(
                     quota.Diagnostic ?? "Copilot did not report a positive, finite chat allowance. No prompt was sent.");
 
+            var chatWorkingDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "AIOrchestrator", "CopilotChat");
+            Directory.CreateDirectory(chatWorkingDirectory);
+
             var session = _session ??= await client.CreateSessionAsync(
                 new CreateSessionOptions
                 {
-                    // Copilot Free exposes model selection through automatic selection only.
+                    // Copilot Free supports automatic model selection only.
                     Model = "auto",
-                    // The Copilot SDK must not run tools, shell commands, MCP tools, or agents.
-                    Tools = new SessionToolOptions { AvailableTools = [] }
+                    WorkingDirectory = chatWorkingDirectory,
+                    EnableConfigDiscovery = false,
+                    State = new SessionStateOptions
+                    {
+                        EnableCrossSessionStore = false,
+                        SkipEmbeddingRetrieval = true,
+                        EmbeddingCacheStorage = EmbeddingCacheStorageMode.InMemory,
+                        InfiniteSessions = new InfiniteSessionConfig { Enabled = false },
+                        Memory = new MemoryConfiguration { Enabled = false }
+                    },
+                    // No tools, MCP servers, plug-ins, or agent-provided capabilities.
+                    Tools = new SessionToolOptions { AvailableTools = [] },
+                    Mcp = new SessionMcpOptions
+                    {
+                        Servers = new Dictionary<string, McpServerConfig>(),
+                        OauthTokenStorage = McpOAuthTokenStorageMode.InMemory
+                    },
+                    Plugins = new SessionPluginOptions { Directories = [] }
                 },
                 cancellationToken).ConfigureAwait(false);
 
@@ -176,6 +197,22 @@ public sealed class GitHubCopilotChatService : IAsyncDisposable
             _disposed = true;
             if (_session is not null)
             {
+                if (_client is not null)
+                {
+                    try
+                    {
+                        // Copilot SDK persists transcripts to its own session-state store.
+                        // Delete this app-owned chat session so closing AI Orchestrator does
+                        // not leave an orphaned conversation on disk.
+                        await _client.DeleteSessionAsync(_session.SessionId).ConfigureAwait(false);
+                    }
+                    catch (Exception exception)
+                    {
+                        LastCleanupWarning =
+                            $"Copilot SDK session deletion failed ({exception.GetType().Name}); its local transcript may remain on disk.";
+                    }
+                }
+
                 await _session.DisposeAsync().ConfigureAwait(false);
                 _session = null;
             }
