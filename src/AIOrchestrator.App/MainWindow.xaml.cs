@@ -40,10 +40,13 @@ public sealed partial class MainWindow : Window
     private bool _loadingGitHubDirectory;
     private bool _setupRefreshInProgress;
     private CancellationTokenSource? _ollamaPullCancellation;
-    private CancellationTokenSource? _copilotChatConnectCancellation;
-    private CancellationTokenSource? _copilotChatRequestCancellation;
-    private bool _copilotChatBusy;
-    private bool _copilotChatQuotaAvailable;
+    private CancellationTokenSource? _copilotPlannerConnectCancellation;
+    private CancellationTokenSource? _projectTaskCancellation;
+    private bool _projectTaskBusy;
+    private bool _copilotPlannerQuotaAvailable;
+    private bool _projectTaskBusy;
+    private bool _projectWorkerModelsAvailable;
+    private bool _syncingOpenRouterSessionConsent;
 
     private static string SetupDismissedMarkerPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -74,6 +77,7 @@ public sealed partial class MainWindow : Window
             _runtime.WaitResumeWorker?.Start();
             RefreshBackupPanelState();
             await RefreshChatModelsAsync();
+            await RefreshProjectPlannerModelsAsync();
             await RefreshApprovalsAsync();
             await RefreshGitHubRepositorySelectionAsync();
         }
@@ -91,13 +95,13 @@ public sealed partial class MainWindow : Window
         _githubWorkspaceCancellation?.Cancel();
         _githubTestCancellation?.Cancel();
         _ollamaPullCancellation?.Cancel();
-        _copilotChatConnectCancellation?.Cancel();
-        _copilotChatRequestCancellation?.Cancel();
+        _copilotPlannerConnectCancellation?.Cancel();
+        _projectTaskCancellation?.Cancel();
         if (_runtime is not null)
         {
             await _runtime.DisposeAsync();
-            if (!string.IsNullOrWhiteSpace(_runtime.CopilotChat.LastCleanupWarning))
-                StartupDiagnostics.Write(_runtime.CopilotChat.LastCleanupWarning);
+            if (!string.IsNullOrWhiteSpace(_runtime.CopilotPlanner.LastCleanupWarning))
+                StartupDiagnostics.Write(_runtime.CopilotPlanner.LastCleanupWarning);
         }
     }
 
@@ -109,7 +113,7 @@ public sealed partial class MainWindow : Window
         OverviewPanel.Visibility = tag == "overview" ? Visibility.Visible : Visibility.Collapsed;
         SetupPanel.Visibility = tag == "setup" ? Visibility.Visible : Visibility.Collapsed;
         ChatPanel.Visibility = tag == "chat" ? Visibility.Visible : Visibility.Collapsed;
-        CopilotChatPanel.Visibility = tag == "copilot" ? Visibility.Visible : Visibility.Collapsed;
+        ProjectWorkPanel.Visibility = tag == "project-work" ? Visibility.Visible : Visibility.Collapsed;
         ApprovalsPanel.Visibility = tag == "approvals" ? Visibility.Visible : Visibility.Collapsed;
         WaitsPanel.Visibility = tag == "waits" ? Visibility.Visible : Visibility.Collapsed;
         ProvidersPanel.Visibility = tag == "providers" ? Visibility.Visible : Visibility.Collapsed;
@@ -119,7 +123,14 @@ public sealed partial class MainWindow : Window
 
         if (tag == "setup") _ = RefreshSetupStatusAsync();
         if (tag == "chat") _ = RefreshChatModelsAsync();
-        if (tag == "copilot") _ = RefreshCopilotChatStatusAsync();
+        if (tag == "project-work")
+        {
+            _ = RefreshProjectPlannerModelsAsync();
+            _ = RefreshCopilotPlannerStatusAsync();
+            if (string.IsNullOrWhiteSpace(ProjectTaskContextBox.Text) &&
+                !string.IsNullOrWhiteSpace(CollaborativeAgentContextBox.Text))
+                ProjectTaskContextBox.Text = CollaborativeAgentContextBox.Text;
+        }
         if (tag == "approvals") _ = RefreshApprovalsAsync();
         if (tag == "waits") _ = RefreshWaitsAsync();
         if (tag == "audit") _ = RefreshAuditAsync();
@@ -433,10 +444,10 @@ public sealed partial class MainWindow : Window
         await RefreshSetupStatusAsync();
     }
 
-    private async void OnCopilotChatConnectClick(object sender, RoutedEventArgs e) =>
-        await ConnectCopilotChatAccountAsync();
+    private async void OnCopilotPlannerConnectClick(object sender, RoutedEventArgs e) =>
+        await ConnectCopilotPlannerAccountAsync();
 
-    private async Task ConnectCopilotChatAccountAsync()
+    private async Task ConnectCopilotPlannerAccountAsync()
     {
         if (_runtime is null)
         {
@@ -449,12 +460,12 @@ public sealed partial class MainWindow : Window
             var cliPath = GitHubCopilotCliAuthenticator.TryFindExecutable();
             if (cliPath is not null)
             {
-                CopilotChatConnectionStatusText.Text =
+                CopilotPlannerConnectionStatusText.Text =
                     "The Copilot CLI was found after this application initialized. Restart AI Orchestrator to load its sign-in connector.";
                 return;
             }
 
-            CopilotChatConnectionStatusText.Text =
+            CopilotPlannerConnectionStatusText.Text =
                 "The official GitHub Copilot CLI was not detected. Install it using GitHub's official instructions, then restart AI Orchestrator.";
             await OpenSetupWebsiteAsync(
                 "https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli",
@@ -462,47 +473,47 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        ConnectCopilotChatButton.IsEnabled = false;
-        _copilotChatConnectCancellation?.Dispose();
-        _copilotChatConnectCancellation = new CancellationTokenSource();
-        CopilotChatConnectionStatusText.Text =
+        ConnectCopilotPlannerButton.IsEnabled = false;
+        _copilotPlannerConnectCancellation?.Dispose();
+        _copilotPlannerConnectCancellation = new CancellationTokenSource();
+        CopilotPlannerConnectionStatusText.Text =
             "Starting the official GitHub Copilot CLI sign-in. Complete authorization in the browser window opened by GitHub.";
         try
         {
             var progress = new Progress<string>(line =>
             {
                 if (!_isClosing)
-                    CopilotChatConnectionStatusText.Text = line;
+                    CopilotPlannerConnectionStatusText.Text = line;
             });
             var account = await _runtime.GitHubCopilotAccountConnection.ConnectAsync(
                 ProviderAuthKind.OfficialCli,
                 progress,
-                _copilotChatConnectCancellation.Token);
-            CopilotChatConnectionStatusText.Text =
+                _copilotPlannerConnectCancellation.Token);
+            CopilotPlannerConnectionStatusText.Text =
                 $"Connected: {account.DisplayName}. The official Copilot CLI retains its own sign-in credential; AI Orchestrator stores only a non-secret reference.";
-            await RefreshCopilotChatStatusAsync();
+            await RefreshCopilotPlannerStatusAsync();
         }
-        catch (OperationCanceledException) when (_copilotChatConnectCancellation?.IsCancellationRequested == true)
+        catch (OperationCanceledException) when (_copilotPlannerConnectCancellation?.IsCancellationRequested == true)
         {
-            CopilotChatConnectionStatusText.Text = "Copilot sign-in was cancelled. No provider prompt was sent.";
+            CopilotPlannerConnectionStatusText.Text = "Copilot sign-in was cancelled. No provider prompt was sent.";
         }
         catch (Exception exception)
         {
-            CopilotChatConnectionStatusText.Text =
+            CopilotPlannerConnectionStatusText.Text =
                 "Copilot account connection failed. " + FormatGitHubAuthorizationException(exception);
         }
         finally
         {
-            ConnectCopilotChatButton.IsEnabled = true;
-            _copilotChatConnectCancellation?.Dispose();
-            _copilotChatConnectCancellation = null;
+            ConnectCopilotPlannerButton.IsEnabled = true;
+            _copilotPlannerConnectCancellation?.Dispose();
+            _copilotPlannerConnectCancellation = null;
         }
     }
 
-    private async void OnCopilotChatRefreshClick(object sender, RoutedEventArgs e) =>
-        await RefreshCopilotChatStatusAsync();
+    private async void OnCopilotPlannerRefreshClick(object sender, RoutedEventArgs e) =>
+        await RefreshCopilotPlannerStatusAsync();
 
-    private async Task RefreshCopilotChatStatusAsync()
+    private async Task RefreshCopilotPlannerStatusAsync()
     {
         if (_runtime is null)
         {
@@ -510,9 +521,9 @@ public sealed partial class MainWindow : Window
             if (_runtime is null) return;
         }
 
-        RefreshCopilotChatQuotaButton.IsEnabled = false;
-        CopilotChatSendButton.IsEnabled = false;
-        _copilotChatQuotaAvailable = false;
+        RefreshCopilotPlannerQuotaButton.IsEnabled = false;
+        UpdateProjectTaskAvailability();
+        _copilotPlannerQuotaAvailable = false;
         try
         {
             var accounts = await _runtime.Accounts.GetAllAsync(CancellationToken.None);
@@ -523,30 +534,30 @@ public sealed partial class MainWindow : Window
 
             if (account is null)
             {
-                CopilotChatConnectionStatusText.Text =
+                CopilotPlannerConnectionStatusText.Text =
                     GitHubCopilotCliAuthenticator.TryFindExecutable() is null
                         ? "GitHub Copilot CLI is not detected. Install it using GitHub's official instructions, then restart this application."
                         : "No Copilot account is connected. Choose Connect with GitHub Copilot to sign in.";
-                CopilotChatQuotaText.Text = "No quota request was made.";
+                CopilotPlannerQuotaText.Text = "No quota request was made.";
                 return;
             }
 
             if (account.ConnectionState != ProviderConnectionState.Connected)
             {
-                CopilotChatConnectionStatusText.Text =
+                CopilotPlannerConnectionStatusText.Text =
                     $"Saved Copilot account ({account.DisplayName}) is {account.ConnectionState}. Reconnect through the official CLI.";
-                CopilotChatQuotaText.Text = "No inference request was made.";
+                CopilotPlannerQuotaText.Text = "No inference request was made.";
                 return;
             }
 
-            CopilotChatConnectionStatusText.Text =
+            CopilotPlannerConnectionStatusText.Text =
                 $"Connected account: {account.DisplayName}. Account sign-in is confirmed; free entitlement and billing safety are checked separately.";
-            CopilotChatQuotaText.Text = "Reading current Copilot chat allowance…";
+            CopilotPlannerQuotaText.Text = "Reading current Copilot chat allowance…";
 
-            var quota = await _runtime.CopilotChat.ReadQuotaAsync(CancellationToken.None);
+            var quota = await _runtime.CopilotPlanner.ReadQuotaAsync(CancellationToken.None);
             if (!quota.IsKnown)
             {
-                CopilotChatQuotaText.Text =
+                CopilotPlannerQuotaText.Text =
                     "Quota confidence: Unknown. " + (quota.Diagnostic ?? "No supported chat quota was returned.");
                 return;
             }
@@ -554,136 +565,421 @@ public sealed partial class MainWindow : Window
             var remainingText = quota.RemainingRequests?.ToString("N0", CultureInfo.InvariantCulture) ?? "not reported (sending blocked)";
             var entitlementText = quota.EntitlementRequests?.ToString("N0", CultureInfo.InvariantCulture) ?? "unknown";
             var usedText = quota.UsedRequests?.ToString("N0", CultureInfo.InvariantCulture) ?? "unknown";
-            CopilotChatQuotaText.Text =
+            CopilotPlannerQuotaText.Text =
                 $"Quota type: {quota.QuotaType}. Included: {entitlementText}; used: {usedText}; remaining: {remainingText}. " +
                 $"Reset: {quota.ResetDate?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) ?? "not reported"}. " +
                 "This quota snapshot does not report the additional-usage budget.";
-            _copilotChatQuotaAvailable = quota.RemainingRequests is > 0;
-            UpdateCopilotChatSendAvailability();
+            _copilotPlannerQuotaAvailable = quota.RemainingRequests is > 0;
+            UpdateProjectTaskAvailability();
         }
         catch (Exception exception)
         {
-            CopilotChatQuotaText.Text =
+            CopilotPlannerQuotaText.Text =
                 "Quota confidence: Unknown. No prompt was sent. " + exception.Message;
         }
         finally
         {
-            RefreshCopilotChatQuotaButton.IsEnabled = true;
+            RefreshCopilotPlannerQuotaButton.IsEnabled = true;
             UpdateCopilotChatSendAvailability();
         }
     }
 
-    private void OnCopilotZeroBudgetChanged(object sender, RoutedEventArgs e) =>
+    private void OnCopilotPlannerZeroBudgetChanged(object sender, RoutedEventArgs e) =>
         UpdateCopilotChatSendAvailability();
 
-    private void UpdateCopilotChatSendAvailability()
+    private void OnCopilotPlannerZeroBudgetChanged(object sender, RoutedEventArgs e) =>
+        UpdateProjectTaskAvailability();
+
+    private void OnProjectPlannerModeChanged(object sender, RoutedEventArgs e)
     {
-        CopilotChatSendButton.IsEnabled =
-            !_copilotChatBusy &&
-            _copilotChatQuotaAvailable &&
-            CopilotZeroAdditionalUsageCheckBox.IsChecked == true;
+        var useCopilot = UseCopilotPlannerCheckBox.IsChecked == true;
+        ProjectPlannerModelSelector.IsEnabled = !useCopilot && !_projectTaskBusy;
+        CopilotPlannerZeroBudgetCheckBox.Visibility =
+            useCopilot ? Visibility.Visible : Visibility.Collapsed;
+        UpdateProjectTaskAvailability();
     }
 
-    private async void OnCopilotChatSendClick(object sender, RoutedEventArgs e) =>
-        await SendCopilotChatMessageAsync();
+    private void OnProjectPlannerModelSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        UpdateProjectTaskAvailability();
 
-    private async Task SendCopilotChatMessageAsync()
+    private void UpdateProjectTaskAvailability()
     {
-        if (_copilotChatBusy) return;
-        var prompt = CopilotChatInput.Text.Trim();
-        if (prompt.Length == 0) return;
-        if (prompt.Length > 12_000)
+        var useCopilot = UseCopilotPlannerCheckBox.IsChecked == true;
+        var selectedPlanner = (ProjectPlannerModelSelector.SelectedItem as ComboBoxItem)?.Tag as ModelDescriptor;
+        var plannerReady = useCopilot
+            ? _copilotPlannerQuotaAvailable && CopilotPlannerZeroBudgetCheckBox.IsChecked == true
+            : selectedPlanner is not null;
+        RunProjectTaskButton.IsEnabled =
+            !_projectTaskBusy &&
+            _projectWorkerModelsAvailable &&
+            plannerReady &&
+            _runtime is not null;
+        CancelProjectTaskButton.IsEnabled = _projectTaskBusy;
+    }
+
+    private async Task RefreshProjectPlannerModelsAsync()
+    {
+        if (_runtime is null) return;
+        try
         {
-            CopilotChatMessageStatusText.Text = "Keep each Copilot message to 12,000 characters or fewer.";
+            var selected = (ProjectPlannerModelSelector.SelectedItem as ComboBoxItem)?.Tag as ModelDescriptor;
+            var models = await _runtime.ChatTasks.GetAvailableModelsAsync(CancellationToken.None);
+            _projectWorkerModelsAvailable = models.Count > 0;
+            ProjectPlannerModelSelector.Items.Clear();
+
+            foreach (var model in models)
+            {
+                ProjectPlannerModelSelector.Items.Add(new ComboBoxItem
+                {
+                    Content = model.DisplayName + " · " + model.ProviderId,
+                    Tag = model
+                });
+            }
+
+            var preferred = ProjectPlannerModelSelector.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item =>
+                {
+                    var model = item.Tag as ModelDescriptor;
+                    return model is not null && selected is not null &&
+                        string.Equals(model.ProviderId, selected.ProviderId, StringComparison.Ordinal) &&
+                        string.Equals(model.ModelId, selected.ModelId, StringComparison.Ordinal);
+                });
+            var firstLocal = ProjectPlannerModelSelector.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item =>
+                    string.Equals((item.Tag as ModelDescriptor)?.ProviderId, "ollama-local", StringComparison.Ordinal));
+            ProjectPlannerModelSelector.SelectedItem = preferred ?? firstLocal;
+
+            if (models.Count == 0)
+            {
+                ProjectWorkerPoolText.Text =
+                    "No verified-free worker models are currently eligible. Start Ollama with an installed text model, or explicitly enable an eligible OpenRouter Free-tier account for this session.";
+            }
+            else
+            {
+                var providers = models.Select(model => model.ProviderId)
+                    .Distinct(StringComparer.Ordinal)
+                    .OrderBy(value => value, StringComparer.Ordinal)
+                    .ToArray();
+                var summary = string.Join(", ", models.Take(12)
+                    .Select(model => model.ProviderId + "/" + model.ModelId));
+                ProjectWorkerPoolText.Text =
+                    "Eligible worker pool: " + models.Count + " model(s) across " + providers.Length +
+                    " provider(s): " + summary + (models.Count > 12 ? ", …" : string.Empty) +
+                    ". Up to three independent tasks run concurrently; assignments are provider-balanced.";
+            }
+        }
+        catch (Exception exception)
+        {
+            _projectWorkerModelsAvailable = false;
+            ProjectWorkerPoolText.Text =
+                "Could not read the verified-free worker model catalogue. " + exception.Message;
+        }
+        finally
+        {
+            UpdateProjectTaskAvailability();
+        }
+    }
+
+    private void OnUseLoadedProjectContextClick(object sender, RoutedEventArgs e)
+    {
+        var context = CollaborativeAgentContextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(context))
+        {
+            ProjectTaskStatusText.Text =
+                "No shared worktree context is loaded. Select a detached worktree, enter explicit relative file paths, and load those files in Chat & tasks first.";
             return;
         }
-        if (CopilotZeroAdditionalUsageCheckBox.IsChecked != true)
+
+        if (context.Length > 4_000)
         {
-            CopilotChatMessageStatusText.Text =
-                "Sending is blocked. Verify that GitHub Copilot additional usage is set to $0, then check the confirmation box.";
+            ProjectTaskStatusText.Text =
+                "The loaded project context exceeds the 4,000-character limit. Shorten it before copying.";
             return;
         }
-        if (!_copilotChatQuotaAvailable)
-        {
-            CopilotChatMessageStatusText.Text =
-                "Sending is blocked because no positive Copilot chat allowance has been confirmed. Refresh the allowance first.";
+
+        ProjectTaskContextBox.Text = context;
+        ProjectTaskStatusText.Text =
+            "Copied the explicitly selected, read-only worktree context into this project request.";
+    }
+
+    private async void OnRunProjectTaskClick(object sender, RoutedEventArgs e) =>
+        await RunProjectTaskAsync();
+
+    private void OnCancelProjectTaskClick(object sender, RoutedEventArgs e) =>
+        _projectTaskCancellation?.Cancel();
+
+    private async Task RunProjectTaskAsync()
+    {
+        if (_projectTaskBusy || _chatBusy || _collaborationCancellation is not null)
             return;
-        }
+
         if (_runtime is null)
         {
             await InitializeRuntimeAsync();
             if (_runtime is null) return;
         }
 
-        _copilotChatBusy = true;
-        UpdateCopilotChatSendAvailability();
-        CopilotChatInput.IsEnabled = false;
-        RefreshCopilotChatQuotaButton.IsEnabled = false;
-        var sendPrompt = prompt;
-        CopilotChatInput.Text = string.Empty;
-        AddCopilotChatMessage("You", sendPrompt);
-        CopilotChatMessageStatusText.Text = "Sending one message through the official Copilot SDK. No automatic retry or fallback is enabled.";
-        _copilotChatRequestCancellation?.Dispose();
-        _copilotChatRequestCancellation = new CancellationTokenSource();
+        var userRequest = ProjectTaskRequestBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(userRequest) || userRequest.Length > 16_000)
+        {
+            ShowError("Project request is invalid", "Enter a project request of 1 to 16,000 characters.");
+            return;
+        }
+
+        var projectContext = string.IsNullOrWhiteSpace(ProjectTaskContextBox.Text)
+            ? CollaborativeAgentContextBox.Text.Trim()
+            : ProjectTaskContextBox.Text.Trim();
+        if (projectContext.Length > 4_000)
+        {
+            ShowError("Project context is too long", "Keep project context to 4,000 characters or fewer.");
+            return;
+        }
+
+        await RefreshProjectPlannerModelsAsync();
+        var useCopilotPlanner = UseCopilotPlannerCheckBox.IsChecked == true;
+        var selectedPlanner = (ProjectPlannerModelSelector.SelectedItem as ComboBoxItem)?.Tag as ModelDescriptor;
+
+        if (!useCopilotPlanner && selectedPlanner is null)
+        {
+            ShowError("Select a planner model",
+                "Choose a currently eligible, verified-free planner model or enable the one-request Copilot planner.");
+            return;
+        }
+
+        if (!_projectWorkerModelsAvailable)
+        {
+            ShowError("No eligible workers",
+                "No verified-free text worker models are available. No plan or worker request was sent.");
+            return;
+        }
+
+        if (useCopilotPlanner)
+        {
+            if (CopilotPlannerZeroBudgetCheckBox.IsChecked != true)
+            {
+                ShowError("Copilot planner is not authorized",
+                    "Verify that the account is Copilot Free and additional usage is set to $0 in GitHub billing, then check the attestation.");
+                return;
+            }
+
+            await RefreshCopilotPlannerStatusAsync();
+            if (!_copilotPlannerQuotaAvailable)
+            {
+                ProjectTaskStatusText.Text =
+                    "Copilot planning is blocked because no positive, known chat allowance is available. No project plan or worker request was sent.";
+                UpdateProjectTaskAvailability();
+                return;
+            }
+        }
+
+        _projectTaskBusy = true;
+        _projectTaskCancellation?.Dispose();
+        _projectTaskCancellation = new CancellationTokenSource();
+        var cancellationToken = _projectTaskCancellation.Token;
+        ProjectTaskResults.Children.Clear();
+        ProjectTaskStatusText.Text = useCopilotPlanner
+            ? "Sending one planning-only request through GitHub Copilot. Workers are selected separately from verified-free providers."
+            : "Preparing a task plan with " + selectedPlanner!.ProviderId + "/" + selectedPlanner.ModelId + ".";
+        ProjectTaskRequestBox.IsEnabled = false;
+        ProjectTaskContextBox.IsEnabled = false;
+        ProjectPlannerModelSelector.IsEnabled = false;
+        UseCopilotPlannerCheckBox.IsEnabled = false;
+        ProjectOpenRouterConsentBox.IsEnabled = false;
+        ConnectCopilotPlannerButton.IsEnabled = false;
+        RefreshCopilotPlannerQuotaButton.IsEnabled = false;
+        UpdateProjectTaskAvailability();
+
         try
         {
-            var response = await _runtime.CopilotChat.SendFreeOnlyAsync(
-                sendPrompt,
-                freePlanAndAdditionalUsageConfirmed: true,
-                _copilotChatRequestCancellation.Token);
-            AddCopilotChatMessage("GitHub Copilot", response);
-            CopilotChatMessageStatusText.Text =
-                "Response received. The SDK used automatic model selection and no tool execution.";
-            await RefreshCopilotChatStatusAsync();
+            var progress = new Progress<ProjectTaskOrchestrationProgress>(update =>
+            {
+                if (_isClosing) return;
+                ProjectTaskStatusText.Text = update.Message;
+                if (update.Plan is not null)
+                    RenderProjectTaskPlan(update.Plan);
+            });
+
+            var result = await _runtime.ProjectTaskOrchestration.RunAsync(
+                userRequest,
+                projectContext,
+                selectedPlanner?.ProviderId,
+                selectedPlanner?.ModelId,
+                useCopilotPlanner,
+                CopilotPlannerZeroBudgetCheckBox.IsChecked == true,
+                progress,
+                cancellationToken);
+
+            RenderProjectTaskResult(result);
+            var providerCount = result.Workers
+                .Select(worker => worker.ProviderId)
+                .Distinct(StringComparer.Ordinal)
+                .Count();
+            ProjectTaskStatusText.Text =
+                "Completed " + result.Plan.Tasks.Count + " work package(s) using " +
+                providerCount + " provider(s). " +
+                result.CombinedProposal.Edits.Count +
+                " proposed edit(s) are ready for review. No files have been changed.";
+            ProjectTaskRequestBox.Text = string.Empty;
+            if (useCopilotPlanner)
+                await RefreshCopilotPlannerStatusAsync();
         }
-        catch (TimeoutException exception)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            CopilotChatMessageStatusText.Text =
-                "The response timed out. The request may already have reached GitHub; check the conversation before manually sending again. No automatic retry was made. " +
-                exception.Message;
+            ProjectTaskStatusText.Text =
+                "Project orchestration was cancelled. No proposed edits were applied; an in-flight provider request may already have reached its provider.";
         }
         catch (Exception exception)
         {
-            CopilotChatMessageStatusText.Text =
-                "Copilot did not complete the message. The dispatch outcome may be uncertain; check the conversation before retrying. No automatic retry or paid fallback was made. " +
-                exception.Message;
+            ProjectTaskStatusText.Text =
+                "Project orchestration stopped. No files were changed and no later work package was dispatched after the failure.";
+            ShowError("Project orchestration failed", exception.Message);
         }
         finally
         {
-            _copilotChatBusy = false;
-            CopilotChatInput.IsEnabled = true;
-            RefreshCopilotChatQuotaButton.IsEnabled = true;
-            UpdateCopilotChatSendAvailability();
-            _copilotChatRequestCancellation?.Dispose();
-            _copilotChatRequestCancellation = null;
+            _projectTaskBusy = false;
+            ProjectTaskRequestBox.IsEnabled = true;
+            ProjectTaskContextBox.IsEnabled = true;
+            UseCopilotPlannerCheckBox.IsEnabled = true;
+            ProjectOpenRouterConsentBox.IsEnabled = true;
+            ConnectCopilotPlannerButton.IsEnabled = true;
+            RefreshCopilotPlannerQuotaButton.IsEnabled = true;
+            _projectTaskCancellation?.Dispose();
+            _projectTaskCancellation = null;
+            OnProjectPlannerModeChanged(this, new RoutedEventArgs());
+            UpdateProjectTaskAvailability();
         }
     }
 
-    private void AddCopilotChatMessage(string role, string content)
+    private void RenderProjectTaskPlan(ProjectTaskPlan plan)
     {
-        var stack = new StackPanel { Spacing = 5 };
-        stack.Children.Add(new TextBlock
+        ProjectTaskResults.Children.Clear();
+        ProjectTaskResults.Children.Add(new TextBlock
         {
-            Text = role,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Opacity = 0.8
+            Text = "Plan · " + plan.Tasks.Count + " work package(s) · no files changed",
+            FontSize = 18,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
         });
-        stack.Children.Add(new TextBlock
+        ProjectTaskResults.Children.Add(new TextBlock
         {
-            Text = content,
+            Text = plan.Summary,
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true
         });
-        CopilotChatMessages.Children.Add(new Border
+
+        foreach (var task in plan.Tasks)
         {
-            Background = new SolidColorBrush(Color.FromArgb(255, 38, 41, 48)),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(14),
-            Child = stack
+            var details = new StackPanel { Spacing = 5 };
+            details.Children.Add(new TextBlock
+            {
+                Text = task.Id + " · " + task.Title,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap
+            });
+            details.Children.Add(new TextBlock
+            {
+                Text = task.Description,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true
+            });
+            details.Children.Add(new TextBlock
+            {
+                Text = "Acceptance criteria: " + string.Join(" · ", task.AcceptanceCriteria),
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.8
+            });
+            details.Children.Add(new TextBlock
+            {
+                Text = "Dependencies: " + (task.DependsOn.Count == 0 ? "none" : string.Join(", ", task.DependsOn)),
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.8
+            });
+            details.Children.Add(new TextBlock
+            {
+                Text = "Owned paths: " + string.Join(", ", task.OwnedPaths),
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.8
+            });
+            ProjectTaskResults.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(255, 38, 41, 48)),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(14),
+                Child = details
+            });
+        }
+    }
+
+    private void RenderProjectTaskResult(ProjectTaskOrchestrationResult result)
+    {
+        RenderProjectTaskPlan(result.Plan);
+        ProjectTaskResults.Children.Add(new TextBlock
+        {
+            Text = "Planner · " + result.PlannerProviderId + "/" + result.PlannerModelId,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap
         });
-        while (CopilotChatMessages.Children.Count > 80)
-            CopilotChatMessages.Children.RemoveAt(0);
-        CopilotChatHistoryScroll.ChangeView(null, CopilotChatHistoryScroll.ExtentHeight, null);
+
+        foreach (var task in result.Plan.Tasks)
+        {
+            var worker = result.Workers.First(item =>
+                string.Equals(item.TaskId, task.Id, StringComparison.OrdinalIgnoreCase));
+            var details = new StackPanel { Spacing = 6 };
+            details.Children.Add(new TextBlock
+            {
+                Text = "Worker · " + worker.ProviderId + "/" + worker.ModelId,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap
+            });
+            details.Children.Add(new TextBlock
+            {
+                Text = worker.Proposal.Summary,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true
+            });
+
+            foreach (var edit in worker.Proposal.Edits)
+            {
+                details.Children.Add(new TextBlock
+                {
+                    Text = edit.Operation.ToUpperInvariant() + " · " + edit.RelativePath +
+                        (edit.Operation == "replace"
+                            ? " · original SHA-256 " + edit.ExpectedSha256
+                            : " · target must not already exist"),
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    TextWrapping = TextWrapping.Wrap
+                });
+                details.Children.Add(new TextBlock
+                {
+                    Text = edit.Content,
+                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true
+                });
+            }
+
+            ProjectTaskResults.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(255, 38, 41, 48)),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(14),
+                Child = details
+            });
+        }
+
+        var requestApproval = new Button
+        {
+            Content = "Request approval for the combined proposal…",
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        requestApproval.Click += async (_, _) =>
+            await RequestWorkspaceEditApprovalAsync(result.CombinedProposal, requestApproval);
+        ProjectTaskResults.Children.Add(requestApproval);
+        ProjectTaskResults.Children.Add(new TextBlock
+        {
+            Text = "The proposal is untrusted model output and has not been written to disk. Approval and applying the approved edits are two separate user actions; the selected worktree must be clean and detached.",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75
+        });
     }
 
     private async void OnRefreshCopilotQuotaClick(object sender, RoutedEventArgs e) =>
@@ -824,18 +1120,28 @@ public sealed partial class MainWindow : Window
     private async void OnOpenRouterDisconnectClick(object sender, RoutedEventArgs e) =>
         await DisconnectOpenRouterAsync();
 
-    private void OnOpenRouterCloudConsentChanged(object sender, RoutedEventArgs e)
+    private void OnOpenRouterCloudConsentChanged(object sender, RoutedEventArgs e) =>
+        UpdateOpenRouterSessionConsent(OpenRouterCloudConsentBox.IsChecked == true);
+
+    private void OnProjectOpenRouterConsentChanged(object sender, RoutedEventArgs e) =>
+        UpdateOpenRouterSessionConsent(ProjectOpenRouterConsentBox.IsChecked == true);
+
+    private void UpdateOpenRouterSessionConsent(bool enabled)
     {
+        if (_syncingOpenRouterSessionConsent) return;
+        _syncingOpenRouterSessionConsent = true;
+        OpenRouterCloudConsentBox.IsChecked = enabled;
+        ProjectOpenRouterConsentBox.IsChecked = enabled;
+        _syncingOpenRouterSessionConsent = false;
+
         if (_runtime is null) return;
-        var enabled = OpenRouterCloudConsentBox.IsChecked == true;
         _runtime.OpenRouterCandidateCatalog.SetSessionConsent(enabled);
-        // Changing the broad cloud consent resets the independent fallback opt-in;
-        // the user must reselect an exact fallback after fresh live model discovery.
         OpenRouterFallbackConsentBox.IsChecked = false;
         OpenRouterFallbackModelSelector.SelectedItem = null;
         OpenRouterFallbackModelSelector.Items.Clear();
         UpdateChatFallbackControls();
         _ = RefreshChatModelsAsync();
+        _ = RefreshProjectPlannerModelsAsync();
     }
 
     private void OnOpenRouterFallbackConsentChanged(object sender, RoutedEventArgs e) =>
@@ -3434,12 +3740,14 @@ public sealed partial class MainWindow : Window
 
         requestButton.IsEnabled = false;
         CollaborativeAgentStatusText.Text = "Validating the selected worktree and storing the exact proposal for approval…";
+        ProjectTaskStatusText.Text = "Validating the selected worktree and storing the exact proposal for approval…";
         try
         {
             var approval = await _runtime.WorkspaceEditApprovals.RequestAsync(
                 worktree.Id, worktree.CommitSha, proposal, CancellationToken.None);
             CollaborativeAgentStatusText.Text =
                 $"Approval request created · {approval.ActionId:D}. No files were changed; review it in Approval center.";
+            ProjectTaskStatusText.Text = $"Approval request created · {approval.ActionId:D}. No files were changed; review it in Approval center.";
             StatusBar.Severity = InfoBarSeverity.Success;
             StatusBar.Title = "Workspace edit approval requested";
             StatusBar.Message = $"Review the exact paths and hashes in Approval center. Expires {approval.ExpiresAt.LocalDateTime:g}.";
@@ -3450,6 +3758,7 @@ public sealed partial class MainWindow : Window
         catch (Exception exception)
         {
             CollaborativeAgentStatusText.Text = "No workspace files were changed. The approval request could not be created.";
+            ProjectTaskStatusText.Text = "No workspace files were changed. The approval request could not be created.";
             ShowError("Could not request workspace edit approval", exception.Message);
         }
         finally
