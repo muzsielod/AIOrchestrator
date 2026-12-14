@@ -14,7 +14,7 @@ public sealed class GitHubCopilotQuotaReader
         cancellationToken.ThrowIfCancellationRequested();
 
         await using var client = new CopilotClient(
-            new CopilotClientOptions { Mode = CopilotClientMode.Empty });
+            new CopilotClientOptions { Mode = CopilotClientMode.CodingAgent });
 
         await client.StartAsync();
         var result = await client.Rpc.Account.GetQuotaAsync();
