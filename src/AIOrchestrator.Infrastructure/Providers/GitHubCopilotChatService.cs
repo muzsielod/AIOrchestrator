@@ -63,9 +63,9 @@ public sealed class GitHubCopilotChatService : IAsyncDisposable
             ThrowIfDisposed();
             var client = await EnsureClientAsync(cancellationToken).ConfigureAwait(false);
             var quota = await ReadQuotaCoreAsync(client, cancellationToken).ConfigureAwait(false);
-            if (!quota.IsKnown || quota.RemainingRequests == 0)
+            if (!quota.IsKnown || quota.RemainingRequests is not > 0)
                 throw new InvalidOperationException(
-                    quota.Diagnostic ?? "Copilot did not report a positive chat allowance. No prompt was sent.");
+                    quota.Diagnostic ?? "Copilot did not report a positive, finite chat allowance. No prompt was sent.");
 
             var session = _session ??= await client.CreateSessionAsync(
                 new CreateSessionOptions
@@ -140,7 +140,11 @@ public sealed class GitHubCopilotChatService : IAsyncDisposable
             System.Globalization.CultureInfo.InvariantCulture);
         var used = Convert.ToInt64(snapshot.UsedRequests,
             System.Globalization.CultureInfo.InvariantCulture);
-        var remaining = entitlement < 0 ? (long?)null : Math.Max(0, entitlement - used);
+        if (entitlement < 0 || used < 0)
+            return GitHubCopilotChatQuota.Unknown(
+                "Copilot did not report a finite, non-negative chat entitlement and usage count.");
+
+        var remaining = Math.Max(0, entitlement - used);
 
         return new GitHubCopilotChatQuota(
             true,
