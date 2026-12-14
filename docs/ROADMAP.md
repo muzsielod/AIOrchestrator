@@ -37,7 +37,7 @@
 - [x] Local text attachment ingestion policy and untrusted-content framing.
 - [x] WinUI local file picker, attachment preview, removal, and protected-checkpoint disclosure.
 
-- [ ] Dedicated Copilot Chat tab using the official Copilot CLI sign-in and Microsoft Copilot SDK: automatic model selection, no tool execution, fresh quota checks before each message, session-only $0 additional-usage attestation, and fail-closed behavior if Copilot Free is not supported by the SDK. No consumer-web scraping, no paid API expansion. See [docs/FREE-ACCOUNT-PROVIDER-INTEGRATION.md](FREE-ACCOUNT-PROVIDER-INTEGRATION.md).
+- [x] Optional one-shot GitHub Copilot planner using the official CLI/SDK, automatic model selection, explicit empty tool allowlist, fresh chat-quota check, and session-only Free/$0 user attestation. Copilot is not a chat worker, implementation worker, subagent launcher, or code executor; actual project work is delegated by the Orchestrator to separate FreeOnly providers. Actual Copilot Free SDK entitlement still requires account-level validation. See [docs/FREE-ACCOUNT-PROVIDER-INTEGRATION.md](FREE-ACCOUNT-PROVIDER-INTEGRATION.md).
 
 ## Phase 3 — Free-first orchestration
 - [x] Cost classification and FreeOnly enforcement.
@@ -73,6 +73,8 @@
 
 ## Phase 5 — Collaborative agents
 - [x] Planner, implementer, reviewer and tester roles with explicit non-executing responsibilities.
+- [x] Planner-driven Project work MVP: strict bounded plan schema, dependency validation, disjoint owned paths, up to three parallel workers, provider-balanced assignment across verified-free models, exact provider pinning through FreeOnly routing, combined file-edit proposals, and one-shot Copilot planning only. See [docs/PROJECT-TASK-ORCHESTRATION.md](PROJECT-TASK-ORCHESTRATION.md).
+- [ ] Durable project-run/task history, retry/resume of individual worker packages, user-selectable worker pools, local project-root creation, and non-.NET build/test runners (including Android Gradle/SDK support).
 - [x] Bounded four-role sequence and per-role/overall token and output budgets; local FreeOnly route only.
 - [x] Optional user-supplied shared project context, bounded to 4,000 characters and passed identically to all roles; no automatic repository indexing.
 - [x] Explicit read-only coding context from up to eight user-selected relative paths in the selected detached worktree; strict UTF-8, sensitive-path/reparse-point filtering, 8 KiB per-file and 16 KiB aggregate byte limits, 4,000-character serialized context cap, no repository scan or file writes (PR #55).
