@@ -833,7 +833,7 @@ public sealed class LocalDataBackupService : IDisposable
                 break;
             }
             catch (SqliteException exception) when (
-                exception.SqliteErrorCode is 5 or 6 && attempt < maximumAttempts - 1)
+                (exception.SqliteErrorCode is 5 or 6) && attempt < maximumAttempts - 1)
             {
                 TryDeleteFile(destinationPath);
                 DeleteSqliteSidecars(destinationPath);
