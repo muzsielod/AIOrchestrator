@@ -44,7 +44,6 @@ public sealed partial class MainWindow : Window
     private CancellationTokenSource? _projectTaskCancellation;
     private bool _projectTaskBusy;
     private bool _copilotPlannerQuotaAvailable;
-    private bool _projectTaskBusy;
     private bool _projectWorkerModelsAvailable;
     private bool _syncingOpenRouterSessionConsent;
 
@@ -580,12 +579,9 @@ public sealed partial class MainWindow : Window
         finally
         {
             RefreshCopilotPlannerQuotaButton.IsEnabled = true;
-            UpdateCopilotChatSendAvailability();
+            UpdateProjectTaskAvailability();
         }
     }
-
-    private void OnCopilotPlannerZeroBudgetChanged(object sender, RoutedEventArgs e) =>
-        UpdateCopilotChatSendAvailability();
 
     private void OnCopilotPlannerZeroBudgetChanged(object sender, RoutedEventArgs e) =>
         UpdateProjectTaskAvailability();
