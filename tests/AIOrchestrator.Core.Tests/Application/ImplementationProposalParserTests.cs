@@ -82,7 +82,7 @@ public sealed class ImplementationProposalParserTests
     }
 
     [Fact]
-    public void RejectsUnknownPropertiesAndMarkdownFences()
+    public void RejectsUnknownPropertiesAndAcceptsOnlyOneJsonCodeFence()
     {
         var unknown = ValidJson.Replace(
             "\"schemaVersion\": 1,",
@@ -91,8 +91,32 @@ public sealed class ImplementationProposalParserTests
 
         Assert.Throws<ImplementationProposalFormatException>(() =>
             ImplementationProposalParser.Parse(unknown));
+
+        var fenced = ImplementationProposalParser.Parse("```json\n" + ValidJson + "\n```");
+        Assert.Equal(2, fenced.Edits.Count);
+
         Assert.Throws<ImplementationProposalFormatException>(() =>
-            ImplementationProposalParser.Parse("```json\n" + ValidJson + "\n```"));
+            ImplementationProposalParser.Parse("Here is the proposal:\n```json\n" + ValidJson + "\n```"));
+    }
+
+    [Fact]
+    public void AllowsOmittedHashOnlyForCreateEdits()
+    {
+        var createWithoutHash = ValidJson.Replace(
+            "              \"expectedSha256\": null,\n",
+            string.Empty,
+            StringComparison.Ordinal);
+
+        var proposal = ImplementationProposalParser.Parse(createWithoutHash);
+        Assert.Null(proposal.Edits[1].ExpectedSha256);
+
+        var replaceWithoutHash = ValidJson.Replace(
+            "              \"expectedSha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\n",
+            string.Empty,
+            StringComparison.Ordinal);
+
+        Assert.Throws<ImplementationProposalFormatException>(() =>
+            ImplementationProposalParser.Parse(replaceWithoutHash));
     }
 
     [Fact]
