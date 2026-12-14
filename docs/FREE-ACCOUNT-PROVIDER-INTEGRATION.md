@@ -1,99 +1,120 @@
-# Free account-based provider integration plan
+# Free account-based provider integration
 
-**Status:** Approved implementation scope; design and compatibility gate.  
-**Scope owner:** AI Orchestrator desktop application.  
-**Policy:** Free account-based inference first. Further API-provider expansion is deferred until this phase is complete.
+**Status:** Copilot SDK chat implementation in progress.  
+**Priority:** Complete the official GitHub Copilot account route before expanding to any other API or account-based provider.  
+**API expansion:** Deferred until this milestone is complete.
 
 ## Product goal
 
-Let the user connect supported AI accounts once and let AI Orchestrator dispatch small, targeted tasks to those providers in the background. The user should not need to keep a provider chat window in the foreground.
+Provide a dedicated **Copilot Chat** tab inside the existing AI Orchestrator WinUI application. The user signs in once through the official GitHub Copilot CLI. AI Orchestrator then uses the official Copilot SDK in a background session, without requiring the CLI or a provider web page to stay in the foreground.
 
-This does **not** mean automating consumer chat websites behind hidden browser windows. The application must not scrape private web-app pages, replay undocumented requests, copy browser cookies, impersonate first-party clients, or bypass provider usage controls. A provider is eligible only through an officially documented SDK, OAuth/device flow, or provider-supported CLI integration whose terms permit this application and use case.
+The tab is separate from the existing local-first **Chat & tasks** experience. It provides ordinary text chat with Copilot, session-only conversation history, current quota display, and an explicit $0 additional-usage confirmation.
 
-Where an official CLI or SDK is available, run it as a bounded background process/session and collect its documented output. Where no supported programmatic interface exists, show the provider as research-only/not connected; do not simulate a human user in its website.
+This is not hidden browser automation. The application must not scrape private web-app pages, replay undocumented web requests, copy browser cookies, collect account passwords, impersonate first-party clients, or bypass provider usage controls. A consumer web chat page being free does not make automated use permitted.
 
-## User-approved provider scope
+## Provider scope
 
-Grok is explicitly excluded. The following candidates are retained for investigation, but their inclusion in the list does not imply free entitlement or an approved integration method.
+### Active implementation
 
-| Provider / product | Current assessment | Free-first decision |
+| Provider / product | Status | Scope |
 |---|---|---|
-| GitHub Copilot | The repository already has official CLI account linking and a read-only quota reader. The Copilot SDK provides supported sessions, but inference consumes plan AI credits and requires an eligible Copilot plan. | **P0 implementation candidate.** Enable inference only after the account's exact plan, remaining included allowance, selected-model eligibility, and disabled paid overages are authoritatively verified immediately before dispatch. Otherwise remain authentication/quota-only. |
-| Google Antigravity | Official CLI/app and a $0 individual plan are documented, with changing quota/model availability. | **P0 investigation candidate.** Prefer its documented CLI surface; prove account identity, free entitlement, quota and no-overage behavior before routing. |
-| OpenAI Codex | Codex has a distinct official account/CLI route; it is not equivalent to ChatGPT web access or API billing. | **P1 investigation candidate.** Only use a provider-documented route permitted for this third-party app. Never infer Codex entitlement from a ChatGPT web login. |
-| Anthropic Claude Code | Claude Code has its own supported sign-in and plan entitlement; it is not equivalent to Claude.ai web access or API billing. | **P1 investigation candidate.** Terms and exact subscription entitlement must be verified before use. |
-| Perplexity | Free consumer web chat exists, but this review did not establish a provider-supported account/CLI interface for third-party inference. | Research-only; do not automate the consumer website. Revisit only if an approved account-based integration becomes available. |
-| Mistral Le Chat | Free consumer web chat exists, but no supported third-party consumer-account inference contract has been established in this review. | Research-only for this phase. Do not treat Le Chat login as Mistral API access. |
-| Qwen Chat / Qwen Code | Current Qwen Code OAuth requires an active Plus or Pro subscription. The legacy free Qwen OAuth allowance was discontinued on 2026-04-15. | Not a FreeOnly fallback. Reconsider only as an explicitly identified paid-entitlement route, subject to approval and terms review. |
-| Kimi / Kimi Code | Official Kimi Code models require a Kimi membership; CLI/Desktop/third-party usage consumes that membership quota. | Not a free fallback. Keep out of FreeOnly routing unless the user separately confirms an eligible paid membership route. |
-| Z.ai / GLM | ZCode has an account-based sign-in, but its Start Plan is a five-day trial; ongoing Coding Plans are paid. | Trial-only, not a durable free fallback. Never present the trial as ongoing free chat. |
-| Meta AI | No supported third-party personal-account inference interface was established in this review. | Research-only; do not automate the consumer website. |
-| Duck.ai | Duck.ai provides free access to several hosted models, but its published terms prohibit automated querying and developing/offering AI services. | **Do not integrate as an automated provider.** A free UI is not permission to use it as an orchestration backend. |
-| Grok | User explicitly excluded this provider. | Excluded. |
+| GitHub Copilot Free through the official Copilot CLI + Copilot SDK | **P0 — current milestone** | Reuse the official CLI sign-in and OS credential store. Use Copilot SDK text sessions with automatic model selection, no tool execution, and a fresh quota check before every send. |
+| Google Antigravity | Future candidate | Investigate its official CLI only after Copilot is complete. It must prove non-interactive support, free entitlement, quota, account binding, and a no-overage path before routing. |
 
-Existing Gemini, OpenAI, Anthropic, DeepSeek and OpenRouter API routes are not expanded in this milestone. Their current behavior and approval gates must remain unchanged.
+### Research-only, not active integrations
 
-## Implementation sequence
+| Provider | Current decision |
+|---|---|
+| Perplexity | Free web chat exists, but no provider-supported personal-account SDK/CLI inference route has been established here. Do not automate its consumer website. Revisit only if an approved third-party interface becomes available. |
+| Mistral Le Chat | Free web chat exists, but no supported third-party consumer-account inference contract has been established here. Do not treat Le Chat login as Mistral API access. |
+| Meta AI | No supported third-party personal-account inference interface has been established here. Do not automate the consumer website. |
+| Duck.ai | Excluded from automation because its published terms prohibit automated querying for this type of service. |
+| Grok | Explicitly excluded by the user. |
 
-### 1. Copilot SDK inference gate
+Qwen, Kimi and Z.ai are excluded from the free-provider scope because the account/CLI routes reviewed require paid membership or provide only a short trial. OpenAI Codex and Claude Code subscription routes are also outside this FreeOnly milestone. Existing Gemini, OpenAI, Anthropic, DeepSeek and OpenRouter API implementations are not being expanded in this milestone; their current behavior and approval gates must remain unchanged.
 
-- Reuse the existing Copilot CLI sign-in and credential reference; never read or copy the CLI token.
-- Replace the quota-only limitation only if an authoritative, fresh pre-dispatch check can prove all of: eligible Free entitlement, positive included allowance for the exact request/model, paid additional usage disabled, and no paid-model substitution.
-- Keep the existing FreeOnly policy and last-mile invocation coordinator authoritative.
-- Do not use Copilot agent/tool execution. AI Orchestrator owns tools, permissions and approvals.
-- Stop on ambiguous dispatch, partial output, quota uncertainty, authentication errors or billing uncertainty. Never retry a request that may already have been dispatched.
-- Add tests proving that unknown entitlement, unknown overage state, stale quota, exhausted quota and paid model selection all deny inference.
+## Copilot Free entitlement and billing boundary
 
-### 2. Antigravity official CLI proof of concept
+GitHub documents a monthly AI-credit allowance for Copilot Free and model selection through automatic selection. Copilot chat/CLI features consume AI credits. When included credits are exhausted, additional usage can be charged if the account has an additional-usage budget.
 
-- Confirm the official CLI's supported non-interactive/background invocation and authentication ownership.
-- Delegate login to the official CLI. Store only a non-secret external credential reference if supported.
-- Determine whether the provider exposes authoritative plan/quota and no-overage evidence. If not, do not enable automatic FreeOnly inference.
-- Use bounded input/output, timeout, cancellation, process-tree cleanup, sanitized environment and secret-redacted diagnostics.
+The Copilot SDK quota RPC can report account quota snapshots (including `chat`, `premium_interactions`, and `completions` where available). It does **not** expose the user's additional-usage budget setting. Therefore:
 
-### 3. Shared account-based provider adapter
+- The user must set the GitHub Copilot additional-usage budget to **$0** in GitHub billing before using this tab.
+- The tab requires an explicit session-only checkbox confirming the user has set that budget to $0. The checkbox resets when the app closes.
+- This is a user attestation, not automatic verification of the GitHub billing setting. Changing the budget in GitHub while the app remains open is not detected.
+- The application reads quota before every message and blocks when quota is missing or exhausted. A successful login or positive quota snapshot alone is not proof of a $0 additional-usage budget.
+- Use automatic model selection only; do not allow manual selection of a potentially paid model on the Copilot Free path.
+- If the official SDK authentication/runtime rejects a Copilot Free account or the exact plan entitlement is unclear, the route must remain unavailable. Do not switch to a paid API or attempt hidden web automation as a workaround.
 
-Only after a provider passes its integration review, add it through the existing provider registry and account-bound invocation path. Keep provider IDs, model IDs, account IDs, authentication methods, entitlements, quota evidence, privacy classification and terms-review dates explicit. Do not create a generic browser scraper.
+**Important:** The Copilot SDK documentation describes the signed-in-user authentication route as requiring a Copilot subscription. The implementation must test the actual Free-plan account path. Do not claim that every free Copilot account is supported until that test succeeds under the current provider rules. If the route is unavailable to Free accounts, report that limitation and keep inference disabled.
 
-### 4. Fallback routing
+## Copilot Chat implementation requirements
 
-- Rank only candidates that pass the existing FreeOnly eligibility gate.
-- Keep provider/model diversity visible; aggregators or aliases must not be counted as independent model families.
-- Fail over only after a provider proves the request was not dispatched. Stop on ambiguous dispatch or any partial output.
-- Never route around a quota limit, account restriction, region restriction, or provider policy.
-- If no verified-free candidate remains, pause and explain why. Do not silently use a paid API or trial.
+1. **Authentication**
+   - Discover an already-installed official Copilot CLI through its documented installation path or PATH.
+   - If it is not installed, show the official installation instructions. Do not silently install it.
+   - Delegate browser/device sign-in to `copilot login --web-flow`.
+   - The CLI owns its authentication credential. AI Orchestrator stores only the non-secret external credential reference in SQLite; it must never read, copy, export or log the token.
+   - Do not assume a ChatGPT, GitHub or Copilot web login is equivalent to Copilot SDK entitlement.
 
-### 5. UI and persistence
+2. **Dedicated UI**
+   - Add a navigation item named **Copilot Chat**, separate from **Chat & tasks**.
+   - Show account connection state, quota observation, reset time if supplied, and a warning that the additional-usage budget cannot be read by the SDK.
+   - Provide links to official CLI setup and GitHub billing settings.
+   - Require the session-only $0 additional-usage confirmation before enabling Send.
+   - Keep conversation history in the current app session; do not silently persist prompts or responses to SQLite.
+   - Do not claim a response is free when entitlement, quota or billing evidence is unknown.
 
-- Add provider status for Connected, Available, Limited, Authentication Required, Unsupported, and Unknown; do not equate login success with inference eligibility.
-- Show product identity (for example Copilot CLI/SDK, Codex, Claude Code, Antigravity) rather than misleadingly labelling every route as ChatGPT/Claude/Gemini web chat.
-- Persist account metadata and non-secret references using the existing SQLite/Credential Manager pattern.
-- Preserve all current GitHub, LLM and Ollama configuration during upgrades. No database reset or destructive migration.
-- Keep session history and provider output handling within the existing privacy and retention boundaries.
+3. **SDK session**
+   - Use the official Microsoft Copilot SDK; do not drive a Copilot website.
+   - Use `Model = "auto"` on the Copilot Free path.
+   - Set an explicit empty tool allowlist on every chat session. No shell, file, MCP, browser, coding-agent, extension or sub-agent tools.
+   - Keep SDK calls serialized per chat session; bound prompt length and response time; support application shutdown and cancellation.
+   - Do not send project files, attachments or repository context implicitly. The user must place any text they choose to share in the chat prompt.
+   - Never automatically retry a timeout or ambiguous dispatch. Explain that the request may already have reached the provider and ask the user to inspect the conversation before manually retrying.
+
+4. **Quota and billing safety**
+   - Read the official account quota immediately before each prompt.
+   - Prefer the provider's `chat` quota snapshot for the Free Chat interface; if unavailable, treat the relevant evidence as unknown unless a documented fallback snapshot safely applies.
+   - Block if no usable snapshot exists or the included allowance is exhausted.
+   - Never use API keys, API billing, paid model substitution, trials, paid add-ons, or a paid fallback.
+   - Do not infer the $0 additional-usage budget from account identity or remaining quota; require the explicit user confirmation described above.
+
+5. **Failure behavior**
+   - Authentication error, unsupported plan, missing quota, rate limit, expired account or SDK startup failure must leave the provider unavailable.
+   - Do not fall back to another cloud provider in this initial Copilot Chat implementation.
+   - Preserve the existing Ollama local route and existing API approval boundaries.
+
+## Upgrade and persistence requirements
+
+- Keep the current SQLite database and schema migrations backward-compatible.
+- Keep provider-account metadata in the current account store and continue using the official CLI's existing OS credential store.
+- Do not recreate, reset or overwrite existing GitHub App authentication, provider API keys, Ollama settings, selected repositories, approvals, audit history, task checkpoints or user preferences.
+- Use the existing per-user installer and in-place upgrade path. The current upgrade preservation test must continue to pass before release.
+- The user should be able to install the completed release over the existing installation. No existing configuration should need to be re-entered, but the new Copilot tab may require the user to sign in once through the official Copilot CLI if no CLI account is already connected.
 
 ## Acceptance criteria
 
-1. No consumer chat website is scraped or driven through hidden browser automation.
-2. No password, browser cookie, private web-app endpoint or undocumented token store is collected.
-3. No provider is marked FreeVerified solely because login succeeded or a UI says "free".
-4. Copilot and Antigravity inference are disabled unless their exact free entitlement, positive quota and no-overage conditions can be established.
-5. Every cloud request is account-bound, model-bound, cost-classified, quota-checked where authoritative, and revalidated immediately before dispatch.
-6. No paid API, paid model, paid subscription, trial activation, overage or automatic purchase is invoked.
-7. Existing API routes, GitHub integration, Ollama behavior, settings, credentials and upgrade persistence remain unchanged.
-8. Tests cover pre-dispatch failure, ambiguous dispatch, partial output, quota exhaustion, account change, session expiry, cancellation and restart.
-9. Windows CI builds and tests pass before a release package is offered.
+1. The dedicated Copilot Chat tab is present and separate from Chat & tasks.
+2. The official CLI sign-in works without the app reading or copying CLI credentials.
+3. Free-plan support is verified using an actual Copilot Free account; otherwise the feature reports unsupported and stays disabled.
+4. Copilot Free uses automatic model selection only.
+5. The SDK session has an explicit empty tool allowlist and no agent/tool execution.
+6. A fresh quota check is performed before every send; missing or exhausted quota blocks the request.
+7. The $0 additional-usage checkbox is required, resets on restart, and is clearly labelled as a user attestation rather than an SDK-verified setting.
+8. No API billing, paid model, paid fallback, trial activation, overage or automatic purchase is invoked.
+9. Ambiguous dispatch or timeout is never automatically retried.
+10. Existing configuration and credentials survive the app upgrade; Windows installer upgrade lifecycle tests pass.
+11. Windows CI builds and tests pass, including the backup/restore regression suite, before a release package is offered.
 
-## Official references reviewed
+## Official references
 
+- GitHub Copilot CLI authentication: https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli
+- GitHub Copilot CLI installation: https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli
 - GitHub Copilot SDK authentication: https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/authenticate
 - GitHub Copilot SDK usage and billing: https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing
-- GitHub Copilot CLI authentication: https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli
-- Qwen Code terms and privacy: https://qwenlm.github.io/qwen-code-docs/en/users/support/tos-privacy/
-- Qwen Code authentication: https://qwenlm.github.io/qwen-code-docs/en/users/configuration/auth/
-- Kimi Code membership guide: https://www.kimi.com/en/help/kimi-code/membership-guide
-- Kimi Code membership benefits: https://www.kimi.com/code/docs/en/kimi-code/membership.html
-- ZCode account and plan configuration: https://zcode.z.ai/en/docs/configuration
-- Duck.ai terms: https://duckduckgo.com/duckai/privacy-terms
-- Duck.ai model availability: https://duckduckgo.com/duckduckgo-help-pages/duckai
+- GitHub Copilot plans: https://github.com/features/copilot
+- GitHub Copilot individual usage limits: https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/usage-limits
+- GitHub Copilot billing and additional usage: https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing
 
-Provider terms, plans, model availability and quotas change. Recheck official documentation and account-specific evidence before enabling any provider.
+Plans, entitlement, model access, terms and quotas can change. Recheck the official documentation and verify the actual account before enabling inference.
