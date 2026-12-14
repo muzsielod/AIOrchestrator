@@ -94,7 +94,11 @@ public sealed partial class MainWindow : Window
         _copilotChatConnectCancellation?.Cancel();
         _copilotChatRequestCancellation?.Cancel();
         if (_runtime is not null)
+        {
             await _runtime.DisposeAsync();
+            if (!string.IsNullOrWhiteSpace(_runtime.CopilotChat.LastCleanupWarning))
+                StartupDiagnostics.Write(_runtime.CopilotChat.LastCleanupWarning);
+        }
     }
 
     private void OnNavigationSelectionChanged(
