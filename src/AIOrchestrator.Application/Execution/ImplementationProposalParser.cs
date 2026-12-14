@@ -8,14 +8,14 @@ namespace AIOrchestrator.Application.Execution;
 /// </summary>
 public static class ImplementationProposalParser
 {
-    public const int MaximumEdits = 3;
+    public const int MaximumEdits = 18;
     public const int MaximumFileContentCharacters = 4_000;
-    public const int MaximumTotalContentCharacters = 10_000;
+    public const int MaximumTotalContentCharacters = 60_000;
     public const int MaximumSummaryCharacters = 500;
 
     public static ImplementationProposal Parse(string json)
     {
-        if (string.IsNullOrWhiteSpace(json) || json.Length > 12_000)
+        if (string.IsNullOrWhiteSpace(json) || json.Length > 160_000)
             throw InvalidProposal();
 
         try
