@@ -625,7 +625,7 @@ public sealed partial class MainWindow : Window
         {
             var response = await _runtime.CopilotChat.SendFreeOnlyAsync(
                 sendPrompt,
-                additionalUsageBudgetConfirmedZero: true,
+                freePlanAndAdditionalUsageConfirmed: true,
                 _copilotChatRequestCancellation.Token);
             AddCopilotChatMessage("GitHub Copilot", response);
             CopilotChatMessageStatusText.Text =
