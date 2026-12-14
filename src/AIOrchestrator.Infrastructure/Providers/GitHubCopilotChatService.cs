@@ -40,22 +40,22 @@ public sealed class GitHubCopilotChatService : IAsyncDisposable
     }
 
     /// <summary>
-    /// Sends one short chat turn only after the user confirms that Copilot additional
-    /// usage is capped at $0. GitHub does not expose that budget setting through the SDK,
-    /// so the application cannot independently verify it.
+    /// Sends one short chat turn only after the user attests that the account is on
+    /// Copilot Free and its additional-usage budget is $0. Neither fact is verified
+    /// by the quota RPC, so this remains a user attestation.
     /// </summary>
     public async Task<string> SendFreeOnlyAsync(
         string prompt,
-        bool additionalUsageBudgetConfirmedZero,
+        bool freePlanAndAdditionalUsageConfirmed,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         if (prompt.Length > MaximumPromptLength)
             throw new ArgumentOutOfRangeException(nameof(prompt),
                 $"Copilot chat prompts are limited to {MaximumPromptLength:N0} characters.");
-        if (!additionalUsageBudgetConfirmedZero)
+        if (!freePlanAndAdditionalUsageConfirmed)
             throw new InvalidOperationException(
-                "Before using Copilot Free, confirm in GitHub Billing that the additional-usage budget is set to $0.");
+                "Confirm that this is a Copilot Free account and its additional-usage budget is set to $0 in GitHub Billing.");
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -159,14 +159,6 @@ public sealed class GitHubCopilotChatService : IAsyncDisposable
     private static bool IsAuthenticationOrRuntimeFailure(Exception exception) =>
         exception is not OperationCanceledException &&
         exception is not ObjectDisposedException;
-
-    private static string SafeDiagnostic(Exception exception)
-    {
-        var message = exception.Message;
-        if (message.Length > 300)
-            message = message[..300];
-        return message.Replace('\r', ' ').Replace('\n', ' ');
-    }
 
     private void ThrowIfDisposed()
     {
