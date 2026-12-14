@@ -273,8 +273,8 @@
                                                FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                         Title="Protect against additional usage charges"
-                                         Message="Copilot Chat consumes the monthly AI-credit allowance. Before sending, set your GitHub Copilot additional-usage budget to $0 in GitHub billing. The SDK exposes quota but not that billing-budget setting, so AI Orchestrator cannot verify it automatically." />
+                                         Title="Copilot Free only · protect against additional charges"
+                                         Message="Copilot Chat consumes included AI credits. Confirm that your account is on Copilot Free and set the additional-usage budget to $0 in GitHub billing. The SDK quota does not expose your plan or additional-usage budget, so both must be user-verified." />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="18">
                                     <StackPanel Spacing="10">
