@@ -82,7 +82,7 @@ public sealed class ImplementationProposalParserTests
     }
 
     [Fact]
-    public void RejectsUnknownPropertiesAndMarkdownFences()
+    public void RejectsUnknownPropertiesAndAcceptsOnlyOneJsonCodeFence()
     {
         var unknown = ValidJson.Replace(
             "\"schemaVersion\": 1,",
@@ -91,8 +91,34 @@ public sealed class ImplementationProposalParserTests
 
         Assert.Throws<ImplementationProposalFormatException>(() =>
             ImplementationProposalParser.Parse(unknown));
+
+        var fenced = ImplementationProposalParser.Parse("```json\n" + ValidJson + "\n```");
+        Assert.Equal(2, fenced.Edits.Count);
+
         Assert.Throws<ImplementationProposalFormatException>(() =>
-            ImplementationProposalParser.Parse("```json\n" + ValidJson + "\n```"));
+            ImplementationProposalParser.Parse("Here is the proposal:\n```json\n" + ValidJson + "\n```"));
+    }
+
+    [Fact]
+    public void AllowsOmittedHashOnlyForCreateEdits()
+    {
+        var createWithoutHash = ValidJson.Replace(
+            "\"expectedSha256\": null,",
+            string.Empty,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("\"expectedSha256\": null", createWithoutHash);
+
+        var proposal = ImplementationProposalParser.Parse(createWithoutHash);
+        Assert.Null(proposal.Edits[1].ExpectedSha256);
+
+        var replaceWithoutHash = ValidJson.Replace(
+            "\"expectedSha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",",
+            string.Empty,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("\"expectedSha256\": \"", replaceWithoutHash);
+
+        Assert.Throws<ImplementationProposalFormatException>(() =>
+            ImplementationProposalParser.Parse(replaceWithoutHash));
     }
 
     [Fact]
@@ -149,14 +175,14 @@ public sealed class ImplementationProposalParserTests
     }
 
     [Fact]
-    public void RejectsAggregateContentAboveTenThousandCharacters()
+    public void RejectsAggregateContentAboveSixtyThousandCharacters()
     {
+        var extraEdits = string.Join(",",
+            Enumerable.Range(0, 16).Select(index =>
+                EditJson($"src/Extra{index}.cs", new string('x', 4_000))));
         var content = ValidJson.Replace(
             "\"edits\": [",
-            "\"edits\": [" +
-            EditJson("src/A.cs", new string('a', 3_500)) + "," +
-            EditJson("src/B.cs", new string('b', 3_500)) + "," +
-            EditJson("src/C.cs", new string('c', 3_001)) + ",",
+            "\"edits\": [" + extraEdits + ",",
             StringComparison.Ordinal);
 
         Assert.Throws<ImplementationProposalFormatException>(() =>

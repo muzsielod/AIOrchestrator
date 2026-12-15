@@ -241,7 +241,7 @@ public sealed class WorkspaceEditApprovalConsumptionService
         var array = root.GetProperty("edits");
         if (repositoryId <= 0 || !Guid.TryParseExact(worktree, "N", out _) ||
             commit.Length is not (40 or 64) || !commit.All(Uri.IsHexDigit) ||
-            array.ValueKind != JsonValueKind.Array || array.GetArrayLength() is < 1 or > 3)
+            array.ValueKind != JsonValueKind.Array || array.GetArrayLength() is < 1 or > 18)
             throw new InvalidDataException("The protected workspace-edit checkpoint metadata is invalid.");
 
         var edits = new List<ApprovedWorkspaceEdit>();
@@ -260,7 +260,7 @@ public sealed class WorkspaceEditApprovalConsumptionService
             var currentContent = OptionalContent(item, "currentContent", 8_192);
             var targetExists = item.GetProperty("targetExists").GetBoolean();
             totalCharacters = checked(totalCharacters + content.Length);
-            if (totalCharacters > 10_000 || !paths.Add(path) ||
+            if (totalCharacters > 60_000 || !paths.Add(path) ||
                 operation is not ("create" or "replace") ||
                 proposedHash.Length != 64 || !proposedHash.All(Uri.IsHexDigit) ||
                 (operation == "create" && (expectedHash is not null || targetExists || currentHash is not null || currentContent is not null)) ||

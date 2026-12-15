@@ -395,9 +395,16 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
 
             if (!receivedFinalContent)
             {
-                var detail = receivedThinking
-                    ? "The model emitted reasoning tokens but no final content."
-                    : "The model completed without emitting final content.";
+                var detail = receivedThinking && completionReason == "length" && request.Think != false
+                    ? "The model exhausted its output-token budget while still producing reasoning tokens. " +
+                      "For project work, disable thinking (think=false) or increase the output-token limit."
+                    : receivedThinking && completionReason == "length"
+                        ? "The model reached its output-token limit without producing final content even though " +
+                          "thinking was explicitly disabled. Increase the output-token limit or select a model " +
+                          "better suited to structured coding output."
+                        : receivedThinking
+                            ? "The model emitted reasoning tokens but no final content."
+                            : "The model completed without emitting final content.";
                 throw new InvalidOperationException(
                     $"Ollama returned no usable final answer (done_reason: {completionReason ?? "unknown"}). {detail}");
             }

@@ -157,6 +157,47 @@ public sealed class ChatTaskService
             JsonMode: true);
     }
 
+
+    /// <summary>
+    /// Executes one exact-provider structured request and returns its JSON document directly.
+    /// Unlike interactive chat, this path does not require the outer type/message envelope.
+    /// The caller remains responsible for validating the returned JSON against its own schema.
+    /// </summary>
+    public async Task<string> ExecuteStructuredAsync(
+        ProviderRequest request,
+        CancellationToken cancellationToken,
+        string requiredProviderId)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!request.JsonMode)
+            throw new ArgumentException("Structured requests must enable JSON mode.", nameof(request));
+        if (string.IsNullOrWhiteSpace(requiredProviderId))
+            throw new ArgumentException("An exact provider ID is required.", nameof(requiredProviderId));
+        if (string.IsNullOrWhiteSpace(request.ModelId))
+            throw new ArgumentException("An exact model ID is required.", nameof(request));
+
+        var output = new StringBuilder();
+        await foreach (var chunk in _tasks.StreamAsync(
+            ChatRequirements,
+            request,
+            UsagePolicyMode.FreeOnly,
+            cancellationToken,
+            requiredModelId: request.ModelId,
+            requiredProviderId: requiredProviderId)
+            .WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            if (chunk is null || output.Length > MaximumResponseCharacters - chunk.Length)
+                throw new InvalidOperationException("The structured model response exceeded the configured size limit.");
+            output.Append(chunk);
+        }
+
+        var structuredText = output.ToString();
+        if (string.IsNullOrWhiteSpace(structuredText))
+            throw new InvalidDataException(
+                $"Provider {requiredProviderId}/{request.ModelId} returned an empty structured response.");
+        return structuredText;
+    }
+
     public async Task<ChatTaskResponse> ExecuteAsync(
         ProviderRequest request,
         CancellationToken cancellationToken,

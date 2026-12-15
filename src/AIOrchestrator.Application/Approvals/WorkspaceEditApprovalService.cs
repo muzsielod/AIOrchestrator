@@ -25,7 +25,7 @@ public interface IWorkspaceEditPreflight
 /// </summary>
 public sealed class WorkspaceEditApprovalService
 {
-    private const int MaximumSummaryLength = 2_000;
+    private const int MaximumSummaryLength = 12_000;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly IWorkspaceEditPreflight _preflight;
     private readonly ITaskCheckpointStore _checkpoints;
@@ -55,7 +55,7 @@ public sealed class WorkspaceEditApprovalService
             string.IsNullOrWhiteSpace(proposal.Summary) ||
             proposal.Summary.Length > 500 ||
             proposal.Summary.Any(char.IsControl) ||
-            proposal.Edits is null || proposal.Edits.Count is < 1 or > 3)
+            proposal.Edits is null || proposal.Edits.Count is < 1 or > 18)
             throw new ArgumentException("The implementation proposal is invalid or exceeds the supported bounds.", nameof(proposal));
 
         var validation = await _preflight.ValidateProposedEditsAsync(

@@ -30,9 +30,9 @@ public sealed record GitHubWorktreeEditValidation(
 /// </summary>
 public sealed partial class GitHubLocalWorkspaceService
 {
-    private const int MaximumProposedEdits = 3;
+    private const int MaximumProposedEdits = 18;
     private const int MaximumProposedFileCharacters = 4_000;
-    private const int MaximumProposedTotalCharacters = 10_000;
+    private const int MaximumProposedTotalCharacters = 60_000;
     private const int MaximumReplacementFileBytes = 8 * 1024;
 
     public async Task<GitHubWorktreeEditValidation> ValidateProposedEditsAsync(
