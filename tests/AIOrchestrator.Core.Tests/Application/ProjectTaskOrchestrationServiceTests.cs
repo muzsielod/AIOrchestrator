@@ -85,6 +85,8 @@ public sealed class ProjectTaskOrchestrationServiceTests
         Assert.Equal(gateway.ProviderCalls[1], gateway.ProviderCalls[2]);
         Assert.Contains("correct the rejected worker response", gateway.SystemPrompts[2].ToLowerInvariant());
         Assert.DoesNotContain("outer json message envelope", gateway.SystemPrompts[1].ToLowerInvariant());
+        Assert.Contains("host checks that a create target is absent", gateway.SystemPrompts[1].ToLowerInvariant());
+        Assert.Contains("do not block because path existence is unknown", gateway.SystemPrompts[1].ToLowerInvariant());
     }
 
     [Fact]
