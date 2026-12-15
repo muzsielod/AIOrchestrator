@@ -83,7 +83,8 @@ public sealed class ProjectTaskOrchestrationServiceTests
         Assert.Equal("sorter.py", result.CombinedProposal.Edits[0].RelativePath);
         Assert.Equal(3, gateway.ProviderCalls.Count);
         Assert.Equal(gateway.ProviderCalls[1], gateway.ProviderCalls[2]);
-        Assert.Contains("correcting an implementation response", gateway.SystemPrompts[2].ToLowerInvariant());
+        Assert.Contains("correct the rejected worker response", gateway.SystemPrompts[2].ToLowerInvariant());
+        Assert.DoesNotContain("outer json message envelope", gateway.SystemPrompts[1].ToLowerInvariant());
     }
 
     [Fact]
@@ -267,6 +268,42 @@ public sealed class ProjectTaskOrchestrationServiceTests
             SystemPrompts.Add(systemPrompt);
             if (string.Equals(model.ModelId, Planner.ModelId, StringComparison.Ordinal))
                 return Task.FromResult(plan);
+            if (WorkerResponses.Count > 0)
+                return Task.FromResult(WorkerResponses.Dequeue());
+
+            using var document = JsonDocument.Parse(userPrompt);
+            var assignedTask = document.RootElement.GetProperty("assignedTask");
+            var ownedPaths = assignedTask.GetProperty("ownedPaths");
+            var path = ownedPaths[0].GetString()!;
+            var proposal = JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                summary = "Worker proposal for " + path,
+                edits = new[]
+                {
+                    new
+                    {
+                        path,
+                        operation = "create",
+                        expectedSha256 = (string?)null,
+                        content = "// proposed content"
+                    }
+                }
+            });
+            return Task.FromResult(proposal);
+        }
+
+
+        public Task<string> ExecuteStructuredProviderAsync(
+            ModelDescriptor model,
+            string systemPrompt,
+            string userPrompt,
+            int maximumOutputTokens,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ProviderCalls.Add((model.ProviderId, model.ModelId));
+            SystemPrompts.Add(systemPrompt);
             if (WorkerResponses.Count > 0)
                 return Task.FromResult(WorkerResponses.Dequeue());
 
