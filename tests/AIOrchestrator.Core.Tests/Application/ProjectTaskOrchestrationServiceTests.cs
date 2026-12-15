@@ -46,6 +46,47 @@ public sealed class ProjectTaskOrchestrationServiceTests
         Assert.Equal(4, gateway.ProviderCalls.Count);
     }
 
+
+    [Fact]
+    public async Task RepairsMalformedWorkerProposalOnceUsingTheSameExactFreeModel()
+    {
+        var plan = Plan(("sorter", "sorter.py"));
+        var gateway = new FakeGateway([Planner, WorkerA], plan);
+        gateway.WorkerResponses.Enqueue("I will create the file now.");
+        gateway.WorkerResponses.Enqueue(JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            summary = "Create the rainbow sorter.",
+            edits = new[]
+            {
+                new
+                {
+                    path = "sorter.py",
+                    operation = "create",
+                    content = "def sort_colors(colors):\\n    return colors"
+                }
+            }
+        }));
+        var service = new ProjectTaskOrchestrationService(gateway);
+
+        var result = await service.RunAsync(
+            "Create a rainbow color sorter.",
+            null,
+            Planner.ProviderId,
+            Planner.ModelId,
+            useCopilotPlanner: false,
+            copilotFreePlanAndAdditionalUsageConfirmed: false,
+            progress: null,
+            CancellationToken.None);
+
+        Assert.Single(result.Workers);
+        Assert.Equal("sorter.py", result.CombinedProposal.Edits[0].RelativePath);
+        Assert.Equal(3, gateway.ProviderCalls.Count);
+        Assert.Equal(gateway.ProviderCalls[1], gateway.ProviderCalls[2]);
+        Assert.Contains("correcting an implementation response", gateway.SystemPrompts[2],
+            StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task CopilotIsUsedOnceForPlanningAndNeverAsAWorker()
     {
@@ -207,6 +248,8 @@ public sealed class ProjectTaskOrchestrationServiceTests
         string plan) : IProjectTaskModelGateway
     {
         public List<(string ProviderId, string ModelId)> ProviderCalls { get; } = [];
+        public List<string> SystemPrompts { get; } = [];
+        public Queue<string> WorkerResponses { get; } = new();
         public int CopilotPlannerCalls { get; private set; }
 
         public Task<IReadOnlyList<ModelDescriptor>> GetAvailableModelsAsync(
@@ -222,8 +265,11 @@ public sealed class ProjectTaskOrchestrationServiceTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             ProviderCalls.Add((model.ProviderId, model.ModelId));
+            SystemPrompts.Add(systemPrompt);
             if (string.Equals(model.ModelId, Planner.ModelId, StringComparison.Ordinal))
                 return Task.FromResult(plan);
+            if (WorkerResponses.Count > 0)
+                return Task.FromResult(WorkerResponses.Dequeue());
 
             using var document = JsonDocument.Parse(userPrompt);
             var assignedTask = document.RootElement.GetProperty("assignedTask");
