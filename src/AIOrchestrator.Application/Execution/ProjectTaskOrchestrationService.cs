@@ -92,7 +92,10 @@ public sealed class ChatTaskProjectModelGateway : IProjectTaskModelGateway
             userPrompt,
             [],
             maximumOutputTokens,
-            JsonMode: true);
+            JsonMode: true,
+            Think: string.Equals(model.ProviderId, "ollama-local", StringComparison.Ordinal)
+                ? false
+                : null);
 
         // Passing the exact provider ID prevents provider substitution. ChatTaskService
         // then invokes LocalTaskExecutionService with FreeOnly and the normal last-mile gate.
@@ -126,7 +129,10 @@ public sealed class ChatTaskProjectModelGateway : IProjectTaskModelGateway
             userPrompt,
             [],
             maximumOutputTokens,
-            JsonMode: true);
+            JsonMode: true,
+            Think: string.Equals(model.ProviderId, "ollama-local", StringComparison.Ordinal)
+                ? false
+                : null);
 
         // Raw structured output avoids forcing small local models to nest escaped JSON
         // inside ChatTaskProtocol's interactive-chat envelope. FreeOnly and the exact
@@ -154,7 +160,7 @@ public sealed class ProjectTaskOrchestrationService
     private const int MaximumProjectContextCharacters = 4_000;
     private const int MaximumParallelWorkers = 3;
     private const int MaximumPlannerOutputTokens = 4_096;
-    private const int MaximumWorkerOutputTokens = 4_096;
+    private const int MaximumWorkerOutputTokens = 8_192;
     private const int MaximumDependencyContextCharacters = 12_000;
     private const int MaximumRepairResponseCharacters = 24_000;
     private const int MaximumCombinedEdits =
