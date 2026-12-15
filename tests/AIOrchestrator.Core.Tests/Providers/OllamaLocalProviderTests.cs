@@ -275,7 +275,8 @@ public sealed class OllamaLocalProviderTests
             await foreach (var _ in provider.StreamAsync(request, CancellationToken.None)) { }
         });
 
-        Assert.Contains("reasoning tokens but no final content", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("reasoning tokens", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("disable thinking (think=false)", exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("internal reasoning", exception.Message, StringComparison.Ordinal);
     }
 
