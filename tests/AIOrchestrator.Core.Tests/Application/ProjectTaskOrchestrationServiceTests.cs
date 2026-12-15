@@ -83,8 +83,7 @@ public sealed class ProjectTaskOrchestrationServiceTests
         Assert.Equal("sorter.py", result.CombinedProposal.Edits[0].RelativePath);
         Assert.Equal(3, gateway.ProviderCalls.Count);
         Assert.Equal(gateway.ProviderCalls[1], gateway.ProviderCalls[2]);
-        Assert.Contains("correcting an implementation response", gateway.SystemPrompts[2],
-            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("correcting an implementation response", gateway.SystemPrompts[2].ToLowerInvariant());
     }
 
     [Fact]
