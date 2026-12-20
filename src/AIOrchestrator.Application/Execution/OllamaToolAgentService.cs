@@ -775,7 +775,7 @@ internal sealed class LocalWorktreeAgentToolExecutor
                 selected.Add(model);
         }
 
-        if (selected.Length == 0)
+        if (selected.Count == 0)
             return "No additional provider/model is currently eligible. Local Ollama remains the only active agent.";
 
         var tasks = selected.Select(async model =>
