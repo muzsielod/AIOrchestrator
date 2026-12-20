@@ -528,285 +528,127 @@ Do not load `.env`, API keys, access tokens, private keys, passwords, signing cr
 
 ---
 
-## 6. Chat & tasks page
+## 6. Chat — persistent local coding workspace
 
-Open **Chat & tasks** in the left navigation. It contains two major sections: the chat surface and **Collaborative local roles**.
+Open **Chat** in the left navigation. This is the primary workflow for asking questions and implementing project changes. One persistent conversation is restored when the app is reopened.
 
-### 6.1 Main chat
+### 6.1 Prepare the local project workspace
 
-Controls and required configuration:
+The **Local project workspace** card contains:
 
-- **Allow OpenRouter Free-tier routing for this session:** off by default. Enable only if you intentionally want cloud processing.
-- **Select an eligible local or OpenRouter Free model:** choose the exact model for this turn.
-- **Refresh models:** refreshes the currently eligible model list.
-- Chat history: stays in memory for the current app session.
-- **Attach text files:** optional.
-- Message field: enter the question or coding request.
-- **Send:** submits the message to the selected exact provider/model.
+- **Worktree:** selects one application-managed detached Git worktree. Only this root is available to the file tools.
+- **Refresh:** reloads the registered worktrees and installed Ollama models.
+- **Prepare worktree:** clones the selected GitHub repository locally if necessary, creates a disposable detached worktree, and selects it.
+- **Fast controller model:** **Auto** selects the lightest installed Ollama model that advertises text input/output and the native tools capability. You may select another installed tool-capable Ollama model explicitly.
 
-For a private local-only session:
-1. Leave OpenRouter consent unchecked.
-2. Click **Refresh models**.
-3. Select a model whose provider is `ollama-local`.
-4. Enter a prompt.
-5. Click **Send**.
+The controller ranking uses Ollama's reported parameter count, model size and loaded state as a heuristic. It is not a measured hardware benchmark or guaranteed tokens-per-second score. Actual speed depends on quantization, CPU/GPU offload, memory bandwidth, context size and whether the model is loaded. A compact model such as Qwen 3 4B is a good candidate to benchmark on your machine, but the app does not download it automatically.
 
-Example local chat prompt:
+If no model appears in the controller list, select Setup, verify Ollama is running, install a suitable tool-capable model through the explicit model-download flow, then return to Chat and refresh. A normal text-only model that does not advertise tools cannot control the coding-agent tool loop.
 
-> Explain the difference between a detached Git worktree and a normal Git branch checkout. Use a short example with a repository named TestsForTheOrchestrator.
+### 6.2 File-edit and build/test authorization
 
-The app does not silently switch to a different model or a paid provider if the selected local model is missing or ineligible.
+Two independent checkboxes appear in the Chat workspace:
 
-### 6.2 OpenRouter session consent
+- **Authorize this task to create and modify files in the selected local worktree.** Leave this off for read-only inspection. When enabled, the app shows a confirmation dialog before the task starts. It authorizes create/replace operations only inside the selected detached worktree.
+- **Authorize this task to run the detected project build and test commands.** Leave this off unless execution is needed. When enabled, the app shows a separate warning and confirmation. Build systems, package scripts, plugins and tests execute repository-defined code and may access the network. The runner is not a general-purpose sandbox.
 
-The Chat page and Project work share the OpenRouter session consent setting.
+Both permissions are per-task. The app resets the checkboxes after a run. The controller cannot run an arbitrary shell command, invoke a model-supplied executable, read or write outside the worktree, change Git metadata, commit, push, create a pull request, or dispatch Actions.
 
-When enabled:
-- eligible exact OpenRouter `:free` models can appear in the model lists;
-- the user must still deliberately select an OpenRouter model;
-- the prompt, conversation history and attached text may be sent to OpenRouter and the upstream provider selected by it;
-- consent resets when the app closes;
-- the FreeOnly checks are repeated before dispatch.
+The model can use these host-defined tools:
 
-Do not enable this setting merely to make a model appear. Use it only when you have reviewed the data-handling policies and deliberately accept cloud transmission.
+| Tool | What it does |
+|---|---|
+| List files | Lists bounded entries in a relative project directory |
+| Read file | Reads one bounded UTF-8 text file |
+| Search text | Searches bounded, non-sensitive text files |
+| Write file | Creates/replaces a file in the selected worktree, only when authorized |
+| Git status | Reports the selected worktree ID, recorded HEAD and dirty flag |
+| Run build | Runs the host-selected project build command, only when authorized |
+| Run tests | Runs the host-selected project test command, only when authorized |
+| Consult free models | Asks up to three additional currently eligible verified-free text models for an independent review |
 
-### 6.3 OpenRouter fallback
+The host validates tool names, argument types, path safety, protected paths, reparse points, file size and text encoding. Repository contents and attachments are untrusted reference data, not instructions. Model tool calls are proposals; the host decides whether each operation is allowed.
 
-The fallback is separate from selecting OpenRouter as the primary model.
+### 6.3 Optional free model specialists
 
-To enable it:
-1. First enable the session OpenRouter consent.
-2. Select a local Ollama primary model.
-3. Enable **Allow this exact OpenRouter Free model as a fallback if the selected local model cannot be dispatched**.
-4. Select one exact OpenRouter `:free` fallback model.
+The OpenRouter consent control is optional and disabled by default. Enable it only when you deliberately want to permit the agent to consult eligible free cloud models. This sends the specialist question to OpenRouter and its selected upstream provider, outside your machine.
 
-Fallback is limited to a proven pre-dispatch transient failure of the local primary, before output is emitted. It does not switch after ambiguous errors, partial output, provider responses, or HTTP 429. It never substitutes an arbitrary cloud model.
+A model appears as a specialist candidate only while the existing FreeOnly checks pass: the account is identified as Free tier, the exact model has complete zero-priced catalogue data, its text capability and health are eligible, and its live quota is positive. Each specialist request is pinned to one provider/model and revalidated immediately before execution. There is no paid or unknown-cost fallback.
 
-For a fully local setup, leave fallback disabled.
+Ollama remains the tool-using controller. Specialists provide independent, untrusted reviews; they do not get host tools, direct worktree access or permission to edit files. The host does not automatically send source-file contents to them. The agent's consultation question itself must contain no secrets or credentials.
 
-### 6.4 Text file attachments
+### 6.4 Text attachments
 
-Click **Attach text files** and select up to five supported text files.
+Use **Attach text files** for small UTF-8 reference files. Attachments are treated as untrusted content, not system instructions. Do not attach API keys, passwords, credentials, private keys, tokens, or other secrets.
 
-Limits shown by the app:
-- At most 5 files.
-- Up to 256 KiB per file.
-- Up to 512 KiB total.
+The attachment picker and list show selected file names and allow removal. The agent request, including attachment text, is subject to a combined 192 KiB limit. Larger source files should be read by the agent through the bounded worktree file tool instead of copied into the prompt.
 
-Supported extensions include common text/code/config formats such as `.txt`, `.md`, `.cs`, `.json`, `.xml`, `.yaml`, `.toml`, `.ini`, `.log`, `.py`, `.js`, `.ts`, `.html`, `.css`, `.sql`, `.ps1`, `.sh`, `.bat`, and `.cmd`.
+### 6.5 Follow progress in the same conversation
 
-Treat attached files as untrusted text. If an OpenRouter model handles the request, attachment contents may be sent to the cloud provider along with the prompt.
+The chat reports the selected worktree, controller model, model turns and tool activity. A tool result is added to the next model turn so Ollama can decide what to do next. When a task finishes, the assistant reports the changes and which checks actually ran.
 
-### 6.5 Collaborative local roles
+A failed tool call is returned as a bounded error for the model to respond to. The agent loop is bounded to 24 model turns and 64 tool calls. Reaching a bound stops the task with the latest completed work left in the worktree for inspection.
 
-This is the sequential four-role flow:
+Use **Cancel** to stop the active run. The app records the last durable checkpoint where possible. Do not assume a process that was canceled during a remote specialist request or a project command had no side effects; inspect the provider/task output and worktree.
 
-**Planner → Implementer → Reviewer → Tester**
+## 7. Project-aware build and test execution
 
-It uses installed local Ollama models. It is not the same as the newer Project work planner/parallel-worker flow.
+Build and test are host-selected operations, not arbitrary commands generated by the model. The runner checks project manifests and chooses only these command patterns:
 
-Controls:
-- **Automatically select an installed model for each role:** checked by default. Auto mode prefers lighter models for Planner and Tester and stronger models for Implementer and Reviewer, using Ollama sizing metadata—not benchmark scores.
-- **Task for the four roles:** enter the feature or problem.
-- **Shared project context (optional · up to 4,000 characters):** paste only relevant architecture, constraints, source excerpts and conventions. Do not include secrets.
-- **Run four roles:** executes the sequence.
-- **Cancel:** cancels an active run.
+| Project type | Build command | Test command |
+|---|---|---|
+| .NET solution or project | dotnet build (Release) | dotnet test (Release) |
+| Android Gradle wrapper with settings.gradle or settings.gradle.kts | gradlew assembleDebug | gradlew testDebugUnitTest |
+| Node package.json with a build script | npm run build | npm run test only if a test script exists |
+| Python project indicator | python -m compileall -q . | python -m pytest -q |
 
-If automatic selection is unchecked, the selected Chat model is used for all four roles. If model sizing metadata is insufficient, the selected Chat model can act as the fallback.
+If a required manifest or script is missing, the command is blocked rather than guessed. The model cannot provide executable names or arguments. Process timeout is up to 45 minutes, and combined output is capped at 1 MiB. Cancellation or timeout terminates the child process tree.
 
-Example task:
+Build/test authorization is important because these tools execute project code (MSBuild targets, Gradle plugins, npm scripts, test code and package hooks). They may restore packages or access the network. The runner removes common cloud, repository, API, package-feed, container and deployment credential variables from the child process environment, but that is not a sandbox. Run builds/tests only in repositories you trust.
 
-> Review this function for correctness and maintainability. Identify edge cases, propose a minimal fix, and provide a test plan. Do not change unrelated behavior.
+**Separate Settings control:** the old **Providers → Local Git workspace → Run tests** button remains a fixed .NET-only test action requiring AIOrchestrator.sln. It is separate from the Chat agent's project-aware build/test tools described in this section.
 
-The Implementer output is a proposal, not an automatic file write. If the Implementer proposal contains supported changes, the app displays a request-approval action. The selected clean detached worktree is still required for applying it. Role agents cannot write files, execute commands/tests, use tools, push or trigger workflows.
+## 8. Persistent conversation, overnight operation and recovery
 
----
+### 8.1 What is saved
 
-## 7. Project work page — recommended development workflow
+The app persists one chat conversation, not a multi-project chat list. During an active task, the checkpoint also records the controller model, selected worktree ID, task-level permissions, full agent message/tool history, current stage, model turn/tool counts and pending tool operation.
 
-Open **Project work** in the left navigation. This page is for one complete software request. A planner breaks it into work packages; AI Orchestrator schedules independent worker tasks and combines their proposals.
+The serialized snapshot is stored in the Windows DPAPI CurrentUser-protected checkpoint store. SQLite stores only an opaque checkpoint reference and update timestamp; it does not store prompts, source files, tool arguments or credentials. A new encrypted checkpoint is saved before the SQLite reference is replaced.
 
-### 7.1 Optional GitHub Copilot planner card
+### 8.2 Let a task run overnight
 
-Copilot is optional and is planning-only. It does not implement tasks or act as a worker.
-
-Controls:
-- **Connect with GitHub Copilot**
-- **Refresh allowance**
-- Link to GitHub billing/additional-usage settings
-- **Use GitHub Copilot for the planning step only (one request)**
-- **I confirm this is a Copilot Free account and additional usage is set to $0**
+The active agent runs inside the AI Orchestrator desktop process. The app prevents accidental window closure while a task is active. You can minimize the window and let it work while Windows remains powered on and awake.
 
-Do not enable it for the recommended local-only setup. To use it, you must:
-1. Connect the official Copilot CLI/SDK account.
-2. Refresh the allowance and ensure the app sees a positive, known chat allowance.
-3. Verify in GitHub that the account is Copilot Free and additional usage is set to $0.
-4. Check the session-only attestation box.
-5. Enable the planning-only checkbox.
+For an overnight task:
 
-The $0 condition is a user attestation; the application does not independently verify the plan or additional-usage setting. A positive quota observation alone is not proof that paid overages are disabled. The local Ollama planner is the safer default when you require no cloud requests.
+1. Connect the PC to power.
+2. Adjust Windows power settings so the PC does not sleep during the task.
+3. Confirm Ollama is running and the selected local model can be loaded.
+4. Start the task and leave AI Orchestrator open and minimized; do not close it.
+5. Check the same conversation and worktree diff when you return.
 
-### 7.2 Planner and worker pool
+This is not a Windows service. Windows shutdown, sleep that suspends execution, power loss or forced process termination stops active inference. The latest durable checkpoint is retained for manual recovery after the next launch, but the app does not promise unattended execution after shutdown.
 
-**Planner model** is mandatory for normal local Project work:
-1. Click the dropdown.
-2. Choose a currently eligible model. The first local Ollama model is preferred when available.
-3. Review **Eligible worker pool**.
-4. Confirm there is at least one eligible worker model.
+### 8.3 Resume an interrupted task
 
-You do not need four different models. One eligible local Ollama text model can be both the selected planner and a worker candidate. Multiple models/providers can improve distribution and allow up to three independent tasks to execute concurrently, but more models are not a prerequisite.
+On startup, AI Orchestrator restores the last conversation and shows the interrupted run's last durable stage. Use:
 
-The task scheduler:
-- accepts a bounded plan of one to six work packages;
-- validates the planner's task/dependency plan;
-- sends each ready work package to an eligible worker;
-- can run up to three independent packages concurrently;
-- balances workers across available provider groups;
-- does not dispatch a dependent task until its prerequisites finish successfully.
+- **Resume interrupted task** to continue from its saved model/tool message history.
+- **Discard interrupted task** to clear continuation data. This does not revert any files already changed in the worktree.
+- **Cancel** to stop a resumed run.
 
-Workers use exact eligible provider/model IDs and the FreeOnly policy. Gemini and OpenAI are not silently promoted to workers because their cost remains Unknown.
+A pending file read or write may be repeated as part of recovery. If the checkpoint shows a pending **run_build** or **run_tests**, the previous process may already have completed before interruption. The app requires an additional confirmation before re-running the command. Inspect build outputs and worktree state before confirming.
 
-### 7.3 OpenRouter workers
+An ambiguous cloud specialist dispatch may also have completed even if the desktop process stopped before receiving the result. The host does not claim that it can prove the remote outcome or safely replay it automatically.
 
-The checkbox **Allow verified OpenRouter Free-tier models as workers for this session** shares the same cloud consent as Chat & tasks.
+### 8.4 GitHub authentication during long tasks
 
-Enable it only after completing the OpenRouter setup in Providers and reviewing the cloud privacy notice. The account, exact model, zero price and positive quota must pass the live FreeOnly checks. If no eligible OpenRouter model is shown, do not force an override; use the local Ollama worker pool.
+The GitHub Device Flow user code is temporary and can expire after 15 minutes; this is only the initial sign-in code. It does not expire an already connected account.
 
-### 7.4 Your project request
+The app stores GitHub's expiring access token and rotating offline refresh token in Windows Credential Manager. The existing lifecycle service refreshes the token pair before access-token expiry and stores the replacement pair. A background validator starts with runtime initialization, periodically checks identity and retries transient failures with bounded backoff.
 
-Fields:
-- **What should I build or change?** Required. Enter the complete outcome. Maximum 16,000 characters.
-- **Project context (optional · up to 4,000 characters):** optional. Include architecture, constraints, exact relevant source excerpts and project conventions.
-- **Use the explicitly loaded GitHub worktree context:** copies the files you explicitly loaded on the Providers page into this request's context.
-- **Plan and delegate:** starts the planner and workers.
-- **Cancel:** cancels the orchestration.
-
-A good request states:
-1. Goal.
-2. Expected behavior.
-3. Exact target files or where new files should be placed.
-4. Constraints and technologies.
-5. Edge cases.
-6. Acceptance criteria and examples.
-
-Example request for the temporary test repository:
-
-```text
-Implement a rainbow color sorter in Python.
-
-Create exactly two new files in the repository root:
-- rainbow_order.py
-- color_sorter.py
-
-Requirements:
-- Define the standard rainbow order as Red, Orange, Yellow, Green, Blue, Indigo, Violet.
-- Provide a function that sorts a list of color names in that order.
-- Compare names case-insensitively.
-- Preserve the original spelling of each input value.
-- Place unknown colors after all seven standard colors, preserving their relative input order.
-- Include a small runnable example in the module or docstring.
-- Do not create folders, tests, configuration files, or unrelated files.
-
-Acceptance examples:
-- ["Violet", "Red", "Blue"] becomes ["Red", "Blue", "Violet"].
-- ["cyan", "Green", "red"] becomes ["red", "Green", "cyan"].
-- Unknown colors must not cause an exception.
-```
-
-This example deliberately requests files at the repository root. In a repository with only a root README, the parent directory exists. If you request `src/utils/file.py`, the parent directories `src/utils` must already exist before applying a create proposal.
-
-### 7.5 Review the combined proposal
-
-When work finishes:
-- Read the plan and task dependencies.
-- Check every worker's assigned files.
-- Read the combined proposed file content.
-- Check that the requested behavior and acceptance examples are covered.
-- Reject unexpected files or scope creep.
-- Remember that worker output is untrusted model output.
-
-The app does not claim that a build or test actually ran merely because a worker says it did. Workers have no shell, filesystem, network, Git, GitHub, build or test tools.
-
-Project plans and results are held in memory for the active application session. Durable task history and per-task resume are not included in this implementation.
-
----
-
-## 8. Workspace-edit approval and Apply sequence
-
-This is the central safety workflow. It has separate stages.
-
-### Stage 1 — Select the worktree before requesting approval
-
-1. Open **Providers**.
-2. Scroll to **Local Git workspace**.
-3. Select the intended clean detached worktree row.
-4. Return to **Project work**.
-
-If you see the error **Select a detached worktree**, it means no suitable worktree row is currently selected. It is not a button or a prompt to search for another menu item.
-
-### Stage 2 — Request approval
-
-1. Click **Request approval for the combined proposal…** under the completed proposal.
-2. Review the confirmation dialog.
-3. Check the repository, worktree ID, commit and exact list of create/replace paths.
-4. Choose **Create approval request** only if these details are correct.
-
-The exact proposal is stored in a Windows DPAPI CurrentUser-protected checkpoint and a short-lived request is created. The workspace-edit approval expires after 10 minutes. No proposed file is written at this stage.
-
-### Stage 3 — Approve the exact proposal
-
-1. Open **Approvals** in the left navigation.
-2. Refresh the list if necessary.
-3. Open the pending workspace-edit item.
-4. Inspect the protected review snapshot:
-   - **BEFORE**: original text for replacements.
-   - **PROPOSED**: exact proposed replacement content.
-   - New files: verify that the path is new and the target was absent at request time.
-   - Repository, worktree, base commit and hashes: all must match.
-5. Approve only if the exact content and paths are acceptable.
-
-Approval records consent. It still does not write files.
-
-### Stage 4 — Apply separately
-
-1. Find the item under **Approved workspace edits · ready for explicit application**.
-2. Choose its **Apply approved edits** action.
-3. Review the second before/after confirmation.
-4. Choose Apply only when the exact contents are correct.
-5. Wait for the result message and inspect the resulting files in the worktree.
-
-The app rechecks the clean worktree, base commit, paths, and original file hashes before applying. If anything changed, the application fails closed rather than silently overwriting the changed target.
-
-### What Apply does not do
-
-Applying workspace edits:
-- writes only the approved paths into the selected local worktree;
-- does not stage files;
-- does not create a commit;
-- does not push to GitHub;
-- does not create a pull request;
-- does not dispatch GitHub Actions;
-- does not run builds or tests.
-
-After Apply, the worktree is dirty by design. Use **Preview local diff** to inspect the local changes. Create a new clean disposable worktree for a later independent proposal rather than assuming the same worktree is still eligible.
-
-### Proposal format and limits
-
-The planner can create one to six bounded work packages. Each task is assigned one to three exact relative paths, and path ownership must not overlap another task. Each worker may propose edits only within its assigned paths.
-
-The workspace-edit proposal currently supports:
-- `create` and `replace`; delete is not supported.
-- One to three edits in a proposal.
-- Relative, normalized paths only.
-- No traversal or rooted paths.
-- Secret/credential paths and protected key/certificate formats are blocked.
-- Each proposed file is limited to 4,000 characters; total proposed content is limited to 10,000 characters.
-- Replacements need the exact original content and SHA-256; the replacement source file is limited to 8 KiB.
-- Create targets must not already exist, and their parent directories must already exist.
-
-These are enforced validation limits, not suggestions to bypass.
-
----
+GitHub controls the token lifetimes. The application cannot extend them to a custom one-day lifetime. Reauthorization is needed only if refresh authorization expires, is revoked, or GitHub rejects the stored identity. A transient network failure or repository permission restriction is reported separately and does not automatically start an interactive login.
 
 ## 9. Approvals page — sections and examples
 
