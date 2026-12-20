@@ -113,6 +113,7 @@ public sealed class OrchestratorRuntime : IDisposable
         GitHubAppConnection = githubAppConnection;
         _githubAppDeviceFlow = githubAppDeviceFlow;
         _githubAppTokens = new GitHubAppTokenLifecycleService(accounts, secrets, githubAppDeviceFlow);
+        GitHubTokenRefreshWorker = new GitHubAppTokenRefreshWorker(_githubAppTokens);
         _githubAppRepositoryClient = githubAppRepositoryClient;
         GitHubRepositories = new GitHubAppRepositoryDiscoveryService(
             accounts, secrets, _githubAppTokens, _githubAppRepositoryClient, githubRepositorySelectionStore);
@@ -159,6 +160,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public ProviderAccountConnectionService? GitHubCopilotAccountConnection { get; }
     public GitHubAppConnectionService GitHubAppConnection { get; }
     public GitHubAppTokenLifecycleService GitHubAppTokens => _githubAppTokens;
+    public GitHubAppTokenRefreshWorker GitHubTokenRefreshWorker { get; }
     public GitHubAppRepositoryDiscoveryService GitHubRepositories { get; }
     public GitHubLocalWorkspaceService GitHubLocalWorkspaces { get; }
     public ProjectAwareBuildTestRunner ProjectBuildTests { get; }
@@ -350,6 +352,7 @@ public sealed class OrchestratorRuntime : IDisposable
         {
             if (WaitResumeWorker is not null)
                 await WaitResumeWorker.DisposeAsync().ConfigureAwait(false);
+            await GitHubTokenRefreshWorker.DisposeAsync().ConfigureAwait(false);
             await CopilotPlanner.DisposeAsync().ConfigureAwait(false);
             Ollama.Dispose();
             OpenRouterProvider.Dispose();
