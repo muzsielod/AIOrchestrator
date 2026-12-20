@@ -15,7 +15,7 @@ AI Orchestrator is a local-first coding assistant. The current primary workflow 
 | Task | Mandatory configuration | Optional configuration |
 |---|---|---|
 | Local Ollama chat/coding agent | Git for Windows; Ollama installed and running; an installed Ollama text model that advertises native tool calling; GitHub App connected and installed on the selected repository; repository selected and local detached worktree prepared | Text attachments; optional verified-free specialist models |
-| Agent edits files | All local agent prerequisites; select an application-managed detached worktree; enable the per-task file-edit authorization and confirm the dialog | None |
+| Agent edits files | All local agent prerequisites; select an application-managed detached worktree; enable file editing for the worktree and confirm its first-use session authorization | None |
 | Agent builds/tests a project | All local agent prerequisites; enable the separate per-task build/test authorization and confirm the warning | Supported project manifest and installed SDK/toolchain |
 | Optional free cloud specialist review | OpenRouter account/key that passes the Free-tier key, exact zero-priced model, health and positive-quota checks; explicit session consent | More than one eligible model for parallel review |
 | GitHub pull request or push | GitHub App connected and installed; required repository permission; approved exact action | Additional branch/repository permissions |
@@ -549,7 +549,7 @@ If no model appears in the controller list, select Setup, verify Ollama is runni
 
 Two independent checkboxes appear in the Chat workspace:
 
-- **Authorize this task to create and modify files in the selected local worktree.** Leave this off for read-only inspection. When enabled, the app shows a confirmation dialog before the task starts. It authorizes create/replace operations only inside the selected detached worktree.
+- **Allow the agent to create and modify files in this worktree.** Leave this off for read-only inspection. The first time you enable it for a worktree during an app session, the app asks for confirmation. That authorization lasts for the worktree until the app closes; uncheck the option to disable writes for a particular task. A different worktree needs its own first-use confirmation.
 - **Authorize this task to run the detected project build and test commands.** Leave this off unless execution is needed. When enabled, the app shows a separate warning and confirmation. Build systems, package scripts, plugins and tests execute repository-defined code and may access the network. The runner is not a general-purpose sandbox.
 
 Both permissions are per-task. The app resets the checkboxes after a run. The controller cannot run an arbitrary shell command, invoke a model-supplied executable, read or write outside the worktree, change Git metadata, commit, push, create a pull request, or dispatch Actions.
