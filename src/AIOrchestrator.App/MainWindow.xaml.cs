@@ -43,6 +43,7 @@ public sealed partial class MainWindow : Window
     private CancellationTokenSource? _copilotPlannerConnectCancellation;
     private CancellationTokenSource? _projectTaskCancellation;
     private bool _projectTaskBusy;
+    private CancellationTokenSource? _agentRunCancellation;
     private bool _copilotPlannerQuotaAvailable;
     private bool _projectWorkerModelsAvailable;
     private bool _syncingOpenRouterSessionConsent;
@@ -79,6 +80,8 @@ public sealed partial class MainWindow : Window
             await RefreshProjectPlannerModelsAsync();
             await RefreshApprovalsAsync();
             await RefreshGitHubRepositorySelectionAsync();
+            await LoadPersistentAgentConversationAsync();
+            await RefreshAgentWorkspaceAsync();
         }
         catch (Exception exception)
         {
@@ -96,6 +99,7 @@ public sealed partial class MainWindow : Window
         _ollamaPullCancellation?.Cancel();
         _copilotPlannerConnectCancellation?.Cancel();
         _projectTaskCancellation?.Cancel();
+        _agentRunCancellation?.Cancel();
         if (_runtime is not null)
         {
             await _runtime.DisposeAsync();
@@ -121,14 +125,10 @@ public sealed partial class MainWindow : Window
         BackupPanel.Visibility = tag == "backup" ? Visibility.Visible : Visibility.Collapsed;
 
         if (tag == "setup") _ = RefreshSetupStatusAsync();
-        if (tag == "chat") _ = RefreshChatModelsAsync();
-        if (tag == "project-work")
+        if (tag == "chat")
         {
-            _ = RefreshProjectPlannerModelsAsync();
-            _ = RefreshCopilotPlannerStatusAsync();
-            if (string.IsNullOrWhiteSpace(ProjectTaskContextBox.Text) &&
-                !string.IsNullOrWhiteSpace(CollaborativeAgentContextBox.Text))
-                ProjectTaskContextBox.Text = CollaborativeAgentContextBox.Text;
+            _ = RefreshChatModelsAsync();
+            _ = RefreshAgentWorkspaceAsync();
         }
         if (tag == "approvals") _ = RefreshApprovalsAsync();
         if (tag == "waits") _ = RefreshWaitsAsync();
