@@ -612,7 +612,7 @@ Build/test authorization is important because these tools execute project code (
 
 ### 8.1 What is saved
 
-The app persists one chat conversation, not a multi-project chat list. During an active task, the checkpoint also records the controller model, selected worktree ID, task-level permissions, full agent message/tool history, current stage, model turn/tool counts and pending tool operation.
+The app persists one chat conversation, not a multi-project chat list. It retains a rolling transcript of up to 40 messages, while the Ollama prompt uses a smaller recent context (up to 20 entries and 32,000 characters of prior history). During an active task, the checkpoint also records the controller model, selected worktree ID, task-level permissions, agent message/tool history, current stage, model turn/tool counts and complete pending tool-call queue.
 
 The serialized snapshot is stored in the Windows DPAPI CurrentUser-protected checkpoint store. SQLite stores only an opaque checkpoint reference and update timestamp; it does not store prompts, source files, tool arguments or credentials. A new encrypted checkpoint is saved before the SQLite reference is replaced.
 
