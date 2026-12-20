@@ -54,7 +54,7 @@ The Ollama controller can request these host-defined operations:
 - Create or replace files inside the selected application-managed detached worktree, only after per-task edit authorization.
 - Inspect the selected worktree's detached Git state.
 - Request project-aware build or test execution, only after separate per-task build/test authorization.
-- Consult up to three additional currently eligible verified-free text models for a second opinion. Every specialist request is pinned to its provider/model and routed through the existing FreeOnly account, price, health, consent and quota checks.
+- After substantive code changes, automatically consult up to three additional currently eligible verified-free text models for independent review. Each specialist request is pinned to its provider/model and routed through the existing FreeOnly account, price, health, consent and quota checks.
 
 The model has no arbitrary shell, filesystem access outside the selected worktree, direct network, commit/push, pull-request, or GitHub Actions capability. Tool requests are untrusted model output and are checked by the host. Repository files and attachment contents are untrusted reference data, not instructions.
 
