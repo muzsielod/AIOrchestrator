@@ -47,6 +47,7 @@ public sealed partial class MainWindow : Window
     private bool _copilotPlannerQuotaAvailable;
     private bool _projectWorkerModelsAvailable;
     private bool _syncingOpenRouterSessionConsent;
+    private bool _githubTokenWorkerSubscribed;
 
     private static string SetupDismissedMarkerPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -73,6 +74,12 @@ public sealed partial class MainWindow : Window
         try
         {
             _runtime ??= OrchestratorRuntime.CreateForCurrentUser();
+            if (!_githubTokenWorkerSubscribed)
+            {
+                _runtime.GitHubTokenRefreshWorker.StatusChanged += OnGitHubTokenRefreshStatusChanged;
+                _githubTokenWorkerSubscribed = true;
+            }
+            _runtime.GitHubTokenRefreshWorker.Start();
             _runtime.OpenRouterCandidateCatalog.SetSessionConsent(OpenRouterCloudConsentBox.IsChecked == true);
             _runtime.WaitResumeWorker?.Start();
             RefreshBackupPanelState();
@@ -1189,6 +1196,28 @@ public sealed partial class MainWindow : Window
 
     private async void OnGeminiDisconnectClick(object sender, RoutedEventArgs e) =>
         await DisconnectGeminiAsync();
+
+    private void OnGitHubTokenRefreshStatusChanged(GitHubAppCredentialCheckResult result)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_isClosing) return;
+            GitHubAppConnectionStatus.Text = result.Status switch
+            {
+                GitHubAppCredentialStatus.Valid =>
+                    $"GitHub · {result.Login} · authorization checked {result.CheckedAt.LocalDateTime:t}; token rotation is automatic.",
+                GitHubAppCredentialStatus.NotConnected =>
+                    "GitHub is not connected. Connect once from this Settings page.",
+                GitHubAppCredentialStatus.ReauthorizationRequired =>
+                    "GitHub requires a new sign-in because the saved authorization was revoked or expired. A device code expiry does not affect an already connected account.",
+                GitHubAppCredentialStatus.TemporarilyUnavailable =>
+                    "GitHub could not be reached to validate the saved token. Automatic retry is scheduled; no sign-in is requested.",
+                GitHubAppCredentialStatus.AccessRestricted =>
+                    "GitHub identity validation is access-restricted. Check the GitHub App installation and repository permissions; the app will retry later.",
+                _ => "GitHub authorization status is unavailable."
+            };
+        });
+    }
 
     private async void OnGitHubAppConnectClick(object sender, RoutedEventArgs e)
     {
