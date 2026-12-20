@@ -118,6 +118,8 @@ public sealed class OrchestratorRuntime : IDisposable
             accounts, secrets, _githubAppTokens, _githubAppRepositoryClient, githubRepositorySelectionStore);
         GitHubLocalWorkspaces = new GitHubLocalWorkspaceService(
             GitHubRepositories, gitCommandRunner, githubWorkspaceRoot, dotnetTestRunner);
+        ProjectBuildTests = new ProjectAwareBuildTestRunner();
+        OllamaAgent = new OllamaToolAgentService(ollama, GitHubLocalWorkspaces, ProjectBuildTests);
         WorkspaceEditApprovals = new WorkspaceEditApprovalService(
             GitHubLocalWorkspaces, checkpoints, approvals);
         WorkspaceEditConsumption = new WorkspaceEditApprovalConsumptionService(
@@ -157,6 +159,8 @@ public sealed class OrchestratorRuntime : IDisposable
     public GitHubAppTokenLifecycleService GitHubAppTokens => _githubAppTokens;
     public GitHubAppRepositoryDiscoveryService GitHubRepositories { get; }
     public GitHubLocalWorkspaceService GitHubLocalWorkspaces { get; }
+    public ProjectAwareBuildTestRunner ProjectBuildTests { get; }
+    public OllamaToolAgentService OllamaAgent { get; }
     public GitHubApprovedPullRequestService GitHubPullRequests { get; }
     public GitHubApprovedPushService GitHubPushes { get; }
     public GitHubApprovedWorkflowDispatchService GitHubWorkflowDispatches { get; }
