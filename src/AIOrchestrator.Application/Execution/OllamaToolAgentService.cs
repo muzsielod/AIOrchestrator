@@ -405,20 +405,25 @@ public sealed class OllamaToolAgentService
                     cancellationToken).ConfigureAwait(false);
 
                 messages.Add(response.Message);
+                var calls = response.Message.ToolCalls ?? [];
+                var pendingCalls = calls.Select(call =>
+                    new PendingAgentToolCall(call.Name, call.Arguments.GetRawText())).ToArray();
+
                 run = run with
                 {
                     Messages = messages.ToArray(),
                     ModelTurns = modelTurns,
                     ToolCalls = toolCalls,
-                    State = "Running",
+                    State = pendingCalls.Length > 0 ? "ToolPending" : "Running",
                     LastStage = "Model response received",
-                    PendingToolName = null,
-                    PendingToolArgumentsJson = null
+                    PendingToolName = pendingCalls.FirstOrDefault()?.Name,
+                    PendingToolArgumentsJson = pendingCalls.FirstOrDefault()?.ArgumentsJson,
+                    PendingSideEffectReplayRequired = pendingCalls.Any(IsSideEffectTool),
+                    PendingToolCallsJson = SerializePendingToolCalls(pendingCalls)
                 };
                 snapshot = snapshot with { UpdatedAt = DateTimeOffset.UtcNow, ActiveRun = run };
                 await SaveSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false);
 
-                var calls = response.Message.ToolCalls ?? [];
                 if (calls.Count == 0)
                 {
                     var finalText = response.Message.Content.Trim();
@@ -444,13 +449,15 @@ public sealed class OllamaToolAgentService
                         finalText, modelTurns, toolCalls, stopwatch.Elapsed);
                 }
 
-                foreach (var call in calls)
+                for (var callIndex = 0; callIndex < calls.Count; callIndex++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    var call = calls[callIndex];
                     toolCalls++;
                     if (toolCalls > MaximumToolCalls)
                         throw new InvalidOperationException("The agent reached the 64-tool-call safety limit.");
 
+                    var pendingQueue = pendingCalls.Skip(callIndex).ToArray();
                     run = run with
                     {
                         State = "ToolPending",
@@ -459,7 +466,9 @@ public sealed class OllamaToolAgentService
                         ModelTurns = modelTurns,
                         ToolCalls = toolCalls,
                         PendingToolName = call.Name,
-                        PendingToolArgumentsJson = call.Arguments.GetRawText()
+                        PendingToolArgumentsJson = call.Arguments.GetRawText(),
+                        PendingSideEffectReplayRequired = pendingQueue.Any(IsSideEffectTool),
+                        PendingToolCallsJson = SerializePendingToolCalls(pendingQueue)
                     };
                     snapshot = snapshot with { UpdatedAt = DateTimeOffset.UtcNow, ActiveRun = run };
                     await SaveSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false);
@@ -472,7 +481,7 @@ public sealed class OllamaToolAgentService
                         result = await _tools.ExecuteAsync(
                             run.WorktreeId, call.Name, call.Arguments,
                             run.AllowFileEdits, run.AllowProjectCommands,
-                        run.ModelId, cancellationToken).ConfigureAwait(false);
+                            run.ModelId, cancellationToken).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                     {
@@ -488,15 +497,19 @@ public sealed class OllamaToolAgentService
                     if (result.Length > 96 * 1024)
                         result = result[..(96 * 1024)] + Environment.NewLine + "[tool output truncated]";
                     messages.Add(new OllamaAgentChatMessage("tool", result, ToolName: call.Name));
+
+                    var remainingCalls = pendingCalls.Skip(callIndex + 1).ToArray();
                     run = run with
                     {
-                        State = "Running",
+                        State = remainingCalls.Length > 0 ? "ToolPending" : "Running",
                         LastStage = call.Name + " completed",
                         Messages = messages.ToArray(),
                         ModelTurns = modelTurns,
                         ToolCalls = toolCalls,
-                        PendingToolName = null,
-                        PendingToolArgumentsJson = null
+                        PendingToolName = remainingCalls.FirstOrDefault()?.Name,
+                        PendingToolArgumentsJson = remainingCalls.FirstOrDefault()?.ArgumentsJson,
+                        PendingSideEffectReplayRequired = remainingCalls.Any(IsSideEffectTool),
+                        PendingToolCallsJson = SerializePendingToolCalls(remainingCalls)
                     };
                     snapshot = snapshot with { UpdatedAt = DateTimeOffset.UtcNow, ActiveRun = run };
                     await SaveSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false);
