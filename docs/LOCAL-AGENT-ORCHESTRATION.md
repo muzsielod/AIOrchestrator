@@ -31,7 +31,7 @@ The controller is given only these functions:
 | list_files | List a bounded number of entries in one relative project directory | Selected registered worktree |
 | read_file | Read one bounded UTF-8 text file | Selected registered worktree |
 | search_text | Literal text search across bounded, non-sensitive text files | Selected registered worktree |
-| write_file | Create or replace one text file inside the selected worktree | Separate per-task file-edit authorization |
+| write_file | Create or replace one text file inside the selected worktree | Initial per-worktree session authorization; per-task checkbox |
 | git_status | Report the selected worktree identity, recorded HEAD and dirty flag | Selected registered worktree |
 | run_build | Invoke the host-detected project build command | Separate per-task build/test authorization |
 | run_tests | Invoke the host-detected project test command | Separate per-task build/test authorization |
@@ -47,7 +47,7 @@ The user must first select a registered, application-managed detached worktree. 
 
 The executor also excludes .git, .ssh, .aws, .azure, .env files, credential/secret/token/password/API-key/private-key names and common certificate/key-store extensions. It rejects binary files and invalid UTF-8. File reads and writes have per-file size limits; search is bounded by recursion depth, number of inspected files and result count. Writes use a temporary file followed by an atomic move where supported.
 
-File modification is disabled by default. When the user enables it for a task, the app shows a confirmation dialog describing the selected worktree and the exact scope: create/replace files inside that worktree. The authorization applies to that task run only and the checkbox is reset after the run. The controller cannot change Git metadata or remote repositories through the file tool.
+File modification is disabled by default. The first time the user enables it for a worktree during an app session, the app shows a confirmation dialog describing the exact scope: create/replace files inside that worktree. That initial authorization is remembered for that worktree until the app closes. The checkbox remains a per-task switch so the user can disable writes for an individual task. A different worktree requires its own first-use confirmation. The controller cannot change Git metadata or remote repositories through the file tool.
 
 A direct agent edit changes the local worktree immediately after task authorization. It is not a staged proposal and it does not automatically create a commit. Review the diff before any remote write. GitHub push, PR creation and workflow dispatch continue to require their own exact-action approval.
 
