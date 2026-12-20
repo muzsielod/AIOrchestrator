@@ -177,7 +177,7 @@ public sealed class ProjectTaskOrchestrationServiceTests
         Assert.Equal(gateway.ProviderCalls[0], gateway.ProviderCalls[1]);
         Assert.Contains("correct the rejected project task plan",
             gateway.SystemPrompts[1].ToLowerInvariant());
-        Assert.Contains("prefer one task",
+        Assert.Contains("create exactly one task",
             gateway.SystemPrompts[0].ToLowerInvariant());
     }
 
