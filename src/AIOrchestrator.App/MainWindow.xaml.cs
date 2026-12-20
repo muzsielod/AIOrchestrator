@@ -17,7 +17,9 @@ using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Core.Routing;
 using Windows.UI;
+using Microsoft.UI;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -59,7 +61,24 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         RootNavigation.SelectedItem = RootNavigation.MenuItems[0];
+        var windowId = Win32Interop.GetWindowIdFromWindow(WindowNative.GetWindowHandle(this));
+        var appWindow = AppWindow.GetFromWindowId(windowId);
+        appWindow.Closing += OnAppWindowClosing;
         Closed += OnClosed;
+    }
+
+    private void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (!_chatBusy)
+            return;
+
+        args.Cancel = true;
+        AgentStatusText.Text =
+            "The agent is still running. Minimize AI Orchestrator to let the task continue, or use Cancel before closing.";
+        StatusBar.Severity = InfoBarSeverity.Informational;
+        StatusBar.Title = "Agent task still running";
+        StatusBar.Message = "The task has durable checkpoints but executes inside this app process. Keep the app open or minimized until it completes.";
+        StatusBar.IsOpen = true;
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
