@@ -276,39 +276,54 @@ public sealed class OllamaToolAgentService
             throw new InvalidOperationException(
                 $"The saved controller model '{run.ModelId}' is no longer installed or does not support tool calling.");
 
-        var messages = run.Messages.ToList();
-        if (!string.IsNullOrWhiteSpace(run.PendingToolName))
-        {
-            if (string.IsNullOrWhiteSpace(run.PendingToolArgumentsJson))
-                throw new InvalidDataException("The saved pending tool call has no arguments.");
-            if (run.PendingToolName is "run_build" or "run_tests" or "write_file" or "consult_free_models" &&
-                !confirmPendingSideEffectReplay)
-                throw new UnauthorizedAccessException(run.PendingToolName switch
-                {
-                    "write_file" =>
-                        "The interrupted run stopped while a file write was in progress. Confirm before replay because it may replace a file that has changed since the interruption.",
-                    "consult_free_models" =>
-                        "The interrupted run stopped while a cloud specialist request may have been dispatched. Confirm before replay because it may send the same question again and consume free quota.",
-                    _ =>
-                        "The interrupted run stopped while a build/test command was in progress. Confirm before replay because it may already have run before the previous process stopped."
-                });
+        var pendingCalls = ParsePendingToolCalls(run);
+        if (pendingCalls.Any(IsSideEffectTool) && !confirmPendingSideEffectReplay)
+            throw new UnauthorizedAccessException(
+                "The interrupted run contains pending operations that may already have taken effect (file writes, builds/tests, or cloud specialist requests). Confirm before replaying them.");
 
-            using var argumentsDocument = JsonDocument.Parse(run.PendingToolArgumentsJson);
+        var messages = run.Messages.ToList();
+        while (pendingCalls.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var pending = pendingCalls[0];
+            using var argumentsDocument = JsonDocument.Parse(pending.ArgumentsJson);
+            if (argumentsDocument.RootElement.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("A saved pending tool call does not contain a JSON object.");
+
             progress?.Report(new LocalAgentProgress(
-                "resume-tool", $"Resuming pending {run.PendingToolName} operation…", run.PendingToolName));
-            var result = await _tools.ExecuteAsync(
-                worktree.Id, run.PendingToolName, argumentsDocument.RootElement,
-                run.AllowFileEdits, run.AllowProjectCommands, run.ModelId, cancellationToken).ConfigureAwait(false);
+                "resume-tool", $"Resuming pending {pending.Name} operation…", pending.Name));
+
+            string result;
+            try
+            {
+                result = await _tools.ExecuteAsync(
+                    worktree.Id, pending.Name, argumentsDocument.RootElement,
+                    run.AllowFileEdits, run.AllowProjectCommands, run.ModelId,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                result = "TOOL ERROR: " + SafeToolError(exception);
+            }
+
             if (result.Length > 96 * 1024)
                 result = result[..(96 * 1024)] + Environment.NewLine + "[tool output truncated]";
-            messages.Add(new OllamaAgentChatMessage("tool", result, ToolName: run.PendingToolName));
+            messages.Add(new OllamaAgentChatMessage("tool", result, ToolName: pending.Name));
+
+            pendingCalls = pendingCalls.Skip(1).ToArray();
             run = run with
             {
-                State = "Running",
-                LastStage = run.PendingToolName + " replay completed",
+                State = pendingCalls.Count > 0 ? "ToolPending" : "Running",
+                LastStage = pending.Name + " replay completed",
                 Messages = messages.ToArray(),
-                PendingToolName = null,
-                PendingToolArgumentsJson = null
+                PendingToolName = pendingCalls.FirstOrDefault()?.Name,
+                PendingToolArgumentsJson = pendingCalls.FirstOrDefault()?.ArgumentsJson,
+                PendingSideEffectReplayRequired = pendingCalls.Any(IsSideEffectTool),
+                PendingToolCallsJson = SerializePendingToolCalls(pendingCalls)
             };
             snapshot = snapshot with { UpdatedAt = DateTimeOffset.UtcNow, ActiveRun = run };
             await SaveSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false);
@@ -317,6 +332,46 @@ public sealed class OllamaToolAgentService
         return await ContinueAgentLoopAsync(snapshot, run, messages, progress, cancellationToken)
             .ConfigureAwait(false);
     }
+
+    private static IReadOnlyList<PendingAgentToolCall> ParsePendingToolCalls(AgentRunCheckpoint run)
+    {
+        PendingAgentToolCall[] calls;
+        if (!string.IsNullOrWhiteSpace(run.PendingToolCallsJson))
+        {
+            calls = System.Text.Json.JsonSerializer.Deserialize<PendingAgentToolCall[]>(
+                run.PendingToolCallsJson, StateJsonOptions)
+                ?? throw new InvalidDataException("The saved pending tool-call queue is invalid.");
+        }
+        else if (!string.IsNullOrWhiteSpace(run.PendingToolName) &&
+                 !string.IsNullOrWhiteSpace(run.PendingToolArgumentsJson))
+        {
+            // Backward compatibility with checkpoints created before queued tool recovery.
+            calls = [new PendingAgentToolCall(run.PendingToolName, run.PendingToolArgumentsJson)];
+        }
+        else
+        {
+            return [];
+        }
+
+        if (calls.Length is < 1 or > 8)
+            throw new InvalidDataException("The saved pending tool-call queue has an invalid number of entries.");
+        foreach (var call in calls)
+        {
+            if (call is null || string.IsNullOrWhiteSpace(call.Name) || call.Name.Length > 64 ||
+                string.IsNullOrWhiteSpace(call.ArgumentsJson) || call.ArgumentsJson.Length > 2 * 1024 * 1024)
+                throw new InvalidDataException("The saved pending tool-call queue contains an invalid entry.");
+            using var arguments = JsonDocument.Parse(call.ArgumentsJson);
+            if (arguments.RootElement.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("A saved pending tool call does not contain a JSON object.");
+        }
+        return calls;
+    }
+
+    private static bool IsSideEffectTool(PendingAgentToolCall call) =>
+        call.Name is "write_file" or "run_build" or "run_tests" or "consult_free_models";
+
+    private static string? SerializePendingToolCalls(IReadOnlyList<PendingAgentToolCall> calls) =>
+        calls.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(calls, StateJsonOptions);
 
     private async Task<LocalAgentRunResult> ContinueAgentLoopAsync(
         AgentConversationSnapshot snapshot,
