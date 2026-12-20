@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using AIOrchestrator.Application.Accounts;
+using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Infrastructure.Execution;
 using AIOrchestrator.Infrastructure.Providers;
 
@@ -11,6 +12,30 @@ public sealed record LocalAgentProgress(
     string Message,
     string? ToolName = null,
     bool IsError = false);
+
+public sealed record AgentConversationMessage(string Role, string Content);
+
+public sealed record AgentRunCheckpoint(
+    Guid RunId,
+    string WorktreeId,
+    string ModelId,
+    bool AllowFileEdits,
+    bool AllowProjectCommands,
+    string State,
+    string LastStage,
+    IReadOnlyList<OllamaAgentChatMessage> Messages,
+    int ModelTurns,
+    int ToolCalls,
+    string? PendingToolName = null,
+    string? PendingToolArgumentsJson = null);
+
+public sealed record AgentConversationSnapshot(
+    int SchemaVersion,
+    Guid ConversationId,
+    DateTimeOffset UpdatedAt,
+    IReadOnlyList<AgentConversationMessage> Messages,
+    AgentRunCheckpoint? ActiveRun);
+
 
 public sealed record LocalAgentRunResult(
     string ProviderId,
@@ -52,16 +77,79 @@ public sealed class OllamaToolAgentService
 
     private readonly OllamaLocalProvider _ollama;
     private readonly LocalWorktreeAgentToolExecutor _tools;
+    private readonly IAgentConversationStateStore _stateStore;
+    private static readonly System.Text.Json.JsonSerializerOptions StateJsonOptions = new()
+    {
+        MaxDepth = 64
+    };
 
     public OllamaToolAgentService(
         OllamaLocalProvider ollama,
         GitHubLocalWorkspaceService workspaces,
-        IProjectAwareBuildTestRunner commandRunner)
+        IProjectAwareBuildTestRunner commandRunner,
+        IAgentConversationStateStore stateStore)
     {
         _ollama = ollama ?? throw new ArgumentNullException(nameof(ollama));
         _tools = new LocalWorktreeAgentToolExecutor(
             workspaces ?? throw new ArgumentNullException(nameof(workspaces)),
             commandRunner ?? throw new ArgumentNullException(nameof(commandRunner)));
+        _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
+    }
+
+    public async Task<AgentConversationSnapshot> LoadConversationAsync(CancellationToken cancellationToken)
+    {
+        var bytes = await _stateStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (bytes is null)
+            return EmptyConversation();
+        try
+        {
+            var snapshot = System.Text.Json.JsonSerializer.Deserialize<AgentConversationSnapshot>(
+                bytes, StateJsonOptions);
+            if (snapshot is null || snapshot.SchemaVersion != 1 ||
+                snapshot.ConversationId == Guid.Empty || snapshot.Messages.Count > 10_000 ||
+                snapshot.ActiveRun is { RunId: var runId } && runId == Guid.Empty)
+                throw new InvalidDataException("The saved agent conversation has an invalid or unsupported format.");
+            return snapshot;
+        }
+        catch (System.Text.Json.JsonException exception)
+        {
+            throw new InvalidDataException("The saved agent conversation could not be decoded.", exception);
+        }
+        finally
+        {
+            Array.Clear(bytes);
+        }
+    }
+
+    public async Task SaveConversationAsync(
+        IReadOnlyList<AgentConversationMessage> messages,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+        if (messages.Count > 10_000)
+            throw new ArgumentOutOfRangeException(nameof(messages), "Persistent chat history is limited to 10,000 messages.");
+        var current = await LoadConversationAsync(cancellationToken).ConfigureAwait(false);
+        await SaveSnapshotAsync(current with
+        {
+            UpdatedAt = DateTimeOffset.UtcNow,
+            Messages = messages.ToArray()
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static AgentConversationSnapshot EmptyConversation() =>
+        new(1, Guid.NewGuid(), DateTimeOffset.UtcNow, [], null);
+
+    private Task SaveSnapshotAsync(AgentConversationSnapshot snapshot, CancellationToken cancellationToken)
+    {
+        var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(snapshot, StateJsonOptions);
+        try
+        {
+            return _stateStore.SaveAsync(bytes, cancellationToken);
+        }
+        finally
+        {
+            Array.Clear(bytes);
+        }
     }
 
     public Task<ModelDescriptor?> GetFastestControllerModelAsync(CancellationToken cancellationToken) =>
