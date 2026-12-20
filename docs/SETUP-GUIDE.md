@@ -34,7 +34,7 @@ Use the installer published for the build you intend to run. For a CI build:
 4. Read the included `.sha256` file and compare it with the installer hash calculated on your PC. In PowerShell, run:
 
    ```powershell
-   Get-FileHash .\\AIOrchestrator-Setup-0.1.0.exe -Algorithm SHA256
+   Get-FileHash AIOrchestrator-Setup-0.1.0.exe -Algorithm SHA256
    ```
 
 5. Run the installer and choose the per-user installation.
