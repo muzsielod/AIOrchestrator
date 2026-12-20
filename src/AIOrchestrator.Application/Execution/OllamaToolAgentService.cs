@@ -262,7 +262,7 @@ public sealed class OllamaToolAgentService
                 "resume-tool", $"Resuming pending {run.PendingToolName} operation…", run.PendingToolName));
             var result = await _tools.ExecuteAsync(
                 worktree.Id, run.PendingToolName, argumentsDocument.RootElement,
-                run.AllowFileEdits, run.AllowProjectCommands, cancellationToken).ConfigureAwait(false);
+                run.AllowFileEdits, run.AllowProjectCommands, run.ModelId, cancellationToken).ConfigureAwait(false);
             if (result.Length > 96 * 1024)
                 result = result[..(96 * 1024)] + Environment.NewLine + "[tool output truncated]";
             messages.Add(new OllamaAgentChatMessage("tool", result, ToolName: run.PendingToolName));
