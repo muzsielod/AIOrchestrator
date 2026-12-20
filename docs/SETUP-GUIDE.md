@@ -8,43 +8,38 @@ The manual is based on the current application UI and the implementation documen
 
 ## 1. Understand the application before configuring it
 
-AI Orchestrator is a local-first desktop application. It does not require every provider shown on the Providers page to be connected.
+AI Orchestrator is a local-first coding assistant. The current primary workflow is one persistent **Chat** conversation with a local Ollama model acting as the tool-using controller. The app supplies controlled tools for inspecting and editing one selected local Git worktree, running detected project build/test commands, and consulting eligible free specialists.
 
 ### 1.1 Recommended configuration profiles
 
-Choose the profile that matches what you intend to do.
-
 | Task | Mandatory configuration | Optional configuration |
 |---|---|---|
-| Local chat only | Ollama installed and running; at least one suitable local text model | Text attachments |
-| Four local collaborative roles | Same local Ollama setup; at least one suitable local text model | More installed models for role selection |
-| Project work that produces a proposal | At least one currently eligible planner model and one eligible worker model; these can be the same local Ollama model | OpenRouter Free workers; Copilot planning-only |
-| Apply a proposal to a GitHub repository | Git for Windows; GitHub App connected and installed on the repository owner account; Metadata read and Contents read; repository selected; local clone; clean application-managed detached worktree | Additional repository permissions for separate remote-write features |
-| Run the built-in repository test action | A selected detached worktree containing `AIOrchestrator.sln`; .NET SDK installed | None |
-| Use OpenRouter cloud inference | OpenRouter API key that passes the Free-tier, model-price, capability and quota checks; explicit session consent | Exact-model fallback after a local Ollama primary |
-| Gemini or OpenAI API generation | Corresponding API key, selected model and a separate one-use approval for every request | Google Cloud read-only diagnostics for Gemini |
-| Browse Anthropic or DeepSeek models | Corresponding API key | DeepSeek balance diagnostic; no inference is enabled by these connections |
+| Local Ollama chat/coding agent | Git for Windows; Ollama installed and running; an installed Ollama text model that advertises native tool calling; GitHub App connected and installed on the selected repository; repository selected and local detached worktree prepared | Text attachments; optional verified-free specialist models |
+| Agent edits files | All local agent prerequisites; select an application-managed detached worktree; enable the per-task file-edit authorization and confirm the dialog | None |
+| Agent builds/tests a project | All local agent prerequisites; enable the separate per-task build/test authorization and confirm the warning | Supported project manifest and installed SDK/toolchain |
+| Optional free cloud specialist review | OpenRouter account/key that passes the Free-tier key, exact zero-priced model, health and positive-quota checks; explicit session consent | More than one eligible model for parallel review |
+| GitHub pull request or push | GitHub App connected and installed; required repository permission; approved exact action | Additional branch/repository permissions |
+| Gemini/OpenAI generation | Corresponding API key, exact model and a separate one-use paid/unknown-cost approval | Read-only Google Cloud diagnostics for Gemini |
 
-**Important:** Git and GitHub are not required for ordinary local chat. They are required for the local Git workspace and GitHub repository-based proposal application. Ollama is the recommended basis for a no-provider-API-charge workflow.
+GitHub/Git worktree setup is required for the current coding-agent experience because it confines file tools to a registered detached worktree. Provider API keys are not required for local Ollama inference.
 
-### 1.2 What counts as mandatory for the complete local repository workflow?
+### 1.2 Mandatory setup for the complete local coding workflow
 
-For the workflow we recommend—local model planning and implementation, then explicit application of the proposal to a repository—complete all of these:
+Complete these steps in order:
 
-1. Install Git for Windows and confirm `git --version` works.
-2. Install Ollama, start its local service, and install at least one suitable text model.
-3. Create one GitHub App and enable Device Flow.
-4. Configure the GitHub App with **Metadata: read** and **Contents: read**.
-5. Install that exact GitHub App on the GitHub account or organization that owns the target repository.
-6. Include the target repository in that installation.
-7. Connect to GitHub in AI Orchestrator using that App's **Client ID**.
-8. Discover the installation and explicitly select the repository.
-9. Clone the selected repository locally.
-10. Create a disposable detached worktree and select its **clean** row in the worktree list.
-11. In Project work, select an eligible planner model and confirm the worker pool contains at least one eligible model.
-12. Run the request, review the proposal, request approval, approve it, and then perform the separate Apply action.
+1. Install Git for Windows and confirm that git --version works.
+2. Install Ollama, start its local service, and install a model whose Ollama model details advertise the tools capability. A compact model such as Qwen 3 4B is an example to evaluate; it is not downloaded automatically.
+3. Create one GitHub App, enable Device Flow, and grant the minimum repository permissions **Metadata: read** and **Contents: read**.
+4. Install that exact GitHub App on the account or organization that owns the target repository. Include the repository in its installation access list.
+5. In **Settings → GitHub App**, enter that App's Client ID and complete the Device Flow sign-in.
+6. Discover installations, select the correct installation, list its repositories, and select the target repository.
+7. In **Chat**, click **Prepare worktree**. AI Orchestrator clones the selected repository locally if needed and creates an application-managed detached worktree.
+8. Select the worktree in the Chat workspace. Keep the controller selector on **Auto** unless you have a reason to choose a different installed tool-capable model.
+9. Write your request in the chat. Enable file-edit authorization when the task needs to create/replace files. Enable build/test authorization separately when the task needs to execute project-defined build or test code.
+10. Confirm the task authorization dialog. Follow progress in the conversation and inspect the local diff and test/build output when the task finishes.
+11. Use the separate approval-controlled GitHub actions only when you decide to push a commit, create a pull request, or dispatch a workflow.
 
-You do not need a GitHub Personal Access Token, a GitHub App Client Secret, Actions write permission, Pull requests write permission, Gemini, OpenAI, Anthropic, or DeepSeek for this local workflow.
+You do not need a GitHub Personal Access Token, a GitHub App Client Secret, Actions write permission, Pull requests write permission, Gemini, OpenAI, Anthropic, or DeepSeek for local implementation and testing. Additional permissions are required only for the corresponding separate GitHub write action.
 
 ### 1.3 The left navigation and its sections
 
@@ -54,18 +49,15 @@ The current left navigation has these top-level pages:
 |---|---|
 | Overview | Entry page and quick links |
 | Setup | Local prerequisite checks and first-run guidance |
-| Chat & tasks | Local-first chat and the four sequential collaborative roles |
-| Project work | Planner-driven task decomposition and parallel workers |
-| Approvals | Pending action approvals and the separate Apply queue |
+| Chat | Persistent conversation, local agent workspace, tool progress and interrupted-task recovery |
+| Approvals | Pending action approvals and separate approval-controlled GitHub writes |
 | Wait queue | User-confirmed delayed local retries and retry results |
 | Usage & quotas | Read-only quota and usage observations |
-| Providers | API connections, GitHub App, local Git workspace and diagnostics |
+| Settings | Provider connections, GitHub App, local Git workspace and diagnostics |
 | Audit history | Searchable local approval/provider-account events |
 | Backup & restore | Export and schedule restore of supported local application data |
 
-There are no expandable nested items in the left navigation in this build. The individual pages contain sections/cards. The **Providers** page is a long, vertically scrolling page with separate sections for each provider and for the GitHub/local Git workspace.
-
----
+The old **Project work** navigation page is no longer part of the current primary workflow. Chat is the single coding workspace. The old planner/parallel-worker implementation is not required for the Ollama agent loop.
 
 ## 2. Install the Windows prerequisites
 
