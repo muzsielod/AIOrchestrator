@@ -111,8 +111,19 @@ public sealed class OllamaToolAgentService
             var snapshot = System.Text.Json.JsonSerializer.Deserialize<AgentConversationSnapshot>(
                 bytes, StateJsonOptions);
             if (snapshot is null || snapshot.SchemaVersion != 1 ||
-                snapshot.ConversationId == Guid.Empty || snapshot.Messages.Count > 10_000 ||
-                snapshot.ActiveRun is { RunId: var runId } && runId == Guid.Empty)
+                snapshot.ConversationId == Guid.Empty || snapshot.Messages is null ||
+                snapshot.Messages.Count > 10_000 ||
+                snapshot.Messages.Any(message => message is null ||
+                    message.Role is not ("user" or "assistant") ||
+                    message.Content is null || message.Content.Length > 192 * 1024) ||
+                snapshot.ActiveRun is { } activeRun &&
+                    (activeRun.RunId == Guid.Empty ||
+                     string.IsNullOrWhiteSpace(activeRun.WorktreeId) ||
+                     string.IsNullOrWhiteSpace(activeRun.ModelId) ||
+                     activeRun.Messages is null || activeRun.Messages.Count is < 1 or > 96 ||
+                     activeRun.ModelTurns is < 0 or > MaximumModelTurns ||
+                     activeRun.ToolCalls is < 0 or > MaximumToolCalls ||
+                     activeRun.PendingToolArgumentsJson is { Length: > 128 * 1024 }))
                 throw new InvalidDataException("The saved agent conversation has an invalid or unsupported format.");
             return snapshot;
         }
@@ -192,8 +203,23 @@ public sealed class OllamaToolAgentService
             throw new InvalidOperationException(
                 "No installed Ollama model with verified tool-calling capability is available. Install a small tool-capable model such as Qwen 3 4B, then refresh Ollama models.");
 
-        var boundedHistory = history.TakeLast(MaximumHistoryEntries).ToArray();
-        var historyLength = 0;
+        var historyItems = history.TakeLast(MaximumHistoryEntries).ToArray();
+        var boundedHistory = new List<ChatTranscriptEntry>(historyItems.Length);
+        var remainingHistoryCharacters = MaximumHistoryCharacters;
+        for (var index = historyItems.Length - 1; index >= 0 && remainingHistoryCharacters > 0; index--)
+        {
+            var item = historyItems[index];
+            if (item is null || item.Role is not ("user" or "assistant") ||
+                string.IsNullOrWhiteSpace(item.Content))
+                continue;
+            var content = item.Content.Length <= remainingHistoryCharacters
+                ? item.Content
+                : item.Content[^remainingHistoryCharacters..];
+            boundedHistory.Add(new ChatTranscriptEntry(item.Role, content));
+            remainingHistoryCharacters -= content.Length;
+        }
+        boundedHistory.Reverse();
+
         var messages = new List<OllamaAgentChatMessage>
         {
             new("system", SystemPrompt + Environment.NewLine +
@@ -203,15 +229,7 @@ public sealed class OllamaToolAgentService
         };
 
         foreach (var item in boundedHistory)
-        {
-            if (item is null || item.Role is not ("user" or "assistant") ||
-                string.IsNullOrWhiteSpace(item.Content))
-                throw new ArgumentException("Conversation history contains an invalid entry.", nameof(history));
-            historyLength = checked(historyLength + item.Content.Length);
-            if (historyLength > MaximumHistoryCharacters)
-                throw new ArgumentException("Conversation history exceeds the 32,000-character agent limit.", nameof(history));
             messages.Add(new OllamaAgentChatMessage(item.Role, item.Content));
-        }
         messages.Add(new OllamaAgentChatMessage("user", userMessage));
 
         var persistedMessages = boundedHistory
@@ -234,7 +252,7 @@ public sealed class OllamaToolAgentService
     }
 
     public async Task<LocalAgentRunResult> ResumeInterruptedRunAsync(
-        bool confirmPendingBuildOrTestReplay,
+        bool confirmPendingSideEffectReplay,
         IProgress<LocalAgentProgress>? progress,
         CancellationToken cancellationToken)
     {
@@ -254,9 +272,12 @@ public sealed class OllamaToolAgentService
         {
             if (string.IsNullOrWhiteSpace(run.PendingToolArgumentsJson))
                 throw new InvalidDataException("The saved pending tool call has no arguments.");
-            if (run.PendingToolName is "run_build" or "run_tests" && !confirmPendingBuildOrTestReplay)
+            if (run.PendingToolName is "run_build" or "run_tests" or "write_file" &&
+                !confirmPendingSideEffectReplay)
                 throw new UnauthorizedAccessException(
-                    "The interrupted run stopped while a build/test command was in progress. Confirm before the command is executed again because it may already have run before the previous process stopped.");
+                    run.PendingToolName == "write_file"
+                        ? "The interrupted run stopped while a file write was in progress. Confirm before replay because it may replace a file that has changed since the interruption."
+                        : "The interrupted run stopped while a build/test command was in progress. Confirm before replay because it may already have run before the previous process stopped.");
 
             using var argumentsDocument = JsonDocument.Parse(run.PendingToolArgumentsJson);
             progress?.Report(new LocalAgentProgress(
