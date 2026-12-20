@@ -51,7 +51,7 @@ The Chat page is the primary coding workspace. It includes a persistent transcri
 The Ollama controller can request these host-defined operations:
 
 - List project files, read one UTF-8 text file, and search bounded source content.
-- Create or replace files inside the selected application-managed detached worktree, only after per-task edit authorization.
+- Create or replace files inside the selected application-managed detached worktree, only after initial per-worktree session authorization and while the per-task edit switch is enabled.
 - Inspect the selected worktree's detached Git state.
 - Request project-aware build or test execution, only after separate per-task build/test authorization.
 - After substantive code changes, automatically consult up to three additional currently eligible verified-free text models for independent review. Each specialist request is pinned to its provider/model and routed through the existing FreeOnly account, price, health, consent and quota checks.
@@ -104,7 +104,7 @@ GitHub's token lifetime is controlled by GitHub, not by an app setting. The app 
 
 - Paid and unknown-cost models are blocked from automatic agent routing.
 - No silent paid fallback.
-- Every agent write/build/test tool is gated by task-level user authorization and is restricted to the selected worktree.
+- Agent file writes require a first-use authorization for each worktree per app session and the task-level edit switch; builds/tests require separate task-level confirmation. All tools are restricted to the selected worktree.
 - Protected paths such as .git, .ssh, .aws, .azure, .env, secrets, credentials, private keys, tokens and certificate stores are excluded from agent file tools.
 - Tool inputs, model outputs, project files and test results are untrusted data.
 - The build/test runner removes common cloud, repository, package-feed, container and deployment credentials from the child process environment.
