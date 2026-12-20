@@ -139,12 +139,12 @@ public sealed class OllamaToolAgentService
     private static AgentConversationSnapshot EmptyConversation() =>
         new(1, Guid.NewGuid(), DateTimeOffset.UtcNow, [], null);
 
-    private Task SaveSnapshotAsync(AgentConversationSnapshot snapshot, CancellationToken cancellationToken)
+    private async Task SaveSnapshotAsync(AgentConversationSnapshot snapshot, CancellationToken cancellationToken)
     {
         var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(snapshot, StateJsonOptions);
         try
         {
-            return _stateStore.SaveAsync(bytes, cancellationToken);
+            await _stateStore.SaveAsync(bytes, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
