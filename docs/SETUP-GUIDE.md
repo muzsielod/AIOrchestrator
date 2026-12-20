@@ -246,13 +246,13 @@ If only the first is true, the app may sign in but return **No GitHub App instal
 
 ## 4. Providers page — all sections and what to configure
 
-Open **Providers** from the left navigation. Scroll vertically; this page contains multiple provider cards and the GitHub workspace lower down.
+Open **Settings** from the left navigation. Scroll vertically; this page contains provider cards, the GitHub App connection, local Git workspace and diagnostics.
 
 For the recommended all-local workflow, configure only the GitHub App section plus the local Ollama prerequisite. The other provider cards are optional.
 
 ### 4.1 Google Gemini Developer API
 
-**Optional. Not required for local chat or Project work.**
+**Optional. Not required for the local Ollama coding agent.**
 
 The section includes:
 
@@ -268,7 +268,7 @@ Important configuration and limitations:
 - The key is stored in Windows Credential Manager.
 - The model list does not prove Free-tier entitlement, active billing status, exact model price, or remaining quota.
 - A Gemini inference request may incur Google API charges.
-- Every inference request is separately approved and dispatched once; it is not included in local FreeOnly Project workers.
+- Every Gemini inference request is separately approved and dispatched once; it is not part of the local FreeOnly agent or specialist route.
 - Google may use Free-tier content to improve products. Do not send private repository content unless the applicable Google data-use policy is acceptable to you.
 
 Example of the optional model-list connection:
@@ -296,13 +296,13 @@ Mandatory considerations if you choose to use it:
 - A ChatGPT subscription and OpenAI API billing are separate.
 - Model discovery does not prove text capability, free access, billing status, credits, quota or price.
 - The application labels the cost Unknown and requires a separate approval for every inference request.
-- No automatic Project work or Chat fallback to OpenAI is enabled.
+- OpenAI is not an automatic FreeOnly agent specialist or Chat fallback.
 
-Example: connect an OpenAI key only if you deliberately want to test the separate one-use API generation workflow and have checked your API billing settings. Do not connect it expecting it to become an automatic free Project worker.
+Example: connect an OpenAI key only if you deliberately want to test the separate one-use API generation workflow and have checked your API billing settings. Do not connect it expecting it to become an automatic free agent specialist.
 
 ### 4.3 OpenRouter Free-tier inference
 
-**Optional. This is the supported opt-in cloud model route for FreeOnly chat and Project workers.**
+**Optional. This is the supported opt-in cloud specialist route for the Ollama agent.**
 
 The section includes:
 
@@ -335,7 +335,7 @@ Example connection:
 
 **Optional catalogue connection only in this build.**
 
-The section connects a workspace-scoped Anthropic Developer API key and performs read-only, cursor-paginated model-list requests. It does not send a Messages API inference request and does not make Claude a Project worker.
+The section connects a workspace-scoped Anthropic Developer API key and performs read-only, cursor-paginated model-list requests. It does not send a Messages API inference request and does not make Claude an automatic agent specialist.
 
 - Create or manage the key at [Anthropic Console](https://platform.claude.com/settings/keys).
 - Paste the workspace-scoped key.
@@ -355,7 +355,7 @@ The section includes:
 - Read-only model catalogue
 - **Refresh API balance**
 
-The balance display is informational. A positive balance can include paid top-ups and is not proof of free inference. This connection does not send a generation request and does not make DeepSeek a Project worker.
+The balance display is informational. A positive balance can include paid top-ups and is not proof of free inference. This connection does not send a generation request and does not make DeepSeek an automatic agent specialist.
 
 Create or manage a key at [DeepSeek API keys](https://platform.deepseek.com/api_keys).
 
@@ -397,7 +397,7 @@ Do not skip installation discovery and assume that signing in selected the repos
 
 ### 4.7 Google Cloud billing diagnostic
 
-**Optional diagnostic. It does not authorize Gemini inference and is not needed for Project work.**
+**Optional diagnostic. It does not authorize Gemini inference and is not needed for the local Ollama agent.**
 
 This section is for read-only inspection of a Gemini API key's Google Cloud project, billing and quota evidence.
 
@@ -443,7 +443,7 @@ The clone is a local snapshot of the repository's default branch at clone time. 
 
 ### 5.2 Create disposable worktree
 
-**Mandatory for proposal application.**
+**Mandatory for the current Chat coding-agent workspace.**
 
 Preconditions:
 - The selected repository has been cloned locally.
@@ -461,14 +461,14 @@ The list under the workspace buttons shows each registered worktree with:
 - State: clean, modified/untracked/ignored, or attached to a branch
 - Local filesystem path
 
-For a proposal, the row must be:
+For Chat agent file tools, the row must be:
 - Listed by AI Orchestrator (application-managed).
 - Detached.
-- Clean.
+- It does not have to be clean for the agent to read/write; inspect existing local changes before running the agent.
 
 **There is no button named “Select a detached worktree”.** That wording is used in the validation error. To select a worktree, click the actual row in the list. If the row is not highlighted, click it.
 
-A clean worktree has no modified, untracked or ignored files. A proposal apply requires a clean baseline so the app can verify that the exact original files and commit have not changed.
+A clean worktree is still useful as a safe baseline, but the Chat agent can work in a registered detached worktree that already contains local modifications. Review existing changes carefully before authorizing further edits.
 
 ### 5.4 Other Local Git workspace controls
 
@@ -476,10 +476,10 @@ A clean worktree has no modified, untracked or ignored files. A proposal apply r
 |---|---|---|
 | Clone repository locally | Creates the managed bare clone | Yes |
 | Cancel clone | Stops an active clone | No |
-| Create disposable worktree | Creates a detached worktree | Yes |
+| Create disposable worktree | Creates a detached worktree | Yes for a new Chat workspace |
 | Refresh worktrees | Re-inspects managed local worktrees | Useful |
 | Remove selected clean worktree | Removes only an eligible clean detached worktree | No |
-| Preview local diff | Read-only preview of changes in the selected worktree | Useful after Apply |
+| Preview local diff | Read-only preview of changes in the selected worktree | Useful before/after an agent task |
 | Run tests | Runs the fixed .NET test command | Only for a supported .NET repo |
 | Cancel tests | Stops an active test process | No |
 
@@ -501,7 +501,7 @@ This section allows the user to select specific existing source files for AI con
 2. In **Explicit worktree file paths (maximum 8)**, enter one relative path per line.
 3. Click **Load selected files into shared context**.
 4. Verify the status message and the loaded context.
-5. Open Project work and use **Use the explicitly loaded GitHub worktree context**.
+5. This legacy read-only context loader is for the collapsed collaborative-role controls; the current Chat agent reads its selected worktree directly through its tools.
 
 Example input:
 
@@ -676,7 +676,7 @@ Fields:
 - **Currency** (three-letter code required when an estimate is supplied)
 - **Create approval request**
 
-This form creates a pending approval record only. Neither creating nor approving the generic paid-call record sends a provider request, changes provider billing settings, enables credits, or activates a provider executor. It is not a way to make an otherwise blocked model available to Project work.
+This form creates a pending approval record only. Neither creating nor approving the generic paid-call record sends a provider request, changes provider billing settings, enables credits, or activates a provider executor. It is not a way to make an otherwise blocked model available to automatic agent routing.
 
 Example record:
 
@@ -700,7 +700,7 @@ Use:
 - **Refresh** to reload waits and status.
 - **View replay result** on a completed item to inspect its saved result.
 - **Cancel wait** on a Waiting or Ready to Resume item to cancel that scheduled retry.
-- **Recheck after enabling cloud consent** only for an OpenRouter wait in Needs Attention because session consent was off. Re-enable OpenRouter session consent in Chat & tasks first.
+- **Recheck after enabling cloud consent** only for an OpenRouter wait in Needs Attention because session consent was off. Re-enable OpenRouter session consent in Chat first.
 
 A wait is only scheduled after an explicit user confirmation of the wait proposal. For a local Ollama retry, the app checks the daemon and the original selected model again before replaying through FreeOnly routing. Unsafe or interrupted replay moves to **Needs Attention**.
 
