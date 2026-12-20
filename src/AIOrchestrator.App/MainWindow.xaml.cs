@@ -4140,6 +4140,25 @@ public sealed partial class MainWindow : Window
         var activeRun = snapshot.ActiveRun;
         if (activeRun is null) return;
 
+        // File-edit permission is scoped to the current app session. A recovered run
+        // must reacquire that first-use authorization after an app restart.
+        if (activeRun.AllowFileEdits &&
+            !_agentFileEditAuthorizedWorktrees.Contains(activeRun.WorktreeId))
+        {
+            var authorization = new ContentDialog
+            {
+                XamlRoot = RootNavigation.XamlRoot,
+                Title = "Reauthorize file editing for this worktree?",
+                Content = $"This interrupted task was originally authorized to edit files in worktree {activeRun.WorktreeId}. File-edit authorization is session-scoped, so confirm again before resuming it in this app session.",
+                PrimaryButtonText = "Authorize this worktree",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close
+            };
+            if (await authorization.ShowAsync() != ContentDialogResult.Primary)
+                return;
+            _agentFileEditAuthorizedWorktrees.Add(activeRun.WorktreeId);
+        }
+
         var confirmCommandReplay = false;
         if (activeRun.PendingToolName is "run_build" or "run_tests" or "write_file" or "consult_free_models")
         {
