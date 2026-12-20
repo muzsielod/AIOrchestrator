@@ -256,15 +256,38 @@ public sealed class ProjectAwareBuildTestRunner : IProjectAwareBuildTestRunner
             $"The required executable ({string.Join(" or ", names)}) was not found on PATH.");
     }
 
-    private static bool IsSensitiveEnvironmentVariable(string name) =>
-        name.Contains("TOKEN", StringComparison.OrdinalIgnoreCase) ||
-        name.Contains("SECRET", StringComparison.OrdinalIgnoreCase) ||
-        name.Contains("PASSWORD", StringComparison.OrdinalIgnoreCase) ||
-        name.Contains("CREDENTIAL", StringComparison.OrdinalIgnoreCase) ||
-        name.Contains("AUTHORIZATION", StringComparison.OrdinalIgnoreCase) ||
-        name.Contains("API_KEY", StringComparison.OrdinalIgnoreCase) ||
-        name.Contains("APIKEY", StringComparison.OrdinalIgnoreCase) ||
-        name.Contains("PRIVATE_KEY", StringComparison.OrdinalIgnoreCase);
+    private static bool IsSensitiveEnvironmentVariable(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return false;
+
+        var upper = name.ToUpperInvariant();
+        if (upper.Contains("TOKEN", StringComparison.Ordinal) ||
+            upper.Contains("SECRET", StringComparison.Ordinal) ||
+            upper.Contains("PASSWORD", StringComparison.Ordinal) ||
+            upper.Contains("CREDENTIAL", StringComparison.Ordinal) ||
+            upper.Contains("AUTHORIZATION", StringComparison.Ordinal) ||
+            upper.Contains("API_KEY", StringComparison.Ordinal) ||
+            upper.Contains("APIKEY", StringComparison.Ordinal) ||
+            upper.Contains("PRIVATE_KEY", StringComparison.Ordinal) ||
+            upper.Contains("CLIENT_SECRET", StringComparison.Ordinal) ||
+            upper.Contains("ACCESS_KEY", StringComparison.Ordinal) ||
+            upper.Contains("CONNECTION_STRING", StringComparison.Ordinal) ||
+            upper.Contains("CERTIFICATE", StringComparison.Ordinal) ||
+            upper.Contains("KUBECONFIG", StringComparison.Ordinal) ||
+            upper.Contains("SSH_AUTH_SOCK", StringComparison.Ordinal))
+            return true;
+
+        string[] sensitivePrefixes =
+        [
+            "AWS_", "AZURE_", "ARM_", "GITHUB_", "GH_", "OPENAI_",
+            "ANTHROPIC_", "GOOGLE_", "GCP_", "NUGET_", "NPM_", "DOCKER_",
+            "ORAS_", "TF_VAR_", "PULUMI_", "DIGITALOCEAN_", "CLOUDFLARE_"
+        ];
+        return sensitivePrefixes.Any(prefix => upper.StartsWith(prefix, StringComparison.Ordinal)) ||
+            upper == "NODE_AUTH_TOKEN" ||
+            upper == "COMPOSER_AUTH";
+    }
 
     private static async Task<BoundedText> ReadBoundedAsync(StreamReader reader, int limit)
     {
