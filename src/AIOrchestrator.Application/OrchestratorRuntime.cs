@@ -121,7 +121,7 @@ public sealed class OrchestratorRuntime : IDisposable
         ProjectBuildTests = new ProjectAwareBuildTestRunner();
         AgentConversationState = new SqliteAgentConversationStateStore(database, checkpoints);
         OllamaAgent = new OllamaToolAgentService(
-            ollama, GitHubLocalWorkspaces, ProjectBuildTests, AgentConversationState);
+            ollama, GitHubLocalWorkspaces, ProjectBuildTests, AgentConversationState, ChatTasks);
         WorkspaceEditApprovals = new WorkspaceEditApprovalService(
             GitHubLocalWorkspaces, checkpoints, approvals);
         WorkspaceEditConsumption = new WorkspaceEditApprovalConsumptionService(
