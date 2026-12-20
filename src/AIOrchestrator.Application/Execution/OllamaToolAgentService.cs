@@ -742,14 +742,33 @@ internal sealed class LocalWorktreeAgentToolExecutor
         var chatTasks = _chatTasks
             ?? throw new InvalidOperationException("The free-model consultation service is not configured.");
         var candidates = await chatTasks.GetAvailableModelsAsync(cancellationToken).ConfigureAwait(false);
-        var selected = candidates
+        var ordered = candidates
             .Where(model => model.Capabilities.TextInput && model.Capabilities.TextOutput &&
                 !string.Equals(model.ModelId, controllerModelId, StringComparison.Ordinal))
             .OrderBy(model => string.Equals(model.ProviderId, "ollama-local", StringComparison.Ordinal) ? 1 : 0)
             .ThenBy(model => model.RuntimeMetadata?.ParameterCount ?? long.MaxValue)
             .ThenBy(model => model.DisplayName, StringComparer.OrdinalIgnoreCase)
-            .Take(3)
             .ToArray();
+
+        // Prefer provider diversity before adding a second model from the same provider.
+        // This lets one OpenRouter model and one additional local Ollama model be reviewed
+        // together when both are eligible, rather than spending all specialist slots on
+        // multiple models from one catalogue.
+        var selected = new List<ModelDescriptor>(3);
+        var selectedKeys = new HashSet<(string ProviderId, string ModelId)>();
+        foreach (var group in ordered.GroupBy(model => model.ProviderId, StringComparer.Ordinal))
+        {
+            if (selected.Count == 3) break;
+            var model = group.First();
+            if (selectedKeys.Add((model.ProviderId, model.ModelId)))
+                selected.Add(model);
+        }
+        foreach (var model in ordered)
+        {
+            if (selected.Count == 3) break;
+            if (selectedKeys.Add((model.ProviderId, model.ModelId)))
+                selected.Add(model);
+        }
 
         if (selected.Length == 0)
             return "No additional provider/model is currently eligible. Local Ollama remains the only active agent.";
