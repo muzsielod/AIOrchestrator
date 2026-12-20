@@ -44,7 +44,7 @@ For a detailed Windows installation, GitHub App setup, provider setup, local wor
 
 ## Current chat-first agent workflow
 
-The Chat page is the primary coding workspace. It includes a persistent transcript, text attachments, local worktree selection, automatic Ollama controller selection, visible model/tool progress, task cancellation, and recovery controls.
+The Chat page is the primary coding workspace. It includes a persistent rolling transcript (latest 40 messages), text attachments, local worktree selection, automatic Ollama controller selection, a live model/tool activity log, task cancellation, and recovery controls. Model requests use a smaller recent context to keep local controller latency down.
 
 ### Host-controlled tools
 
