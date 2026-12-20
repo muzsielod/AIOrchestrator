@@ -638,7 +638,7 @@ On startup, AI Orchestrator restores the last conversation and shows the interru
 - **Discard interrupted task** to clear continuation data. This does not revert any files already changed in the worktree.
 - **Cancel** to stop a resumed run.
 
-A pending file read may be repeated as part of recovery. If the checkpoint shows a pending **write_file**, the previous operation may already have changed its target; the app asks for explicit confirmation before replaying the write. If the checkpoint shows a pending **run_build** or **run_tests**, the previous process may already have completed before interruption; the app also requires explicit confirmation before re-running the command. Inspect the worktree and build outputs before confirming.
+The checkpoint stores the entire pending tool-call queue before the first operation runs, so a crash between multiple tool calls does not lose the remaining operations. A pending read may be repeated as part of recovery. If any queued operation is **write_file**, **run_build**, **run_tests**, or **consult_free_models**, the app asks for explicit confirmation before replaying the queue because a file may already have changed, a build/test may already have run, or a cloud request may already have consumed free quota. If the saved task had file-edit authorization, that permission must be confirmed again for the selected worktree in the new app session. Inspect the worktree and available outputs before confirming.
 
 An ambiguous cloud specialist dispatch may also have completed even if the desktop process stopped before receiving the result. The app requires explicit confirmation before replaying a pending specialist request because it may send the same question again and consume free quota.
 
