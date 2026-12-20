@@ -30,6 +30,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly DispatcherQueue _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
     private readonly List<ChatTranscriptEntry> _chatTranscript = [];
+    private readonly List<string> _agentActivityLines = [];
     private readonly List<ChatFileAttachment> _chatAttachments = [];
     private OrchestratorRuntime? _runtime;
     private bool _chatBusy;
@@ -3972,6 +3973,9 @@ public sealed partial class MainWindow : Window
             {
                 AgentStatusText.Text =
                     $"Interrupted task · {activeRun.LastStage} · {activeRun.ModelId} · {activeRun.ToolCalls} tool calls saved.";
+                _agentActivityLines.Clear();
+                AppendAgentActivity(new LocalAgentProgress(
+                    "interrupted", $"Saved checkpoint · {activeRun.LastStage}"));
                 ResumeAgentRunButton.IsEnabled = true;
                 DiscardAgentRunButton.IsEnabled = true;
             }
@@ -3989,6 +3993,15 @@ public sealed partial class MainWindow : Window
             AgentStatusText.Text = "The saved conversation could not be restored.";
             ShowError("Could not restore chat history", exception.Message);
         }
+    }
+
+    private void AppendAgentActivity(LocalAgentProgress update)
+    {
+        _agentActivityLines.Add(
+            $"{DateTimeOffset.Now:HH:mm:ss} [{update.Stage}] {update.Message}");
+        if (_agentActivityLines.Count > 30)
+            _agentActivityLines.RemoveRange(0, _agentActivityLines.Count - 30);
+        AgentActivityText.Text = string.Join(Environment.NewLine, _agentActivityLines);
     }
 
     private async void OnRunAgentClick(object sender, RoutedEventArgs e) =>
@@ -4075,6 +4088,8 @@ public sealed partial class MainWindow : Window
         AddChatMessage("You", userMessage);
         if (_chatAttachments.Count > 0)
             AddChatMessage("Attached files", string.Join(Environment.NewLine, _chatAttachments.Select(item => item.FileName)));
+        _agentActivityLines.Clear();
+        AgentActivityText.Text = "Preparing the local agent…";
         AgentStatusText.Text = "Saving task and preparing the local agent…";
         try
         {
@@ -4087,6 +4102,7 @@ public sealed partial class MainWindow : Window
             {
                 if (_isClosing) return;
                 AgentStatusText.Text = update.Message;
+                AppendAgentActivity(update);
                 ChatAvailabilityText.Text = update.Stage switch
                 {
                     "tool" or "tool-completed" => "Agent activity · " + update.Message,
@@ -4191,6 +4207,7 @@ public sealed partial class MainWindow : Window
             {
                 if (_isClosing) return;
                 AgentStatusText.Text = update.Message;
+                AppendAgentActivity(update);
             });
             var result = await _runtime.OllamaAgent.ResumeInterruptedRunAsync(
                 confirmCommandReplay, progress, cancellationToken);
