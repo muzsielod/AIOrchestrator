@@ -62,6 +62,8 @@ public sealed class OllamaToolAgentService
     private const int MaximumToolCalls = 64;
     private const int MaximumHistoryEntries = 20;
     private const int MaximumHistoryCharacters = 32_000;
+    private const int MaximumPersistentTranscriptEntries = 40;
+    private const int MaximumPersistentTranscriptCharacters = 700_000;
     private const int MaximumFinalCharacters = 128 * 1024;
 
     private const string SystemPrompt = """
@@ -157,12 +159,38 @@ public sealed class OllamaToolAgentService
         await SaveSnapshotAsync(current with
         {
             UpdatedAt = DateTimeOffset.UtcNow,
-            Messages = messages.ToArray()
+            Messages = BoundPersistentTranscript(messages)
         }, cancellationToken).ConfigureAwait(false);
     }
 
     private static AgentConversationSnapshot EmptyConversation() =>
         new(1, Guid.NewGuid(), DateTimeOffset.UtcNow, [], null);
+
+    private static IReadOnlyList<AgentConversationMessage> BoundPersistentTranscript(
+        IEnumerable<AgentConversationMessage> messages)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+        var source = messages.TakeLast(MaximumPersistentTranscriptEntries).ToArray();
+        var result = new List<AgentConversationMessage>(source.Length);
+        var remaining = MaximumPersistentTranscriptCharacters;
+
+        for (var index = source.Length - 1; index >= 0 && remaining > 0; index--)
+        {
+            var item = source[index];
+            if (item is null || item.Role is not ("user" or "assistant") ||
+                string.IsNullOrWhiteSpace(item.Content))
+                continue;
+
+            var content = item.Content.Length <= remaining
+                ? item.Content
+                : item.Content[..remaining] + Environment.NewLine + "[older conversation content truncated]";
+            result.Add(new AgentConversationMessage(item.Role, content));
+            remaining -= Math.Min(item.Content.Length, remaining);
+        }
+
+        result.Reverse();
+        return result;
+    }
 
     private async Task SaveSnapshotAsync(AgentConversationSnapshot snapshot, CancellationToken cancellationToken)
     {
@@ -241,9 +269,9 @@ public sealed class OllamaToolAgentService
             messages.Add(new OllamaAgentChatMessage(item.Role, item.Content));
         messages.Add(new OllamaAgentChatMessage("user", userMessage));
 
-        var persistedMessages = boundedHistory
-            .Select(item => new AgentConversationMessage(item.Role, item.Content))
-            .Append(new AgentConversationMessage("user", userMessage))
+        var persistedMessages = BoundPersistentTranscript(history
+                .Select(item => new AgentConversationMessage(item.Role, item.Content))
+                .Append(new AgentConversationMessage("user", userMessage)))
             .ToArray();
         var run = new AgentRunCheckpoint(
             Guid.NewGuid(), worktree.Id, model.ModelId, allowFileEdits, allowProjectCommands,
