@@ -206,9 +206,12 @@ public sealed class ProjectTaskOrchestrationService
             }
           ]
         }
-        Include 1 to 3 edits. Every path must be copied exactly from the assigned task's ownedPaths list.
-        Never edit, create, or mention an unowned file as an edit. An owned path is an authorized proposal
-        destination; it is not evidence that the file already exists.
+        Return exactly one edit for each path in assignedTask.ownedPaths: the number of edits must equal
+        the number of owned paths, and every owned path must appear exactly once. Never create multiple edits
+        for one path, omit an owned path, or invent an additional path. When a task owns one file, return exactly
+        one edit and place all requested constants/helpers for that task in that file. Copy each path exactly
+        from assignedTask.ownedPaths. An owned path is an authorized proposal destination, not evidence that
+        the file already exists.
         Use operation=replace only when projectContext supplies that exact existing file's content and SHA-256;
         copy the supplied hash exactly and never invent one. Otherwise use operation=create and omit
         expectedSha256 or set it to null. The host checks that a create target is absent during preflight and
@@ -235,8 +238,11 @@ public sealed class ProjectTaskOrchestrationService
           ]
         }
         Do not wrap the object in a message envelope or JSON string. Do not add Markdown fences or prose.
-        Include 1 to 3 edits, and use only exact paths in allowedOwnedPaths. An owned path is an authorized
-        proposal destination, not proof that the file already exists. Use replace only when projectContext
+        Return exactly one edit for every path in allowedOwnedPaths; the edit count must equal the number
+        of allowedOwnedPaths. Use each exact path once. Do not duplicate a path, omit an allowed path, or add
+        any other path. When exactly one path is allowed, return exactly one edit and put all task-related
+        content for that task into that one file. An owned path is an authorized proposal destination, not proof
+        that the file already exists. Use replace only when projectContext
         supplies that exact existing file's content and SHA-256; copy the hash exactly and never invent one.
         Otherwise use create and omit expectedSha256 or set it to null. The host checks create targets are absent
         during preflight and rejects conflicts before approval or writing. Do not block because path existence
@@ -549,7 +555,8 @@ public sealed class ProjectTaskOrchestrationService
                 task.Title,
                 task.Description,
                 acceptanceCriteria = task.AcceptanceCriteria,
-                ownedPaths = task.OwnedPaths
+                ownedPaths = task.OwnedPaths,
+                expectedEditCount = task.OwnedPaths.Count
             },
             dependencyOutputs = dependencyContext,
             instruction = "Implement only the assigned work package and only the explicitly owned file paths."
@@ -592,7 +599,7 @@ public sealed class ProjectTaskOrchestrationService
     {
         try
         {
-            return ImplementationProposalParser.Parse(raw);
+            return ParseAndValidateWorkerProposal(raw, task);
         }
         catch (ImplementationProposalFormatException firstFailure)
         {
@@ -600,7 +607,8 @@ public sealed class ProjectTaskOrchestrationService
             {
                 throw new InvalidDataException(
                     $"Worker '{task.Id}' on {model.ProviderId}/{model.ModelId} returned an invalid proposal " +
-                    $"({DescribeRejectedResponse(raw)}). Its response was too large for the bounded correction attempt. " +
+                    $"({DescribeRejectedResponse(raw)}; validation issue: {firstFailure.Message}). " +
+                    "Its response was too large for the bounded correction attempt. " +
                     "No files were changed.",
                     firstFailure);
             }
@@ -618,7 +626,8 @@ public sealed class ProjectTaskOrchestrationService
                     acceptanceCriteria = task.AcceptanceCriteria
                 },
                 allowedOwnedPaths = task.OwnedPaths,
-                validationIssue = "The previous response did not match the required file-edit proposal schema. Return a corrected proposal only.",
+                expectedEditCount = task.OwnedPaths.Count,
+                validationIssue = firstFailure.Message,
                 rejectedResponse = raw
             });
 
@@ -633,17 +642,38 @@ public sealed class ProjectTaskOrchestrationService
 
             try
             {
-                return ImplementationProposalParser.Parse(repairedRaw);
+                return ParseAndValidateWorkerProposal(repairedRaw, task);
             }
             catch (ImplementationProposalFormatException secondFailure)
             {
                 throw new InvalidDataException(
                     $"Worker '{task.Id}' on {model.ProviderId}/{model.ModelId} returned an invalid file-edit proposal " +
                     $"after one format-correction attempt. Initial response: {DescribeRejectedResponse(raw)}. " +
-                    $"Corrected response: {DescribeRejectedResponse(repairedRaw)}. No files were changed.",
+                    $"Corrected response: {DescribeRejectedResponse(repairedRaw)}. " +
+                    $"Validation issue: {secondFailure.Message} No files were changed.",
                     secondFailure);
             }
         }
+    }
+
+    private static ImplementationProposal ParseAndValidateWorkerProposal(
+        string response,
+        ProjectTaskPlanItem task)
+    {
+        var proposal = ImplementationProposalParser.Parse(response);
+        var allowedPaths = new HashSet<string>(task.OwnedPaths, StringComparer.OrdinalIgnoreCase);
+        var proposedPaths = proposal.Edits.Select(edit => edit.RelativePath).ToArray();
+
+        if (proposedPaths.Length != allowedPaths.Count ||
+            proposedPaths.Distinct(StringComparer.OrdinalIgnoreCase).Count() != proposedPaths.Length ||
+            proposedPaths.Any(path => !allowedPaths.Contains(path)) ||
+            allowedPaths.Any(path => !proposedPaths.Contains(path, StringComparer.OrdinalIgnoreCase)))
+        {
+            throw new ImplementationProposalFormatException(
+                $"The proposal must contain exactly one edit for each of the {allowedPaths.Count} assigned owned path(s), with no duplicates or extra paths.");
+        }
+
+        return proposal;
     }
 
     private static string DescribeRejectedResponse(string response)
