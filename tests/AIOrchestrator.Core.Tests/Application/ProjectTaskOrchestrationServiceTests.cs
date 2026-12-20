@@ -138,12 +138,14 @@ public sealed class ProjectTaskOrchestrationServiceTests
         var gateway = new FakeGateway([Planner, WorkerA], invalidPlan);
         var service = new ProjectTaskOrchestrationService(gateway);
 
-        await Assert.ThrowsAsync<ProjectTaskPlanFormatException>(() => service.RunAsync(
+        var exception = await Assert.ThrowsAsync<System.IO.InvalidDataException>(() => service.RunAsync(
             "Build a feature.", null, Planner.ProviderId, Planner.ModelId,
             useCopilotPlanner: false, copilotFreePlanAndAdditionalUsageConfirmed: false,
             progress: null, CancellationToken.None));
 
-        Assert.Single(gateway.ProviderCalls);
+        Assert.Contains("after one format-correction attempt", exception.Message);
+        Assert.Equal(2, gateway.ProviderCalls.Count);
+        Assert.Equal(gateway.ProviderCalls[0], gateway.ProviderCalls[1]);
     }
 
     [Fact]
