@@ -892,12 +892,22 @@ internal sealed class LocalWorktreeAgentToolExecutor
                 name.Equals(".ssh", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals(".aws", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals(".azure", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals(".docker", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals(".kube", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals(".env", StringComparison.OrdinalIgnoreCase) ||
                 name.StartsWith(".env.", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals(".netrc", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals(".npmrc", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals(".pypirc", StringComparison.OrdinalIgnoreCase) ||
-                name.Equals("appsettings.json", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals(".git-credentials", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("credentials", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("auth.json", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("id_rsa", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("id_ed25519", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("id_ecdsa", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("id_dsa", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("appsettings", StringComparison.OrdinalIgnoreCase) &&
+                    name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ||
                 name.EndsWith(".secrets.json", StringComparison.OrdinalIgnoreCase))
                 return true;
 
@@ -906,7 +916,7 @@ internal sealed class LocalWorktreeAgentToolExecutor
                     return true;
 
             if (Path.GetExtension(name).ToLowerInvariant() is
-                ".pem" or ".key" or ".pfx" or ".p12" or ".p8" or ".jks" or ".keystore" or ".kdbx")
+                ".pem" or ".key" or ".pfx" or ".p12" or ".p8" or ".jks" or ".keystore" or ".kdbx" or ".ppk" or ".crt" or ".cer" or ".der" or ".mobileprovision")
                 return true;
         }
         return false;
