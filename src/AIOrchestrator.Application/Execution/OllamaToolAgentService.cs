@@ -224,11 +224,77 @@ public sealed class OllamaToolAgentService
         };
         await SaveSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false);
 
-        var modelTurns = 0;
-        var toolCalls = 0;
+        return await ContinueAgentLoopAsync(snapshot, run, messages, progress, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<LocalAgentRunResult> ResumeInterruptedRunAsync(
+        bool confirmPendingBuildOrTestReplay,
+        IProgress<LocalAgentProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        var snapshot = await LoadConversationAsync(cancellationToken).ConfigureAwait(false);
+        var run = snapshot.ActiveRun
+            ?? throw new InvalidOperationException("There is no interrupted agent run to resume.");
+        var worktree = await _tools.RequireWorktreeAsync(run.WorktreeId, cancellationToken).ConfigureAwait(false);
+        var model = (await _ollama.GetModelsAsync(cancellationToken).ConfigureAwait(false))
+            .FirstOrDefault(candidate => string.Equals(candidate.ModelId, run.ModelId, StringComparison.Ordinal));
+        if (model is null || !model.Capabilities.ToolCalling ||
+            !model.Capabilities.TextInput || !model.Capabilities.TextOutput)
+            throw new InvalidOperationException(
+                $"The saved controller model '{run.ModelId}' is no longer installed or does not support tool calling.");
+
+        var messages = run.Messages.ToList();
+        if (!string.IsNullOrWhiteSpace(run.PendingToolName))
+        {
+            if (string.IsNullOrWhiteSpace(run.PendingToolArgumentsJson))
+                throw new InvalidDataException("The saved pending tool call has no arguments.");
+            if (run.PendingToolName is "run_build" or "run_tests" && !confirmPendingBuildOrTestReplay)
+                throw new UnauthorizedAccessException(
+                    "The interrupted run stopped while a build/test command was in progress. Confirm before the command is executed again because it may already have run before the previous process stopped.");
+
+            using var argumentsDocument = JsonDocument.Parse(run.PendingToolArgumentsJson);
+            progress?.Report(new LocalAgentProgress(
+                "resume-tool", $"Resuming pending {run.PendingToolName} operation…", run.PendingToolName));
+            var result = await _tools.ExecuteAsync(
+                worktree.Id, run.PendingToolName, argumentsDocument.RootElement,
+                run.AllowFileEdits, run.AllowProjectCommands, cancellationToken).ConfigureAwait(false);
+            if (result.Length > 96 * 1024)
+                result = result[..(96 * 1024)] + Environment.NewLine + "[tool output truncated]";
+            messages.Add(new OllamaAgentChatMessage("tool", result, ToolName: run.PendingToolName));
+            run = run with
+            {
+                State = "Running",
+                LastStage = run.PendingToolName + " replay completed",
+                Messages = messages.ToArray(),
+                PendingToolName = null,
+                PendingToolArgumentsJson = null
+            };
+            snapshot = snapshot with { UpdatedAt = DateTimeOffset.UtcNow, ActiveRun = run };
+            await SaveSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await ContinueAgentLoopAsync(snapshot, run, messages, progress, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<LocalAgentRunResult> ContinueAgentLoopAsync(
+        AgentConversationSnapshot snapshot,
+        AgentRunCheckpoint run,
+        List<OllamaAgentChatMessage> messages,
+        IProgress<LocalAgentProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        var model = (await _ollama.GetModelsAsync(cancellationToken).ConfigureAwait(false))
+            .FirstOrDefault(candidate => string.Equals(candidate.ModelId, run.ModelId, StringComparison.Ordinal));
+        if (model is null || !model.Capabilities.ToolCalling)
+            throw new InvalidOperationException("The saved Ollama model is no longer available for tool calling.");
+
+        var modelTurns = run.ModelTurns;
+        var toolCalls = run.ToolCalls;
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         progress?.Report(new LocalAgentProgress("started",
-            $"Starting the local agent with {model.ModelId} in worktree {worktree.Id}."));
+            $"Running {run.ModelId} in worktree {run.WorktreeId}."));
 
         try
         {
@@ -266,7 +332,7 @@ public sealed class OllamaToolAgentService
                     if (finalText.Length > MaximumFinalCharacters)
                         finalText = finalText[..MaximumFinalCharacters] + Environment.NewLine + "[final response truncated]";
 
-                    var completedMessages = persistedMessages
+                    var completedMessages = snapshot.Messages
                         .Append(new AgentConversationMessage("assistant", finalText))
                         .ToArray();
                     snapshot = snapshot with
@@ -279,7 +345,7 @@ public sealed class OllamaToolAgentService
                     stopwatch.Stop();
                     progress?.Report(new LocalAgentProgress("completed", "Agent task completed."));
                     return new LocalAgentRunResult(
-                        _ollama.ProviderId, model.ModelId, worktree.Id,
+                        _ollama.ProviderId, model.ModelId, run.WorktreeId,
                         finalText, modelTurns, toolCalls, stopwatch.Elapsed);
                 }
 
@@ -309,7 +375,7 @@ public sealed class OllamaToolAgentService
                     try
                     {
                         result = await _tools.ExecuteAsync(
-                            worktree.Id, call.Name, call.Arguments,
+                            run.WorktreeId, call.Name, call.Arguments,
                             run.AllowFileEdits, run.AllowProjectCommands, cancellationToken).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -358,7 +424,7 @@ public sealed class OllamaToolAgentService
             };
             snapshot = snapshot with { UpdatedAt = DateTimeOffset.UtcNow, ActiveRun = run };
             try { await SaveSnapshotAsync(snapshot, CancellationToken.None).ConfigureAwait(false); }
-            catch (Exception) { /* Preserve the original task failure; the last durable checkpoint remains safe. */ }
+            catch (Exception) { /* Preserve original task failure; the last durable checkpoint remains safe. */ }
             throw;
         }
     }
