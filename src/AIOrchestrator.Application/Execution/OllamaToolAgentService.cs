@@ -167,8 +167,8 @@ public sealed class OllamaToolAgentService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(worktreeId);
         ArgumentNullException.ThrowIfNull(history);
-        if (string.IsNullOrWhiteSpace(userMessage) || userMessage.Length > 16_000)
-            throw new ArgumentException("The agent request must contain 1 to 16,000 characters.", nameof(userMessage));
+        if (string.IsNullOrWhiteSpace(userMessage) || userMessage.Length > 192 * 1024)
+            throw new ArgumentException("The agent request and attached text must contain 1 to 192 KiB.", nameof(userMessage));
 
         var snapshot = await LoadConversationAsync(cancellationToken).ConfigureAwait(false);
         if (snapshot.ActiveRun is not null)
