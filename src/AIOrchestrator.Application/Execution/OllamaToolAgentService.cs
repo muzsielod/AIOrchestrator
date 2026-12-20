@@ -128,7 +128,7 @@ public sealed class OllamaToolAgentService
                     (activeRun.RunId == Guid.Empty ||
                      string.IsNullOrWhiteSpace(activeRun.WorktreeId) ||
                      string.IsNullOrWhiteSpace(activeRun.ModelId) ||
-                     activeRun.Messages is null || activeRun.Messages.Count is < 1 or > 96 ||
+                     activeRun.Messages is null || activeRun.Messages.Count is < 1 or > 128 ||
                      activeRun.ModelTurns is < 0 or > MaximumModelTurns ||
                      activeRun.ToolCalls is < 0 or > MaximumToolCalls ||
                      activeRun.PendingToolArgumentsJson is { Length: > 2 * 1024 * 1024 } ||
