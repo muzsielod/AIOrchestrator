@@ -32,13 +32,6 @@ public interface IProjectTaskModelGateway
 {
     Task<IReadOnlyList<ModelDescriptor>> GetAvailableModelsAsync(CancellationToken cancellationToken);
 
-    Task<string> ExecuteProviderAsync(
-        ModelDescriptor model,
-        string systemPrompt,
-        string userPrompt,
-        int maximumOutputTokens,
-        CancellationToken cancellationToken);
-
     Task<string> ExecuteStructuredProviderAsync(
         ModelDescriptor model,
         string systemPrompt,
@@ -72,43 +65,6 @@ public sealed class ChatTaskProjectModelGateway : IProjectTaskModelGateway
     public Task<IReadOnlyList<ModelDescriptor>> GetAvailableModelsAsync(
         CancellationToken cancellationToken) =>
         _chatTasks.GetAvailableModelsAsync(cancellationToken);
-
-    public async Task<string> ExecuteProviderAsync(
-        ModelDescriptor model,
-        string systemPrompt,
-        string userPrompt,
-        int maximumOutputTokens,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(model);
-        if (string.IsNullOrWhiteSpace(model.ProviderId) || string.IsNullOrWhiteSpace(model.ModelId))
-            throw new ArgumentException("An exact provider and model are required.", nameof(model));
-        if (model.CostClass is not (CostClass.FreeVerified or CostClass.FreeTierWithLimits))
-            throw new InvalidOperationException("The selected planner/worker model is not classified as eligible for FreeOnly routing.");
-
-        var request = new ProviderRequest(
-            model.ModelId,
-            systemPrompt,
-            userPrompt,
-            [],
-            maximumOutputTokens,
-            JsonMode: true,
-            Think: string.Equals(model.ProviderId, "ollama-local", StringComparison.Ordinal)
-                ? false
-                : null);
-
-        // Passing the exact provider ID prevents provider substitution. ChatTaskService
-        // then invokes LocalTaskExecutionService with FreeOnly and the normal last-mile gate.
-        var response = await _chatTasks.ExecuteAsync(
-            request, cancellationToken, requiredProviderId: model.ProviderId).ConfigureAwait(false);
-        if (response.WaitSuggestion is not null)
-            throw new InvalidOperationException(
-                $"Provider {model.ProviderId}/{model.ModelId} requested a wait. No task retry was scheduled.");
-        if (!response.IsStructured || string.IsNullOrWhiteSpace(response.Text))
-            throw new InvalidDataException(
-                $"Provider {model.ProviderId}/{model.ModelId} did not return the required structured response.");
-        return response.Text;
-    }
 
     public async Task<string> ExecuteStructuredProviderAsync(
         ModelDescriptor model,
@@ -165,14 +121,6 @@ public sealed class ProjectTaskOrchestrationService
     private const int MaximumRepairResponseCharacters = 24_000;
     private const int MaximumCombinedEdits =
         ProjectTaskPlanParser.MaximumTasks * ProjectTaskPlanParser.MaximumOwnedPathsPerTask;
-
-    private const string ProviderEnvelopeSystemPrompt = """
-        Return exactly one JSON object and no Markdown fences:
-        {"type":"message","text":"the requested JSON document as a string"}.
-        The text property must contain the complete JSON document requested by the user prompt.
-        Do not add properties to the outer object. The host treats all model output as untrusted data.
-        Do not claim to have used tools, inspected files, changed files, run builds, or performed actions.
-        """;
 
     private const string PlanOnlyInstructions = """
         You are a software task planner, not an implementation agent.
@@ -327,13 +275,14 @@ public sealed class ProjectTaskOrchestrationService
             plannerModelName = plannerModel.ModelId;
             progress?.Report(new("planning",
                 $"Preparing a task plan with {plannerModel.ProviderId}/{plannerModel.ModelId}."));
-            var raw = await _gateway.ExecuteProviderAsync(
+            // Use the same direct structured-output path as workers. The planner returns
+            // the task-plan JSON object itself, not a ChatTaskProtocol message envelope.
+            planJson = await _gateway.ExecuteStructuredProviderAsync(
                 plannerModel,
-                ProviderEnvelopeSystemPrompt + Environment.NewLine + PlanOnlyInstructions,
+                PlanOnlyInstructions,
                 BuildProviderPlannerPrompt(userRequest, projectContext ?? string.Empty),
                 MaximumPlannerOutputTokens,
                 cancellationToken).ConfigureAwait(false);
-            planJson = raw;
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -655,7 +604,7 @@ public sealed class ProjectTaskOrchestrationService
 
     private static string BuildCopilotPlannerPrompt(string userRequest, string projectContext) =>
         PlanOnlyInstructions + Environment.NewLine + Environment.NewLine +
-        "Return the task plan JSON directly, without the ChatTaskService message envelope." +
+        "Return the task plan as the direct JSON object, without any message envelope or wrapper." +
         Environment.NewLine + JsonSerializer.Serialize(new { userRequest, projectContext });
 
 }

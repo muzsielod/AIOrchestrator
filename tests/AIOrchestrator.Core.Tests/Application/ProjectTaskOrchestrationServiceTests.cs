@@ -40,6 +40,8 @@ public sealed class ProjectTaskOrchestrationServiceTests
         Assert.Equal(3, result.Plan.Tasks.Count);
         Assert.Equal(3, result.Workers.Count);
         Assert.Equal(3, result.CombinedProposal.Edits.Count);
+        Assert.Equal(1, gateway.StructuredPlannerCalls);
+        Assert.DoesNotContain("\"type\":\"message\"", gateway.SystemPrompts[0]);
         Assert.Equal(new[] { "worker-a", "worker-b", "worker-a" },
             result.Workers.Select(worker => worker.ProviderId));
         Assert.DoesNotContain(gateway.ProviderCalls, call => call.ProviderId == Paid.ProviderId);
@@ -254,48 +256,11 @@ public sealed class ProjectTaskOrchestrationServiceTests
         public List<string> SystemPrompts { get; } = [];
         public Queue<string> WorkerResponses { get; } = new();
         public int CopilotPlannerCalls { get; private set; }
+        public int StructuredPlannerCalls { get; private set; }
 
         public Task<IReadOnlyList<ModelDescriptor>> GetAvailableModelsAsync(
             CancellationToken cancellationToken) =>
             Task.FromResult(models);
-
-        public Task<string> ExecuteProviderAsync(
-            ModelDescriptor model,
-            string systemPrompt,
-            string userPrompt,
-            int maximumOutputTokens,
-            CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            ProviderCalls.Add((model.ProviderId, model.ModelId));
-            SystemPrompts.Add(systemPrompt);
-            if (string.Equals(model.ModelId, Planner.ModelId, StringComparison.Ordinal))
-                return Task.FromResult(plan);
-            if (WorkerResponses.Count > 0)
-                return Task.FromResult(WorkerResponses.Dequeue());
-
-            using var document = JsonDocument.Parse(userPrompt);
-            var assignedTask = document.RootElement.GetProperty("assignedTask");
-            var ownedPaths = assignedTask.GetProperty("ownedPaths");
-            var path = ownedPaths[0].GetString()!;
-            var proposal = JsonSerializer.Serialize(new
-            {
-                schemaVersion = 1,
-                summary = "Worker proposal for " + path,
-                edits = new[]
-                {
-                    new
-                    {
-                        path,
-                        operation = "create",
-                        expectedSha256 = (string?)null,
-                        content = "// proposed content"
-                    }
-                }
-            });
-            return Task.FromResult(proposal);
-        }
-
 
         public Task<string> ExecuteStructuredProviderAsync(
             ModelDescriptor model,
@@ -307,6 +272,11 @@ public sealed class ProjectTaskOrchestrationServiceTests
             cancellationToken.ThrowIfCancellationRequested();
             ProviderCalls.Add((model.ProviderId, model.ModelId));
             SystemPrompts.Add(systemPrompt);
+            if (string.Equals(model.ModelId, Planner.ModelId, StringComparison.Ordinal))
+            {
+                StructuredPlannerCalls++;
+                return Task.FromResult(plan);
+            }
             if (WorkerResponses.Count > 0)
                 return Task.FromResult(WorkerResponses.Dequeue());
 
