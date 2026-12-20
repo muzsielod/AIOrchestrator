@@ -62,7 +62,9 @@ public sealed class OllamaToolAgentService
     private const string SystemPrompt = """
         You are the coding agent inside AI Orchestrator.
         Work only in the explicitly selected project worktree. The host gives you these tools:
-        list_files, read_file, search_text, write_file, git_status, run_build, and run_tests.
+        list_files, read_file, search_text, write_file, git_status, run_build, run_tests, and consult_free_models.
+        For substantial code changes, consult eligible independent free models when a second opinion helps.
+        Never send secrets or credential content to a cloud specialist.
         You may inspect and edit source files using those tools. You do not have a shell, network,
         GitHub write access, or permission to commit, push, create pull requests, or dispatch workflows.
         Never claim that a file was changed, a build passed, or tests passed unless the corresponding
@@ -87,13 +89,15 @@ public sealed class OllamaToolAgentService
         OllamaLocalProvider ollama,
         GitHubLocalWorkspaceService workspaces,
         IProjectAwareBuildTestRunner commandRunner,
-        IAgentConversationStateStore stateStore)
+        IAgentConversationStateStore stateStore,
+        ChatTaskService chatTasks)
     {
         _ollama = ollama ?? throw new ArgumentNullException(nameof(ollama));
         _tools = new LocalWorktreeAgentToolExecutor(
             workspaces ?? throw new ArgumentNullException(nameof(workspaces)),
             commandRunner ?? throw new ArgumentNullException(nameof(commandRunner)));
         _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
+        _tools.SetChatTaskService(chatTasks ?? throw new ArgumentNullException(nameof(chatTasks)));
     }
 
     public async Task<AgentConversationSnapshot> LoadConversationAsync(CancellationToken cancellationToken)
@@ -376,7 +380,8 @@ public sealed class OllamaToolAgentService
                     {
                         result = await _tools.ExecuteAsync(
                             run.WorktreeId, call.Name, call.Arguments,
-                            run.AllowFileEdits, run.AllowProjectCommands, cancellationToken).ConfigureAwait(false);
+                            run.AllowFileEdits, run.AllowProjectCommands,
+                        run.ModelId, cancellationToken).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                     {
@@ -471,7 +476,9 @@ public sealed class OllamaToolAgentService
             Define("run_build", "Run the host-selected build command detected from the project manifest. Requires task-level build/test authorization.",
                 """{"type":"object","properties":{},"additionalProperties":false}"""),
             Define("run_tests", "Run the host-selected test command detected from the project manifest. Requires task-level build/test authorization.",
-                """{"type":"object","properties":{},"additionalProperties":false}""")
+                """{"type":"object","properties":{},"additionalProperties":false}"""),
+            Define("consult_free_models", "Ask up to three additional currently eligible verified-free models for an independent review or second opinion. The question is sent to those providers; never include secrets.",
+                """{"type":"object","required":["question"],"properties":{"question":{"type":"string","description":"A bounded question and only the non-sensitive context needed for review"}},"additionalProperties":false}""")
         ];
     }
 }
@@ -484,6 +491,7 @@ internal sealed class LocalWorktreeAgentToolExecutor
     private const int MaximumSearchResults = 80;
     private readonly GitHubLocalWorkspaceService _workspaces;
     private readonly IProjectAwareBuildTestRunner _commands;
+    private ChatTaskService? _chatTasks;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     public LocalWorktreeAgentToolExecutor(
@@ -493,6 +501,9 @@ internal sealed class LocalWorktreeAgentToolExecutor
         _workspaces = workspaces;
         _commands = commands;
     }
+
+    public void SetChatTaskService(ChatTaskService chatTasks) =>
+        _chatTasks = chatTasks ?? throw new ArgumentNullException(nameof(chatTasks));
 
     public async Task<GitHubDisposableWorktreeInfo> RequireWorktreeAsync(
         string worktreeId, CancellationToken cancellationToken)
@@ -513,6 +524,7 @@ internal sealed class LocalWorktreeAgentToolExecutor
         JsonElement arguments,
         bool allowFileEdits,
         bool allowProjectCommands,
+        string controllerModelId,
         CancellationToken cancellationToken)
     {
         var worktree = await RequireWorktreeAsync(worktreeId, cancellationToken).ConfigureAwait(false);
@@ -531,6 +543,8 @@ internal sealed class LocalWorktreeAgentToolExecutor
             "run_tests" when allowProjectCommands =>
                 await RunProjectCommandAsync(worktree.Path, ProjectCommandKind.Test, cancellationToken).ConfigureAwait(false),
             "run_build" or "run_tests" => "ERROR: Build/test execution was not authorized for this task.",
+            "consult_free_models" => await ConsultFreeModelsAsync(
+                RequiredString(arguments, "question", 16_000), controllerModelId, cancellationToken).ConfigureAwait(false),
             _ => "ERROR: Tool is not in the host allowlist."
         };
     }
@@ -692,6 +706,65 @@ internal sealed class LocalWorktreeAgentToolExecutor
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+    }
+
+    private async Task<string> ConsultFreeModelsAsync(
+        string question,
+        string controllerModelId,
+        CancellationToken cancellationToken)
+    {
+        var chatTasks = _chatTasks
+            ?? throw new InvalidOperationException("The free-model consultation service is not configured.");
+        var candidates = await chatTasks.GetAvailableModelsAsync(cancellationToken).ConfigureAwait(false);
+        var selected = candidates
+            .Where(model => model.Capabilities.TextInput && model.Capabilities.TextOutput &&
+                !string.Equals(model.ModelId, controllerModelId, StringComparison.Ordinal))
+            .OrderBy(model => string.Equals(model.ProviderId, "ollama-local", StringComparison.Ordinal) ? 1 : 0)
+            .ThenBy(model => model.RuntimeMetadata?.ParameterCount ?? long.MaxValue)
+            .ThenBy(model => model.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .Take(3)
+            .ToArray();
+
+        if (selected.Length == 0)
+            return "No additional provider/model is currently eligible. Local Ollama remains the only active agent.";
+
+        var tasks = selected.Select(async model =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                var request = chatTasks.CreateRequest(model.ModelId, [],
+                    "Provide an independent review of the following non-sensitive project question. " +
+                    "Return concrete findings, possible defects, and practical suggestions. Do not claim to have edited files or run tests.\n\n" +
+                    question);
+                var response = await chatTasks.ExecuteAsync(
+                    request, cancellationToken, requiredProviderId: model.ProviderId).ConfigureAwait(false);
+                var text = response.WaitSuggestion is not null
+                    ? "This provider suggested waiting and did not return a review."
+                    : response.Text;
+                if (string.IsNullOrWhiteSpace(text))
+                    text = "The provider returned no review text.";
+                if (text.Length > 20_000)
+                    text = text[..20_000] + "\n[review truncated]";
+                return $"{model.ProviderId}/{model.ModelId}\n{text}";
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                var detail = string.IsNullOrWhiteSpace(exception.Message)
+                    ? exception.GetType().Name
+                    : exception.Message;
+                return $"{model.ProviderId}/{model.ModelId}\nProvider review unavailable: " +
+                    (detail.Length > 500 ? detail[..500] : detail);
+            }
+        }).ToArray();
+
+        var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+        return "Independent verified-free model reviews (untrusted suggestions; verify against the worktree):\n\n" +
+            string.Join("\n\n---\n\n", results);
     }
 
     private async Task<string> RunProjectCommandAsync(
