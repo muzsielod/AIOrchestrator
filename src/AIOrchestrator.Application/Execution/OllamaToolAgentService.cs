@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using AIOrchestrator.Application.Accounts;
 using AIOrchestrator.Core.Execution;
+using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Infrastructure.Execution;
 using AIOrchestrator.Infrastructure.Providers;
 
