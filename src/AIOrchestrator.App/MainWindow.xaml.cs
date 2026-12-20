@@ -3875,7 +3875,7 @@ public sealed partial class MainWindow : Window
             AgentControllerModelSelector.Items.Clear();
             AgentControllerModelSelector.Items.Add(new ComboBoxItem
             {
-                Content = "Auto · fastest installed tool-capable model",
+                Content = "Auto · lightest installed tool-capable model",
                 Tag = null
             });
             foreach (var model in models)
@@ -4138,14 +4138,18 @@ public sealed partial class MainWindow : Window
         if (activeRun is null) return;
 
         var confirmCommandReplay = false;
-        if (activeRun.PendingToolName is "run_build" or "run_tests")
+        if (activeRun.PendingToolName is "run_build" or "run_tests" or "write_file")
         {
             var dialog = new ContentDialog
             {
                 XamlRoot = RootNavigation.XamlRoot,
-                Title = "Resume an interrupted build/test?",
-                Content = "The previous process stopped while this build/test command was running. It may already have completed. Resuming will execute that command again. Continue only if repeating it is acceptable.",
-                PrimaryButtonText = "Run command again",
+                Title = activeRun.PendingToolName == "write_file"
+                    ? "Resume an interrupted file write?"
+                    : "Resume an interrupted build/test?",
+                Content = activeRun.PendingToolName == "write_file"
+                    ? "The previous process stopped while a file write was in progress. It may already have changed the target. Resuming can replace that file again. Inspect the worktree and continue only if this is acceptable."
+                    : "The previous process stopped while this build/test command was running. It may already have completed. Resuming will execute that command again. Continue only if repeating it is acceptable.",
+                PrimaryButtonText = activeRun.PendingToolName == "write_file" ? "Replay file write" : "Run command again",
                 CloseButtonText = "Cancel",
                 DefaultButton = ContentDialogButton.Close
             };
@@ -4660,7 +4664,7 @@ public sealed partial class MainWindow : Window
         {
             ShowError(
                 "OpenRouter session consent is required",
-                "Open Chat & tasks, enable the OpenRouter cloud consent for this session, then return to this wait and recheck it.");
+                "Open Chat, enable the OpenRouter cloud consent for this session, then return to this wait and recheck it.");
             SelectNavigationItem("chat");
             return;
         }
