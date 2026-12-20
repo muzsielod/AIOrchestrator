@@ -170,6 +170,11 @@ public sealed class OllamaToolAgentService
         if (string.IsNullOrWhiteSpace(userMessage) || userMessage.Length > 16_000)
             throw new ArgumentException("The agent request must contain 1 to 16,000 characters.", nameof(userMessage));
 
+        var snapshot = await LoadConversationAsync(cancellationToken).ConfigureAwait(false);
+        if (snapshot.ActiveRun is not null)
+            throw new InvalidOperationException(
+                "An interrupted agent run is saved. Resume or explicitly discard that run before starting a new task.");
+
         var worktree = await _tools.RequireWorktreeAsync(worktreeId, cancellationToken).ConfigureAwait(false);
         var models = await _ollama.GetModelsAsync(cancellationToken).ConfigureAwait(false);
         var model = string.IsNullOrWhiteSpace(requestedModelId)
@@ -204,76 +209,167 @@ public sealed class OllamaToolAgentService
         }
         messages.Add(new OllamaAgentChatMessage("user", userMessage));
 
+        var persistedMessages = boundedHistory
+            .Select(item => new AgentConversationMessage(item.Role, item.Content))
+            .Append(new AgentConversationMessage("user", userMessage))
+            .ToArray();
+        var run = new AgentRunCheckpoint(
+            Guid.NewGuid(), worktree.Id, model.ModelId, allowFileEdits, allowProjectCommands,
+            "Running", "Starting agent", messages.ToArray(), 0, 0);
+        snapshot = snapshot with
+        {
+            UpdatedAt = DateTimeOffset.UtcNow,
+            Messages = persistedMessages,
+            ActiveRun = run
+        };
+        await SaveSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false);
+
         var modelTurns = 0;
         var toolCalls = 0;
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         progress?.Report(new LocalAgentProgress("started",
             $"Starting the local agent with {model.ModelId} in worktree {worktree.Id}."));
 
-        while (modelTurns < MaximumModelTurns)
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            modelTurns++;
-            progress?.Report(new LocalAgentProgress("model",
-                $"Agent turn {modelTurns}/{MaximumModelTurns} · {model.ModelId}"));
-
-            var response = await _ollama.ChatWithToolsAsync(
-                model.ModelId, messages, AgentTools, maximumOutputTokens: 1536,
-                cancellationToken).ConfigureAwait(false);
-
-            messages.Add(response.Message);
-            var calls = response.Message.ToolCalls ?? [];
-            if (calls.Count == 0)
-            {
-                var finalText = response.Message.Content.Trim();
-                if (string.IsNullOrWhiteSpace(finalText))
-                    throw new InvalidDataException("The local agent ended without a final response.");
-                if (finalText.Length > MaximumFinalCharacters)
-                    finalText = finalText[..MaximumFinalCharacters] + Environment.NewLine + "[final response truncated]";
-                stopwatch.Stop();
-                progress?.Report(new LocalAgentProgress("completed", "Agent task completed."));
-                return new LocalAgentRunResult(
-                    _ollama.ProviderId, model.ModelId, worktree.Id,
-                    finalText, modelTurns, toolCalls, stopwatch.Elapsed);
-            }
-
-            foreach (var call in calls)
+            while (modelTurns < MaximumModelTurns)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                toolCalls++;
-                if (toolCalls > MaximumToolCalls)
-                    throw new InvalidOperationException("The agent reached the 64-tool-call safety limit.");
+                modelTurns++;
+                progress?.Report(new LocalAgentProgress("model",
+                    $"Agent turn {modelTurns}/{MaximumModelTurns} · {model.ModelId}"));
 
-                progress?.Report(new LocalAgentProgress(
-                    "tool", $"Running {call.Name} ({toolCalls}/{MaximumToolCalls})…", call.Name));
-                string result;
-                try
+                var response = await _ollama.ChatWithToolsAsync(
+                    model.ModelId, messages, AgentTools, maximumOutputTokens: 1536,
+                    cancellationToken).ConfigureAwait(false);
+
+                messages.Add(response.Message);
+                run = run with
                 {
-                    result = await _tools.ExecuteAsync(
-                        worktree.Id, call.Name, call.Arguments,
-                        allowFileEdits, allowProjectCommands, cancellationToken).ConfigureAwait(false);
+                    Messages = messages.ToArray(),
+                    ModelTurns = modelTurns,
+                    ToolCalls = toolCalls,
+                    State = "Running",
+                    LastStage = "Model response received",
+                    PendingToolName = null,
+                    PendingToolArgumentsJson = null
+                };
+                snapshot = snapshot with { UpdatedAt = DateTimeOffset.UtcNow, ActiveRun = run };
+                await SaveSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false);
+
+                var calls = response.Message.ToolCalls ?? [];
+                if (calls.Count == 0)
+                {
+                    var finalText = response.Message.Content.Trim();
+                    if (string.IsNullOrWhiteSpace(finalText))
+                        throw new InvalidDataException("The local agent ended without a final response.");
+                    if (finalText.Length > MaximumFinalCharacters)
+                        finalText = finalText[..MaximumFinalCharacters] + Environment.NewLine + "[final response truncated]";
+
+                    var completedMessages = persistedMessages
+                        .Append(new AgentConversationMessage("assistant", finalText))
+                        .ToArray();
+                    snapshot = snapshot with
+                    {
+                        UpdatedAt = DateTimeOffset.UtcNow,
+                        Messages = completedMessages,
+                        ActiveRun = null
+                    };
+                    await SaveSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false);
+                    stopwatch.Stop();
+                    progress?.Report(new LocalAgentProgress("completed", "Agent task completed."));
+                    return new LocalAgentRunResult(
+                        _ollama.ProviderId, model.ModelId, worktree.Id,
+                        finalText, modelTurns, toolCalls, stopwatch.Elapsed);
                 }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+
+                foreach (var call in calls)
                 {
-                    throw;
-                }
-                catch (Exception exception)
-                {
-                    result = "TOOL ERROR: " + SafeToolError(exception);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    toolCalls++;
+                    if (toolCalls > MaximumToolCalls)
+                        throw new InvalidOperationException("The agent reached the 64-tool-call safety limit.");
+
+                    run = run with
+                    {
+                        State = "ToolPending",
+                        LastStage = "Executing " + call.Name,
+                        Messages = messages.ToArray(),
+                        ModelTurns = modelTurns,
+                        ToolCalls = toolCalls,
+                        PendingToolName = call.Name,
+                        PendingToolArgumentsJson = call.Arguments.GetRawText()
+                    };
+                    snapshot = snapshot with { UpdatedAt = DateTimeOffset.UtcNow, ActiveRun = run };
+                    await SaveSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false);
+
                     progress?.Report(new LocalAgentProgress(
-                        "tool-error", $"{call.Name} failed: {SafeToolError(exception)}", call.Name, true));
+                        "tool", $"Running {call.Name} ({toolCalls}/{MaximumToolCalls})…", call.Name));
+                    string result;
+                    try
+                    {
+                        result = await _tools.ExecuteAsync(
+                            worktree.Id, call.Name, call.Arguments,
+                            run.AllowFileEdits, run.AllowProjectCommands, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception exception)
+                    {
+                        result = "TOOL ERROR: " + SafeToolError(exception);
+                        progress?.Report(new LocalAgentProgress(
+                            "tool-error", $"{call.Name} failed: {SafeToolError(exception)}", call.Name, true));
+                    }
+
+                    if (result.Length > 96 * 1024)
+                        result = result[..(96 * 1024)] + Environment.NewLine + "[tool output truncated]";
+                    messages.Add(new OllamaAgentChatMessage("tool", result, ToolName: call.Name));
+                    run = run with
+                    {
+                        State = "Running",
+                        LastStage = call.Name + " completed",
+                        Messages = messages.ToArray(),
+                        ModelTurns = modelTurns,
+                        ToolCalls = toolCalls,
+                        PendingToolName = null,
+                        PendingToolArgumentsJson = null
+                    };
+                    snapshot = snapshot with { UpdatedAt = DateTimeOffset.UtcNow, ActiveRun = run };
+                    await SaveSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false);
+                    progress?.Report(new LocalAgentProgress("tool-completed",
+                        $"{call.Name} returned {result.Length:N0} characters.", call.Name));
                 }
-
-                if (result.Length > 96 * 1024)
-                    result = result[..(96 * 1024)] + Environment.NewLine + "[tool output truncated]";
-                messages.Add(new OllamaAgentChatMessage("tool", result, ToolName: call.Name));
-                progress?.Report(new LocalAgentProgress("tool-completed",
-                    $"{call.Name} returned {result.Length:N0} characters.", call.Name));
             }
-        }
 
-        throw new InvalidOperationException(
-            $"The local agent reached its {MaximumModelTurns}-turn limit after {toolCalls} tool calls. The worktree may contain partial, reviewable edits.");
+            throw new InvalidOperationException(
+                $"The local agent reached its {MaximumModelTurns}-turn limit after {toolCalls} tool calls. The worktree may contain partial, reviewable edits.");
+        }
+        catch (Exception)
+        {
+            run = run with
+            {
+                State = "Interrupted",
+                LastStage = cancellationToken.IsCancellationRequested ? "Cancelled" : "Stopped after error",
+                Messages = messages.ToArray(),
+                ModelTurns = modelTurns,
+                ToolCalls = toolCalls
+            };
+            snapshot = snapshot with { UpdatedAt = DateTimeOffset.UtcNow, ActiveRun = run };
+            try { await SaveSnapshotAsync(snapshot, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception) { /* Preserve the original task failure; the last durable checkpoint remains safe. */ }
+            throw;
+        }
+    }
+
+    public async Task DiscardInterruptedRunAsync(CancellationToken cancellationToken)
+    {
+        var snapshot = await LoadConversationAsync(cancellationToken).ConfigureAwait(false);
+        if (snapshot.ActiveRun is null)
+            return;
+        snapshot = snapshot with { UpdatedAt = DateTimeOffset.UtcNow, ActiveRun = null };
+        await SaveSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false);
     }
 
     private static string SafeToolError(Exception exception)
