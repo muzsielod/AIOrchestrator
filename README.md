@@ -46,6 +46,8 @@ OmniRoute and LiteLLM are optional routing backends, not trusted security author
 
 The desktop app opens a guided setup page on first launch. It checks Git for Windows by running only `git --version`, checks for the Ollama executable and separately checks the loopback service and installed model list, and reports whether a GitHub App account is saved. It does not install Git or Ollama, start services, or connect to GitHub automatically. Official download pages open in the user's browser. A model pull is sent to the configured local Ollama endpoint only after a model-specific confirmation, and can be cancelled. GitHub device authorization, installation discovery, and repository selection continue through the existing explicit Providers workflow. The setup page remains available in navigation after it is dismissed.
 
+For the complete Windows installation and first-use walkthrough—including Git for Windows, Ollama, GitHub App creation and installation, repository discovery, local cloning, detached worktrees, Project work, and the approval/apply sequence—see the [step-by-step setup guide](docs/SETUP-GUIDE.md).
+
 ## Current implementation
 
 The desktop app now includes a local Chat & tasks page backed by installed Ollama text models. It uses strict JSON response envelopes for assistant messages and wait suggestions. A wait suggestion is only untrusted model data: the host supplies task identity, selected model dependency and protected checkpoint, and the user must explicitly approve scheduling. Accepted waits are rechecked and replayed through FreeOnly routing, the existing last-mile invocation gate, and an at-most-once resume ledger. Completed replay output is DPAPI CurrentUser-protected and can be inspected from the wait queue.
