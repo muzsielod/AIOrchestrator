@@ -322,7 +322,7 @@ The section includes:
 For automatic FreeOnly eligibility, all of the following must be true:
 
 1. The key endpoint reports `is_free_tier = true`.
-2. The account-wide `free_model_daily_requests.remaining` allowance is positive.
+2. The account-wide `free_model_daily_requests.remaining` allowance is positive. This allowance is shared across eligible free models, not a separate quota for each model.
 3. The exact model ID exists in the catalogue and ends with `:free`.
 4. The model supports text input and output, streaming, `max_tokens`, and `response_format`.
 5. The published prompt, completion, request and any additional model prices are all numeric zero.
@@ -491,6 +491,14 @@ A clean worktree has no modified, untracked or ignored files. A proposal apply r
 | Run tests | Runs the fixed .NET test command | Only for a supported .NET repo |
 | Cancel tests | Stops an active test process | No |
 
+**Run tests** requires the selected worktree to contain `AIOrchestrator.sln` and the .NET SDK to be installed. It runs only this fixed command (not an arbitrary shell command):
+
+```powershell
+dotnet test AIOrchestrator.sln --configuration Release --verbosity minimal --nologo --property:RestoreSources=https://api.nuget.org/v3/index.json
+```
+
+This restores public packages from NuGet.org and executes repository-defined MSBuild/test code. The app does not sandbox that code; run tests only in repositories you trust. This runner does not execute Python, Java, Gradle or Android tests.
+
 Do not remove a worktree with valuable uncommitted changes. The app intentionally refuses removal when modified, untracked or ignored files are present.
 
 ### 5.5 Read-only coding context
@@ -657,6 +665,7 @@ The $0 condition is a user attestation; the application does not independently v
 You do not need four different models. One eligible local Ollama text model can be both the selected planner and a worker candidate. Multiple models/providers can improve distribution and allow up to three independent tasks to execute concurrently, but more models are not a prerequisite.
 
 The task scheduler:
+- accepts a bounded plan of one to six work packages;
 - validates the planner's task/dependency plan;
 - sends each ready work package to an eligible worker;
 - can run up to three independent packages concurrently;
@@ -791,6 +800,8 @@ After Apply, the worktree is dirty by design. Use **Preview local diff** to insp
 
 ### Proposal format and limits
 
+The planner can create one to six bounded work packages. Each task is assigned one to three exact relative paths, and path ownership must not overlap another task. Each worker may propose edits only within its assigned paths.
+
 The workspace-edit proposal currently supports:
 - `create` and `replace`; delete is not supported.
 - One to three edits in a proposal.
@@ -798,7 +809,7 @@ The workspace-edit proposal currently supports:
 - No traversal or rooted paths.
 - Secret/credential paths and protected key/certificate formats are blocked.
 - Each proposed file is limited to 4,000 characters; total proposed content is limited to 10,000 characters.
-- Replacements need the exact original SHA-256.
+- Replacements need the exact original content and SHA-256; the replacement source file is limited to 8 KiB.
 - Create targets must not already exist, and their parent directories must already exist.
 
 These are enforced validation limits, not suggestions to bypass.
@@ -811,7 +822,7 @@ The **Approvals** page has three practical areas.
 
 ### 9.1 Pending action approvals
 
-Use **Refresh** to reload pending approval items. Each action is bound to the exact action fingerprint and its expiry. Review the action details before approving or rejecting it.
+Use **Refresh** to reload pending approval items. Each action is bound to the exact action fingerprint and its expiry. Each pending card provides **Reject** and **Approve exact action**; the confirmation dialog then asks you to confirm using **Approve**. Review the exact action details before deciding.
 
 For a workspace-edit proposal, inspect its exact file paths and protected before/after snapshot. Approve only the requested change.
 
@@ -854,7 +865,8 @@ The **Wait queue** page shows scheduled retries and completed replay results.
 Use:
 - **Refresh** to reload waits and status.
 - **View replay result** on a completed item to inspect its saved result.
-- The item's cancel/requeue controls when they are displayed for that state.
+- **Cancel wait** on a Waiting or Ready to Resume item to cancel that scheduled retry.
+- **Recheck after enabling cloud consent** only for an OpenRouter wait in Needs Attention because session consent was off. Re-enable OpenRouter session consent in Chat & tasks first.
 
 A wait is only scheduled after an explicit user confirmation of the wait proposal. For a local Ollama retry, the app checks the daemon and the original selected model again before replaying through FreeOnly routing. Unsafe or interrupted replay moves to **Needs Attention**.
 
