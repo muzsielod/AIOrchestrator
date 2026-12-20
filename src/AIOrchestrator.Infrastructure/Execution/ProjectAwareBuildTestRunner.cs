@@ -206,11 +206,21 @@ public sealed class ProjectAwareBuildTestRunner : IProjectAwareBuildTestRunner
         {
             if (!OperatingSystem.IsWindows())
                 throw new PlatformNotSupportedException("Windows batch wrappers can only run on Windows.");
-            var commandProcessor = Environment.GetEnvironmentVariable("COMSPEC");
-            if (string.IsNullOrWhiteSpace(commandProcessor) || !File.Exists(commandProcessor))
-                commandProcessor = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+            var commandProcessor = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+            if (!File.Exists(commandProcessor))
+                throw new FileNotFoundException("The Windows command processor was not found.");
+
+            // cmd.exe expands percent-delimited variables and interprets shell metacharacters
+            // even in quoted command strings. Refuse unusual wrapper paths rather than risking
+            // interpretation of an untrusted repository directory name.
+            const string shellMetaCharacters = "%!&|<>()^";
+            if (plan.Executable.Any(character => shellMetaCharacters.Contains(character, StringComparison.Ordinal)))
+                throw new InvalidOperationException(
+                    "The Windows batch wrapper path contains command-interpreted characters; execution was blocked.");
+
             var arguments = plan.Arguments.Count == 0 ? string.Empty : " " + string.Join(" ", plan.Arguments);
-            var command = "\"" + plan.Executable.Replace("\"", string.Empty, StringComparison.Ordinal) + "\"" + arguments;
+            var command = "\"" + plan.Executable + "\"" + arguments;
             info.FileName = commandProcessor;
             info.ArgumentList.Add("/d");
             info.ArgumentList.Add("/s");
