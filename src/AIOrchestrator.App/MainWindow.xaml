@@ -19,7 +19,7 @@
                 <NavigationViewItem Content="Setup" Tag="setup">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Setting" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Chat &amp; tasks" Tag="chat">
+                <NavigationViewItem Content="Chat" Tag="chat">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Message" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem Content="Approvals" Tag="approvals">
@@ -162,13 +162,13 @@
                                          Title="Local-first coding agent · changes stay in your local worktree"
                                          Message="Ollama is the tool-using controller. The app automatically chooses the smallest installed model that advertises tool-calling support. File edits and project build/test execution each require explicit authorization for the task. Cloud providers remain opt-in and limited to verified-free routes." />
                                 <CheckBox x:Name="OpenRouterCloudConsentBox"
-                                          Content="Allow OpenRouter Free-tier routing for this session"
+                                          Content="Allow verified-free OpenRouter models as optional specialists for this session"
                                           IsChecked="False"
                                           Checked="OnOpenRouterCloudConsentChanged"
                                           Unchecked="OnOpenRouterCloudConsentChanged" />
-                                <TextBlock Text="Cloud privacy notice: when you select an OpenRouter model or enable the separate fallback option below, the selected chat prompt, conversation history and attached-file contents may be sent to OpenRouter and its selected upstream provider. Review both providers' data handling before enabling. Consent resets when the app closes and is rechecked before dispatch; disabling it blocks subsequent cloud dispatches, but cannot recall a request already sent upstream."
+                                <TextBlock Text="Optional cloud use: only models whose exact free pricing, account status and live quota are verified are eligible. Enabling this sends selected task context to OpenRouter and its upstream provider. Consent resets when the app closes; no paid or unknown-cost route is allowed."
                                            TextWrapping="Wrap" Opacity="0.8" />
-                                <Grid ColumnSpacing="10">
+                                <Grid Visibility="Collapsed" ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -179,7 +179,7 @@
                                     <Button x:Name="RefreshChatModelsButton" Grid.Column="1"
                                             Content="Refresh models" Click="OnRefreshChatModelsClick" />
                                 </Grid>
-                                <StackPanel Spacing="6">
+                                <StackPanel Visibility="Collapsed" Spacing="6">
                                     <CheckBox x:Name="OpenRouterFallbackConsentBox"
                                               Content="Allow this exact OpenRouter Free model as a fallback if the selected local model cannot be dispatched"
                                               IsChecked="False"
