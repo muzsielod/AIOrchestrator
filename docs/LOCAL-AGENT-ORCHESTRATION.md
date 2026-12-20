@@ -74,7 +74,7 @@ The local loop is bounded to 24 model turns and 64 tool calls per run. It report
 
 A tool failure is returned to the model as a bounded tool error so it can adapt or explain the blocker. A malformed Ollama response, unsupported tool call, missing controller model, invalid worktree, or exhausted loop limit stops the run. The app does not silently substitute a paid or unknown-cost provider.
 
-The model can consult up to three other currently eligible free text models for independent review. The specialist results are untrusted suggestions; Ollama remains responsible for deciding how to continue. A provider failure is reported as an unavailable review and does not change the controller model. If the optional cloud consent is disabled or a model no longer passes live FreeOnly checks, that candidate is not invoked.
+After a substantive code change, the controller is instructed to request independent reviews automatically. The host can run up to three other currently eligible free text models in parallel. The specialist results are untrusted suggestions; Ollama remains responsible for deciding how to continue and whether to apply a suggestion. A provider failure is reported as an unavailable review and does not change the controller model. If the optional cloud consent is disabled or a model no longer passes live FreeOnly checks, that candidate is not invoked. No specialist is asked to read local source files automatically; Ollama sends a bounded review question summarizing changed files, design decisions and actual checks.
 
 ## Persistent chat and checkpoint recovery
 
@@ -89,7 +89,7 @@ The agent checkpoints:
 - after a tool result has been recorded;
 - after final completion, when the active run is cleared.
 
-When the app reopens, it loads the saved transcript and shows the interrupted run's last stage. The user can resume or discard it. Resuming a pending read or file write can repeat that operation. Resuming a pending build/test can repeat a command that might already have finished before a crash; the app therefore requires a separate explicit confirmation before replaying a pending build/test. Discarding continuation data does not revert files already modified in the worktree.
+When the app reopens, it loads the saved transcript and shows the interrupted run's last stage. The user can resume or discard it. A pending read can be repeated automatically. A pending file write may already have changed its target, so the app requires an explicit confirmation before replaying it. A pending build/test can repeat a command that might already have finished before a crash; the app also requires explicit confirmation before replaying that command. Discarding continuation data does not revert files already modified in the worktree.
 
 A cloud specialist request may have been dispatched when a crash occurs. The host cannot prove whether an ambiguous provider request completed. The local agent does not automatically replay such a specialist call merely because the desktop process stopped.
 
