@@ -250,6 +250,15 @@
                                         <TextBlock x:Name="AgentStatusText"
                                                    Text="Ready · local agent idle"
                                                    TextWrapping="Wrap" />
+                                        <TextBlock Text="Live activity" FontWeight="SemiBold" />
+                                        <ScrollViewer MaxHeight="180"
+                                                      VerticalScrollBarVisibility="Auto">
+                                            <TextBlock x:Name="AgentActivityText"
+                                                       FontFamily="Consolas" FontSize="12"
+                                                       TextWrapping="Wrap"
+                                                       IsTextSelectionEnabled="True"
+                                                       Text="No agent activity in this session." />
+                                        </ScrollViewer>
                                     </StackPanel>
                                 </Border>
                                 <TextBlock x:Name="ChatAvailabilityText" Opacity="0.7" TextWrapping="Wrap" />
