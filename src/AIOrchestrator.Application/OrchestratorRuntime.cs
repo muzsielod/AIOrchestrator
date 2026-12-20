@@ -119,7 +119,9 @@ public sealed class OrchestratorRuntime : IDisposable
         GitHubLocalWorkspaces = new GitHubLocalWorkspaceService(
             GitHubRepositories, gitCommandRunner, githubWorkspaceRoot, dotnetTestRunner);
         ProjectBuildTests = new ProjectAwareBuildTestRunner();
-        OllamaAgent = new OllamaToolAgentService(ollama, GitHubLocalWorkspaces, ProjectBuildTests);
+        AgentConversationState = new SqliteAgentConversationStateStore(database, checkpoints);
+        OllamaAgent = new OllamaToolAgentService(
+            ollama, GitHubLocalWorkspaces, ProjectBuildTests, AgentConversationState);
         WorkspaceEditApprovals = new WorkspaceEditApprovalService(
             GitHubLocalWorkspaces, checkpoints, approvals);
         WorkspaceEditConsumption = new WorkspaceEditApprovalConsumptionService(
@@ -160,6 +162,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public GitHubAppRepositoryDiscoveryService GitHubRepositories { get; }
     public GitHubLocalWorkspaceService GitHubLocalWorkspaces { get; }
     public ProjectAwareBuildTestRunner ProjectBuildTests { get; }
+    public IAgentConversationStateStore AgentConversationState { get; }
     public OllamaToolAgentService OllamaAgent { get; }
     public GitHubApprovedPullRequestService GitHubPullRequests { get; }
     public GitHubApprovedPushService GitHubPushes { get; }
