@@ -215,7 +215,7 @@ public sealed class ProjectAwareBuildTestRunner : IProjectAwareBuildTestRunner
             // even in quoted command strings. Refuse unusual wrapper paths rather than risking
             // interpretation of an untrusted repository directory name.
             const string shellMetaCharacters = "%!&|<>()^";
-            if (plan.Executable.Any(character => shellMetaCharacters.Contains(character, StringComparison.Ordinal)))
+            if (plan.Executable.Any(character => shellMetaCharacters.IndexOf(character) >= 0))
                 throw new InvalidOperationException(
                     "The Windows batch wrapper path contains command-interpreted characters; execution was blocked.");
 
