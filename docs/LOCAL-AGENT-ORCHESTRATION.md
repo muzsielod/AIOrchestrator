@@ -84,12 +84,12 @@ The serialized snapshot is stored through the protected task checkpoint store us
 
 The agent checkpoints:
 - before the first model invocation;
-- after each model response;
+- after each model response, including the complete queue of tool calls returned by that response;
 - immediately before a tool is executed, including its name and arguments;
-- after a tool result has been recorded;
+- after each tool result, advancing the persisted queue to the next pending operation;
 - after final completion, when the active run is cleared.
 
-When the app reopens, it loads the saved transcript and shows the interrupted run's last stage. The user can resume or discard it. A pending read can be repeated automatically. A pending file write may already have changed its target, so the app requires an explicit confirmation before replaying it. A pending build/test can repeat a command that might already have finished before a crash; the app also requires explicit confirmation before replaying that command. Discarding continuation data does not revert files already modified in the worktree.
+When the app reopens, it loads the saved transcript and shows the interrupted run's last stage. The user can resume or discard it. The entire outstanding tool-call queue is stored before the first tool runs, so a crash between calls does not lose later calls. A pending read can be repeated automatically. If any queued operation is a file write, build/test command or cloud specialist request, the app requires explicit confirmation before replaying the pending queue because an operation may already have taken effect or consumed free quota. If a run had file-edit permission, the user must authorize file editing again for that worktree in the new app session before resuming it. Discarding continuation data does not revert files already modified in the worktree.
 
 A cloud specialist request may have been dispatched when a crash occurs. The host cannot prove whether an ambiguous provider request completed. Resuming a pending specialist request therefore requires explicit confirmation because replay may send the same question again and consume free quota.
 
