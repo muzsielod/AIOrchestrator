@@ -4030,25 +4030,29 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (allowFileEdits || allowProjectCommands)
+        var needsFileEditAuthorization = allowFileEdits &&
+            !_agentFileEditAuthorizedWorktrees.Contains(worktree.Id);
+        if (needsFileEditAuthorization || allowProjectCommands)
         {
             var permissions = new List<string>();
-            if (allowFileEdits)
-                permissions.Add("create and replace files inside this local worktree");
+            if (needsFileEditAuthorization)
+                permissions.Add("create and replace files inside this local worktree for the remainder of this app session");
             if (allowProjectCommands)
-                permissions.Add("run the project-detected build and test commands");
+                permissions.Add("run the project-detected build and test commands for this task");
             var dialog = new ContentDialog
             {
                 XamlRoot = RootNavigation.XamlRoot,
-                Title = "Authorize this coding task?",
-                Content = "For this task, the local agent may " + string.Join(" and ", permissions) +
-                    $".\n\nWorktree: {worktree.Path}\n\nThe agent cannot access paths outside this worktree, run arbitrary shell commands, commit, push, create pull requests, or modify GitHub remotely. Build/test commands execute project-defined code and may access the network.",
-                PrimaryButtonText = "Authorize task",
+                Title = "Authorize local agent operations?",
+                Content = "The local agent may " + string.Join(" and ", permissions) +
+                    $".\n\nWorktree: {worktree.Path}\n\nFile-edit authorization is remembered for this worktree until the app closes; uncheck the file-edit option to disable writes for an individual task. Build/test authorization applies only to this task. The agent cannot access paths outside this worktree, run arbitrary shell commands, commit, push, create pull requests, or modify GitHub remotely. Build/test commands execute project-defined code and may access the network.",
+                PrimaryButtonText = "Authorize",
                 CloseButtonText = "Cancel",
                 DefaultButton = ContentDialogButton.Close
             };
             if (await dialog.ShowAsync() != ContentDialogResult.Primary)
                 return;
+            if (needsFileEditAuthorization)
+                _agentFileEditAuthorizedWorktrees.Add(worktree.Id);
         }
 
         var history = _chatTranscript.ToArray();
@@ -4122,7 +4126,6 @@ public sealed partial class MainWindow : Window
             CancelAgentRunButton.IsEnabled = false;
             _agentRunCancellation?.Dispose();
             _agentRunCancellation = null;
-            AgentEditConsentCheckBox.IsChecked = false;
             AgentProjectCommandConsentCheckBox.IsChecked = false;
         }
     }
