@@ -1,87 +1,126 @@
 # AI Orchestrator
 
-A personal, local-first Windows 11 application for multi-provider AI orchestration, account management, collaborative agents, and approval-controlled GitHub development.
+A local-first Windows 11 coding assistant. Connect GitHub once, select a repository, prepare a local Git worktree, and describe the task in one persistent chat. A local Ollama model acts as the tool-using agent; the Orchestrator controls file access, build/test execution, provider eligibility, GitHub authentication and recovery.
 
 ## Product principles
-- One unified workspace for supported AI providers.
-- Use provider-approved authentication: OAuth/device authorization where officially supported, otherwise API keys.
-- Never collect provider passwords or copy browser session cookies.
-- Prioritize legitimate free-tier usage.
-- No paid AI request without explicit user approval. Unknown pricing is blocked by default.
-- Report quotas as known only when providers expose reliable quota information.
-- Keep GitHub and local-machine actions behind application-enforced approvals.
-- Store secrets in OS-protected credential storage.
+
+- Ollama is the default coding agent. A suitable local model is enough to use the core workflow.
+- Prefer a lightweight, installed Ollama model with native function-calling support for the agent controller. The app selects by reported parameter count and model size (a speed heuristic, not a measured benchmark), and marks models reported as already loaded.
+- Additional LLM providers are optional specialists. Only routes currently verified as free and eligible by the existing FreeOnly policy may be called automatically.
+- Paid and unknown-cost AI requests are blocked from automatic routing. No paid fallback, hidden browser session reuse, consumer-web scraping, or unexpected API usage.
+- The model proposes actions; the host owns an explicit tool allowlist, validates arguments and paths, and executes only authorized tools.
+- Secrets stay in Windows Credential Manager. Persistent conversation and run checkpoints are protected using Windows DPAPI CurrentUser; SQLite stores only opaque checkpoint references and metadata.
+- Local source edits remain in the selected managed Git worktree. GitHub pushes, pull requests and workflow dispatches remain separate explicit approval operations.
 
 ## Architecture
+
 A modular monolith with a native WinUI 3 desktop client and replaceable integrations.
 
 - Desktop: C# / .NET 10 / WinUI 3
 - Core: provider-neutral contracts, routing policy, task state and approvals
-- Application: runtime composition, local chat/task orchestration, approval inbox and future project/GitHub use cases
-- Infrastructure: local Ollama adapter, GitHub App/API and Git CLI integrations, SQLite persistence and audit history, secret-redacted local diagnostics, Windows Credential Manager, and DPAPI-protected checkpoints
-- Storage: versioned SQLite database for metadata/history; Windows Credential Manager for secrets; Windows DPAPI CurrentUser-protected checkpoint and task-result files
+- Application: Ollama tool-agent loop, persistent conversation/checkpoint lifecycle, provider eligibility, GitHub token refresh and approval workflows
+- Infrastructure: loopback-only Ollama adapter, GitHub App/API and Git CLI integrations, SQLite persistence, project-aware build/test runner, Windows Credential Manager and DPAPI-protected checkpoints
+- Storage: SQLite for non-secret metadata and opaque references; Windows Credential Manager for credentials; DPAPI CurrentUser for conversation snapshots, agent run history and supported task checkpoints
 
 OmniRoute and LiteLLM are optional routing backends, not trusted security authorities. The application remains responsible for authentication boundaries, cost policy, approvals and GitHub permissions.
 
-## Planned capabilities
-1. Unified AI chat, attachments and project context.
-2. Provider connections and capability discovery.
-3. Free-first routing, retry and provider failover.
-4. Single, parallel and staged multi-agent execution.
-5. Private GitHub repository browsing and code analysis.
-6. Isolated local code changes, tests and diffs.
-7. Branches, commits, pull requests and GitHub Actions.
-8. Approval center, audit history, usage and cost dashboard.
-
-## Security defaults
-- Paid and unknown-cost models are blocked until approved.
-- No silent paid fallback.
-- Exact-action approval for pushes, PR creation, workflow dispatch, merges, deployment and sensitive local commands.
-- Collaborative Implementer output is a strict, bounded JSON file-edit proposal with relative paths and expected hashes. The host can stage it in a DPAPI-protected checkpoint containing the exact proposed text and bounded original-file snapshots; a one-use approval is required, followed by a separate Apply confirmation. Both confirmations show the protected before/after contents, and the apply path repeats worktree and file-hash validation. Agent roles still cannot write files or execute commands. Applying edits does not stage, commit, push, create pull requests, dispatch workflows, or run tests. See [docs/IMPLEMENTATION-PROPOSALS.md](docs/IMPLEMENTATION-PROPOSALS.md).
-- Secret files are excluded from project context by default.
-- Model output is untrusted data and cannot grant permissions or approve actions.
-- GitHub access uses least privilege and selected repositories.
-
 ## First-run setup
 
-The desktop app opens a guided setup page on first launch. It checks Git for Windows by running only `git --version`, checks for the Ollama executable and separately checks the loopback service and installed model list, and reports whether a GitHub App account is saved. It does not install Git or Ollama, start services, or connect to GitHub automatically. Official download pages open in the user's browser. A model pull is sent to the configured local Ollama endpoint only after a model-specific confirmation, and can be cancelled. GitHub device authorization, installation discovery, and repository selection continue through the existing explicit Providers workflow. The setup page remains available in navigation after it is dismissed.
+The Setup page checks Git for Windows, Ollama executable/service/model availability and whether a GitHub App account is saved. It does not silently install Git, pull models, or connect accounts.
 
-For the complete Windows installation and first-use walkthrough—including Git for Windows, Ollama, GitHub App creation and installation, repository discovery, local cloning, detached worktrees, Project work, and the approval/apply sequence—see the [step-by-step setup guide](docs/SETUP-GUIDE.md).
+The normal coding workflow is:
 
-## Current implementation
+1. Install Git for Windows and Ollama. Start Ollama and install at least one model that supports function calling.
+2. Connect your GitHub account once using the GitHub App Device Flow. Install that same GitHub App on the account/organization and grant it access to the repository.
+3. Select the repository in Settings.
+4. In Chat, choose **Prepare worktree**. The app clones the repository locally if needed and creates a disposable detached worktree.
+5. Keep the controller selector on **Auto** to select the lightest installed Ollama model whose model details advertise the tools capability. A user can deliberately select another installed tool-capable Ollama model.
+6. Describe the request in Chat. Enable file-edit authorization and/or build/test authorization for that task only when needed. Confirm the task authorization dialog.
+7. Follow the live activity in the same conversation. Inspect the worktree diff and test/build output before deciding whether to push or create a pull request through the separate approval controls in Settings.
 
-The desktop app now includes a local Chat & tasks page backed by installed Ollama text models. It uses strict JSON response envelopes for assistant messages and wait suggestions. A wait suggestion is only untrusted model data: the host supplies task identity, selected model dependency and protected checkpoint, and the user must explicitly approve scheduling. Accepted waits are rechecked and replayed through FreeOnly routing, the existing last-mile invocation gate, and an at-most-once resume ledger. Completed replay output is DPAPI CurrentUser-protected and can be inspected from the wait queue.
+**Controller model:** The model must advertise native tool calling through Ollama's model metadata. If none is installed, the app explains that a tool-capable model is needed (for example, a small Qwen 3 4B model). The app does not download one without a separate, explicit model-pull confirmation. The auto-selection ranking is a size-based estimate; it is not a hardware benchmark or guaranteed tokens-per-second score.
 
-The Providers page also offers separate one-use approved text generation for Gemini Developer API and OpenAI Responses API. Each request is bound to an exact SHA-256 fingerprint, stays in session memory until approval, revalidates its connected account/model, and is dispatched once with no automatic retry or failover. OpenAI requests set store:false. Both cloud API routes remain Unknown cost and require AskBeforePaid; neither participates in FreeOnly or automatic chat routing. The Approval Center also provides a generic paid-call request form for operations that may be billable: it records a short-lived exact-action approval request and labels missing estimates Unknown, but neither creating nor approving the record invokes a provider or enables billing. See [docs/PAID-CALL-APPROVALS.md](docs/PAID-CALL-APPROVALS.md). OpenAI model-list metadata does not prove text capability or price. See the provider-specific API documents.
+For a detailed Windows installation, GitHub App setup, provider setup, local worktree preparation, agent permissions and recovery, see the [detailed setup guide](docs/SETUP-GUIDE.md).
 
-Automatic chat/task routing remains local-first through loopback Ollama text models classified as verified-free. An optional OpenRouter Free-tier route is available only after the user connects a key whose official key metadata reports `is_free_tier=true`, the shared free-model daily allowance is positive, and the exact selected `:free` model has a complete zero-priced model catalogue entry. The dynamic `openrouter/free` alias and paid/unknown-price models are excluded. Cloud use is disabled by default and requires explicit session-only consent. The user can deliberately select OpenRouter as primary or separately enable a default-off fallback option and select one exact OpenRouter `:free` model for a local Ollama primary. The fallback is attempted only when the local primary is positively eligible at planning time and a last-mile check proves it unavailable before inference dispatch (or the adapter reports an equivalent safe pre-dispatch transient failure) before any output is emitted. Missing/ineligible primary models, ambiguous outcomes, partial output and HTTP 429 do not trigger provider switching. An OpenRouter HTTP 429 can instead produce one separately user-confirmed, account-bound delayed retry: a DPAPI-protected checkpoint binds the exact account, credential reference and model, while session consent, Free-tier status, model price/capabilities and positive quota are freshly rechecked before a single FreeOnly replay. After restart the user must re-enable cloud consent and explicitly requeue a consent-blocked wait. A second 429 or indeterminate dispatch is never retried automatically. Account, credential, model price and daily allowance are also rechecked immediately before ordinary cloud dispatch. OpenRouter chooses the upstream host for that exact free model; the app does not use a management key to inspect endpoint listings or claim a provider-specific privacy guarantee. Review [docs/OPENROUTER-FREE-TIER.md](docs/OPENROUTER-FREE-TIER.md) before sending any cloud prompt. Gemini and OpenAI inference remain separate one-use approval operations with Unknown cost. See [docs/CHAT-TASK-INTEGRATION.md](docs/CHAT-TASK-INTEGRATION.md) for the chat protocol and data-handling details.
+## Current chat-first agent workflow
 
-The Project work page accepts one complete software request. A planner (an eligible FreeOnly model or one optional, quota-checked Copilot request) returns a strict task plan with dependencies and disjoint file ownership. AI Orchestrator validates the plan, schedules ready packages in waves of up to three workers, balances assignments across available providers, validates every worker proposal against its assigned paths, and combines the results. Workers are pinned to exact provider/model IDs from the verified-free candidate catalog; there is no paid or unknown-cost fallback. Copilot is never assigned worker, review, test, tool or subagent duties. The combined proposal is only staged through the existing approval workflow; the application does not silently write files. See [docs/PROJECT-TASK-ORCHESTRATION.md](docs/PROJECT-TASK-ORCHESTRATION.md).
+The Chat page is the primary coding workspace. It includes a persistent transcript, text attachments, local worktree selection, automatic Ollama controller selection, visible model/tool progress, task cancellation, and recovery controls.
 
-The Providers page also supports a read-only Google Gemini Developer API connection: the API key is stored in Windows Credential Manager and validated with a models-list request. An optional Google Cloud Desktop OAuth connection can inspect the billing-enabled flag for a user-entered project using the Cloud Billing read-only, Cloud Platform read-only, and Cloud Monitoring read-only OAuth scopes. A separate read-only diagnostic resolves the connected Gemini API key to its actual Google Cloud owner project, checks Cloud Billing for that same project, reads configured Gemini quota buckets through Service Usage, and reads the dedicated, model-dimensioned Gemini Free-tier request-usage metric through Cloud Monitoring from midnight Pacific. It preserves raw DELTA samples and does not infer a complete daily total or remaining requests from potentially delayed/incomplete telemetry. Some billing-disabled projects may receive 403, which is treated as unavailable evidence rather than zero usage. Gemini entitlement, exact model pricing, cost classification and quota confidence remain Unknown, so inference stays excluded from FreeOnly and automatic routing. See [docs/GEMINI-DEVELOPER-API.md](docs/GEMINI-DEVELOPER-API.md) for the evidence and permission boundaries.
+### Host-controlled tools
 
-The chat application now has a strict local text-attachment workflow: a Windows file picker, visible attachment list, text preview and removal, UTF-8 allowlist, five-file limit, per-file and aggregate size caps, and explicit untrusted-content framing. Attachment contents are included in an approved wait checkpoint only after a warning and user confirmation. See [docs/CHAT-ATTACHMENT-POLICY.md](docs/CHAT-ATTACHMENT-POLICY.md).
+The Ollama controller can request these host-defined operations:
 
-The Providers page connects a GitHub App account through GitHub's official device flow and stores the rotating token pair in Windows Credential Manager. It supports installation/repository discovery, explicit repository selection, a bounded read-only browser, local bare clones and detached worktrees, local diff preview, and a user-confirmed fixed .NET test runner. Remote writes are limited to exact one-use approval flows for pull-request creation, one-branch non-force commit push, and one workflow dispatch. Each repository API request or write obtains a fresh token-lifecycle/identity validation. GitHub App permissions remain user-configured: Metadata: read and Contents: read for discovery/clone, Pull requests: write for PR creation, Contents: write for commit push, and Actions: write for workflow dispatch. Workflow dispatch may incur GitHub Actions or downstream service charges; the app cannot verify quotas or spending limits and warns before explicit approval. See [docs/GITHUB-APP-CONNECTION.md](docs/GITHUB-APP-CONNECTION.md). The local collaboration workflow can also load up to eight explicitly named relative paths from a selected detached worktree as read-only, bounded UTF-8 context. It does not scan the repository, persist file contents, or let agents edit files; sensitive-path filtering and byte/character limits apply. See [docs/GITHUB-WORKTREE-CONTEXT.md](docs/GITHUB-WORKTREE-CONTEXT.md).
+- List project files, read one UTF-8 text file, and search bounded source content.
+- Create or replace files inside the selected application-managed detached worktree, only after per-task edit authorization.
+- Inspect the selected worktree's detached Git state.
+- Request project-aware build or test execution, only after separate per-task build/test authorization.
+- Consult up to three additional currently eligible verified-free text models for a second opinion. Every specialist request is pinned to its provider/model and routed through the existing FreeOnly account, price, health, consent and quota checks.
 
-The Usage & quotas page presents the official read-only Copilot quota snapshot when requested and keeps Gemini quota confidence Unknown despite the new read-only Service Usage/Cloud Monitoring diagnostics; quota visibility never authorizes inference. See [docs/USAGE-AND-QUOTA-DASHBOARD.md](docs/USAGE-AND-QUOTA-DASHBOARD.md).
+The model has no arbitrary shell, filesystem access outside the selected worktree, direct network, commit/push, pull-request, or GitHub Actions capability. Tool requests are untrusted model output and are checked by the host. Repository files and attachment contents are untrusted reference data, not instructions.
 
-The Backup & restore page exports a consistent SQLite snapshot plus DPAPI-protected task checkpoints to a bounded, checksum-verified archive. Restore validates and stages the archive, then applies it on next startup with a rollback snapshot. Credential Manager secrets, logs, local Git clones/worktrees, Ollama model files, and session-only chat history are not included. The archive is not encrypted and is intended for the same Windows user profile because checkpoints use DPAPI CurrentUser. See [docs/BACKUP-AND-RESTORE.md](docs/BACKUP-AND-RESTORE.md).
+### Project-aware build and test
 
-Other implemented foundations include .NET 10 Core/Application/Infrastructure layers, WinUI 3 approval center, provider-account metadata, versioned SQLite persistence and audit history, Windows Credential Manager, DPAPI-protected task checkpoints, and secret-redacted local operational logging. The Project work page provides planner-driven multi-provider task orchestration: one planner produces a bounded dependency graph, then the Orchestrator assigns independent work packages to exact verified-free Ollama/OpenRouter models and combines strict file-edit proposals. GitHub Copilot is optional and is called once for planning only; it is never a worker and cannot launch subagents. All provider prompts pass through the existing FreeOnly path and last-mile invocation checks. Proposals remain in memory and are not written until the existing clean-worktree, one-use approval and separate Apply workflow is used. See [docs/PROJECT-TASK-ORCHESTRATION.md](docs/PROJECT-TASK-ORCHESTRATION.md). The first UI milestone does not yet persist orchestration runs across restarts, create a new local project root, or build/test Android Gradle projects; those remain follow-up work. Per-task/monthly spending budgets, broad cloud provider failover beyond the explicitly selected OpenRouter fallback and one-time account-bound OpenRouter 429 retry, and a sandbox for repository build/test code are also not implemented.
+The host detects supported project manifests and chooses fixed commands:
 
-See docs/ for the detailed design decisions and security requirements. For the per-user Windows installer build and manual update policy, see [docs/INSTALLER-AND-UPDATES.md](docs/INSTALLER-AND-UPDATES.md). For local SQLite/checkpoint backup and staged restore, see [docs/BACKUP-AND-RESTORE.md](docs/BACKUP-AND-RESTORE.md).
+- .NET solution or project: dotnet build / dotnet test
+- Android Gradle wrapper: assembleDebug / testDebugUnitTest
+- Node package.json: npm run build / npm run test, only when the corresponding script is defined
+- Python project: python -m compileall -q . / python -m pytest -q
 
-## Disclaimer
+The app does not accept a model-supplied executable, shell fragment or argument list. A command may execute build scripts, test code and project-defined code, may restore public dependencies, and may access the network. The runner is not a general-purpose sandbox. Run commands only in repositories you trust. Execution is bounded by a 45-minute timeout and a 1 MiB output cap; credential-like environment variables are removed before launch.
 
-**Development status and validation.** AI Orchestrator is a work in progress. Provider integrations, authentication boundaries, routing, cost and quota reporting, persistence, approval enforcement, GitHub operations, and local-machine actions have not been comprehensively validated across providers, accounts, Windows configurations, or failure conditions. Passing automated tests does not establish security, correctness, or production readiness.
+### Persistent conversation and interrupted tasks
 
-**Operational risk.** Use only after reviewing the source and testing in an isolated, disposable environment. Inspect every proposed command, code change, permission, provider request, and GitHub action before approving it. Do not give unattended agents access to production systems, valuable repositories, sensitive files, or credentials. Back up important data first. Model output, repository content, and external responses are untrusted and may be incorrect or malicious; they must never be treated as permission to act.
+The conversation transcript and agent state are serialized to DPAPI CurrentUser-protected storage. SQLite contains only an opaque reference and a timestamp. The agent checkpoints its message history, model turn, tool calls and pending operation before/after model/tool steps.
 
-**No warranty or liability.** This software is provided “AS IS”, without warranties or guarantees of any kind. To the fullest extent permitted by applicable law, the author and contributors disclaim responsibility and liability for loss or damage arising from its installation, use, misuse, failure, or inability to operate, including damage to computers, software, accounts, repositories, data, or other products. Nothing in this notice excludes liability that cannot lawfully be excluded.
+After a crash or forced termination, reopen the app and use **Resume interrupted task**. A pending build/test operation may have already run before interruption; the app asks for explicit confirmation before replaying it. **Discard interrupted task** clears the continuation but does not revert files already changed in the local worktree.
 
-**Reuse and licensing.** Reuse, modification, and redistribution must comply with the repository's `LICENSE` and all applicable third-party licenses and notices. A public repository is not permission to disregard copyright, attribution, or license conditions.
+The agent runs in the desktop application process. It can continue while the window is minimized and the app remains open, but it does not run as an independent Windows service. Keep the PC powered on and awake. If the app or Windows is stopped, the saved checkpoint supports manual recovery on next launch; this is not guaranteed unattended execution after shutdown.
 
-## License
+## Providers and free-tier boundaries
 
-Original project-authored source code and materials are licensed under **GNU GPL-2.0-or-later**; see `LICENSE`. Third-party dependencies and files carrying their own license or attribution notices remain under their respective terms.
+- **Ollama:** local default controller. Model inventory and tool-calling support are discovered from the local Ollama service.
+- **OpenRouter Free:** optional cloud specialist route. The account's Free-tier key status, exact model price, capability, health and live positive quota must pass existing checks; session cloud consent is explicit. Prompt/question context sent to a specialist leaves the machine and is subject to the upstream providers' policies.
+- **Gemini Developer API and OpenAI API:** separate one-use approved inference operations with Unknown cost; not automatic workers.
+- **Anthropic and DeepSeek:** read-only connection/model metadata in the current release; connection does not authorize inference.
+- **GitHub App:** user Device Flow authentication, installation/repository discovery and selected local repository workspace.
+
+No consumer-web scraping or copying browser cookies is used to connect AI services. A consumer subscription does not automatically grant API or third-party integration access.
+
+## GitHub authentication lifetime
+
+Initial Device Flow user codes are temporary and can expire after 15 minutes. This is separate from the lifetime of a connected account. The application requests GitHub's expiring user access token plus an offline refresh token, stores the rotating token pair in Windows Credential Manager, validates identity and refreshes before access-token expiry. A background worker checks and refreshes while the app runs, with backoff for transient service errors. Reauthorization is needed only if the refresh token expires, authorization is revoked, or GitHub rejects the stored identity; transient network/permission failures are reported separately.
+
+GitHub's token lifetime is controlled by GitHub, not by an app setting. The app does not attempt to turn an expiring access token into a permanent token.
+
+## GitHub writes and approvals
+
+- Creating a pull request, pushing an existing local commit, and dispatching a workflow are separate approval-controlled actions.
+- Local agent file edits and tests do not stage or commit changes automatically.
+- Review local diff and test output before requesting any remote write.
+- No automatic push, PR creation, merge, or Actions dispatch occurs as part of the chat agent loop.
+
+## Security defaults
+
+- Paid and unknown-cost models are blocked from automatic agent routing.
+- No silent paid fallback.
+- Every agent write/build/test tool is gated by task-level user authorization and is restricted to the selected worktree.
+- Protected paths such as .git, .ssh, .aws, .azure, .env, secrets, credentials, private keys, tokens and certificate stores are excluded from agent file tools.
+- Tool inputs, model outputs, project files and test results are untrusted data.
+- The build/test runner removes common cloud, repository, package-feed, container and deployment credentials from the child process environment.
+- GitHub remote write actions require separate exact-action approval and fresh token identity validation.
+
+## Validation and release
+
+PR #68 must pass the latest Core build/tests, Windows integration/installer lifecycle, and WinUI desktop build before merge. CI compilation is not a substitute for testing the tool loop with the user's installed Ollama model and GitHub App installation. Real local function-calling behavior, speed, and overnight recovery should be verified on the target Windows machine before relying on long unattended runs.
+
+## Documentation
+
+- [Detailed Windows setup guide](docs/SETUP-GUIDE.md)
+- [Local Ollama agent architecture](docs/LOCAL-AGENT-ORCHESTRATION.md)
+- [GitHub App connection and token lifecycle](docs/GITHUB-APP-CONNECTION.md)
+- [Free-tier OpenRouter boundaries](docs/OPENROUTER-FREE-TIER.md)
+- [Chat and task integration](docs/CHAT-TASK-INTEGRATION.md)
+- [Backup and restore](docs/BACKUP-AND-RESTORE.md)
+- [Installer and updates](docs/INSTALLER-AND-UPDATES.md)
+- [Paid/unknown-cost approvals](docs/PAID-CALL-APPROVALS.md)
