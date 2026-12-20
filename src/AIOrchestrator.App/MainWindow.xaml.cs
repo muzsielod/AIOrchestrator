@@ -17,6 +17,7 @@ using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Core.Providers;
 using AIOrchestrator.Core.Routing;
 using Windows.UI;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -25,6 +26,7 @@ namespace AIOrchestrator.App;
 
 public sealed partial class MainWindow : Window
 {
+    private readonly DispatcherQueue _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
     private readonly List<ChatTranscriptEntry> _chatTranscript = [];
     private readonly List<ChatFileAttachment> _chatAttachments = [];
     private OrchestratorRuntime? _runtime;
@@ -1199,7 +1201,7 @@ public sealed partial class MainWindow : Window
 
     private void OnGitHubTokenRefreshStatusChanged(GitHubAppCredentialCheckResult result)
     {
-        DispatcherQueue.TryEnqueue(() =>
+        _dispatcherQueue.TryEnqueue(() =>
         {
             if (_isClosing) return;
             GitHubAppConnectionStatus.Text = result.Status switch
