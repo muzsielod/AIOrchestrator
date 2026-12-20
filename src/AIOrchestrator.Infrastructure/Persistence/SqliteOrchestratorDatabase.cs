@@ -6,7 +6,7 @@ namespace AIOrchestrator.Infrastructure.Persistence;
 /// <summary>Owns the local SQLite database and applies ordered, transactional schema migrations.</summary>
 public sealed class SqliteOrchestratorDatabase
 {
-    public const int CurrentSchemaVersion = 5;
+    public const int CurrentSchemaVersion = 6;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _connectionString;
     private readonly string _databasePath;
@@ -218,6 +218,20 @@ public sealed class SqliteOrchestratorDatabase
                         INSERT OR IGNORE INTO schema_migrations(version, applied_at)
                             VALUES (5, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
                         PRAGMA user_version = 5;
+                        """, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (version < 6)
+                {
+                    await ExecuteAsync(connection, """
+                        CREATE TABLE IF NOT EXISTS agent_conversation_state (
+                            state_id INTEGER PRIMARY KEY CHECK(state_id = 1),
+                            checkpoint_reference_id TEXT NOT NULL,
+                            updated_at TEXT NOT NULL
+                        );
+                        INSERT OR IGNORE INTO schema_migrations(version, applied_at)
+                            VALUES (6, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                        PRAGMA user_version = 6;
                         """, cancellationToken).ConfigureAwait(false);
                 }
 
