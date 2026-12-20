@@ -226,12 +226,12 @@
                                                    Text="Finding an installed Ollama model with function calling…"
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <CheckBox x:Name="AgentEditConsentCheckBox"
-                                                  Content="Authorize this task to create and modify files in the selected local worktree"
+                                                  Content="Allow the agent to create and modify files in this worktree (initial confirmation once per session)"
                                                   IsChecked="False" />
                                         <CheckBox x:Name="AgentProjectCommandConsentCheckBox"
-                                                  Content="Authorize this task to run the detected project build and test commands"
+                                                  Content="Allow the agent to run the detected build/test commands for this task"
                                                   IsChecked="False" />
-                                        <TextBlock Text="Builds and tests execute project-defined scripts and source code. The agent cannot run arbitrary shell commands, access files outside the selected worktree, commit, push or write to GitHub."
+                                        <TextBlock Text="File-edit permission is confirmed once per worktree for this app session; uncheck it to disable writes for an individual task. Build/test permission is confirmed separately each time because these commands execute project-defined code and may access the network. The agent cannot run arbitrary shell commands, access files outside the selected worktree, commit, push or write to GitHub."
                                                    TextWrapping="Wrap" Opacity="0.75" />
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <Button x:Name="ResumeAgentRunButton"
