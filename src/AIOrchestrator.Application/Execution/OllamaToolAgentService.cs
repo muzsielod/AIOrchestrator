@@ -276,12 +276,17 @@ public sealed class OllamaToolAgentService
         {
             if (string.IsNullOrWhiteSpace(run.PendingToolArgumentsJson))
                 throw new InvalidDataException("The saved pending tool call has no arguments.");
-            if (run.PendingToolName is "run_build" or "run_tests" or "write_file" &&
+            if (run.PendingToolName is "run_build" or "run_tests" or "write_file" or "consult_free_models" &&
                 !confirmPendingSideEffectReplay)
-                throw new UnauthorizedAccessException(
-                    run.PendingToolName == "write_file"
-                        ? "The interrupted run stopped while a file write was in progress. Confirm before replay because it may replace a file that has changed since the interruption."
-                        : "The interrupted run stopped while a build/test command was in progress. Confirm before replay because it may already have run before the previous process stopped.");
+                throw new UnauthorizedAccessException(run.PendingToolName switch
+                {
+                    "write_file" =>
+                        "The interrupted run stopped while a file write was in progress. Confirm before replay because it may replace a file that has changed since the interruption.",
+                    "consult_free_models" =>
+                        "The interrupted run stopped while a cloud specialist request may have been dispatched. Confirm before replay because it may send the same question again and consume free quota.",
+                    _ =>
+                        "The interrupted run stopped while a build/test command was in progress. Confirm before replay because it may already have run before the previous process stopped."
+                });
 
             using var argumentsDocument = JsonDocument.Parse(run.PendingToolArgumentsJson);
             progress?.Report(new LocalAgentProgress(
