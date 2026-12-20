@@ -93,6 +93,68 @@ public sealed class ProjectTaskOrchestrationServiceTests
     }
 
     [Fact]
+    public async Task CorrectsWorkerThatReturnsMoreEditsThanItsOwnedPaths()
+    {
+        var plan = Plan(("sorter", "constants/rainbow_order.py"));
+        var gateway = new FakeGateway([Planner, WorkerA], plan);
+        gateway.WorkerResponses.Enqueue(JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            summary = "Create rainbow order constants and helper.",
+            edits = new[]
+            {
+                new
+                {
+                    path = "constants/rainbow_order.py",
+                    operation = "create",
+                    content = "RAINBOW = ['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Indigo', 'Violet']"
+                },
+                new
+                {
+                    path = "utils/rainbow_rank.py",
+                    operation = "create",
+                    content = "def rank(color): return 0"
+                }
+            }
+        }));
+        gateway.WorkerResponses.Enqueue(JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            summary = "Create rainbow order constants and rank helper in the owned file.",
+            edits = new[]
+            {
+                new
+                {
+                    path = "constants/rainbow_order.py",
+                    operation = "create",
+                    content = "RAINBOW = ['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Indigo', 'Violet']\\nRANK = {color: index for index, color in enumerate(RAINBOW)}\\ndef rank(color): return RANK.get(color)"
+                }
+            }
+        }));
+        var service = new ProjectTaskOrchestrationService(gateway);
+
+        var result = await service.RunAsync(
+            "Implement the rainbow order constants.",
+            null,
+            Planner.ProviderId,
+            Planner.ModelId,
+            useCopilotPlanner: false,
+            copilotFreePlanAndAdditionalUsageConfirmed: false,
+            progress: null,
+            CancellationToken.None);
+
+        Assert.Single(result.Workers);
+        Assert.Single(result.CombinedProposal.Edits);
+        Assert.Equal("constants/rainbow_order.py", result.CombinedProposal.Edits[0].RelativePath);
+        Assert.Equal(3, gateway.ProviderCalls.Count);
+        Assert.Equal(gateway.ProviderCalls[1], gateway.ProviderCalls[2]);
+        Assert.Contains("exactly one edit for each path",
+            gateway.SystemPrompts[1].ToLowerInvariant());
+        Assert.Contains("exactly one edit for every path",
+            gateway.SystemPrompts[2].ToLowerInvariant());
+    }
+
+    [Fact]
     public async Task CopilotIsUsedOnceForPlanningAndNeverAsAWorker()
     {
         var plan = Plan(("engine", "src/GameEngine.cs"), ("ui", "src/GameScreen.kt"));
