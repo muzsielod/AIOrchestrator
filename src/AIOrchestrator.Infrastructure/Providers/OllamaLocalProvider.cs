@@ -140,6 +140,7 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
         int? contextWindowTokens = null;
         long? parameterCount = null;
         bool? textOutput = null;
+        var toolCalling = false;
         try
         {
             using var response = await _httpClient.PostAsJsonAsync(
@@ -160,6 +161,8 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
                     .Select(value => value.GetString())
                     .Where(value => !string.IsNullOrWhiteSpace(value))
                     .ToArray();
+                toolCalling = capabilityNames.Any(value =>
+                    string.Equals(value, "tools", StringComparison.OrdinalIgnoreCase));
                 if (capabilityNames.Any(value => string.Equals(value, "embedding", StringComparison.OrdinalIgnoreCase)) &&
                     !capabilityNames.Any(value => string.Equals(value, "completion", StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(value, "tools", StringComparison.OrdinalIgnoreCase)))
@@ -211,18 +214,18 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
             // Treat malformed/unsupported detail metadata as unknown, not as model incompatibility.
         }
 
-        return (CreateTextCapabilities(contextWindowTokens, supportsThinking, textOutput), parameterCount);
+        return (CreateTextCapabilities(contextWindowTokens, supportsThinking, textOutput, toolCalling), parameterCount);
     }
 
     private static ModelCapabilities CreateTextCapabilities(
-        int? contextWindowTokens = null, bool? supportsThinking = null, bool? textOutput = null) =>
+        int? contextWindowTokens = null, bool? supportsThinking = null, bool? textOutput = null, bool toolCalling = false) =>
         new(
             TextInput: true,
             TextOutput: textOutput ?? true,
             Streaming: true,
             ImageInput: false,
             FileInput: false,
-            ToolCalling: false,
+            ToolCalling: toolCalling,
             ContextWindowTokens: contextWindowTokens,
             SupportsThinking: supportsThinking,
             SupportsStructuredOutput: true);
@@ -251,6 +254,187 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return new ProviderStatus(ProviderHealth.Unavailable, DateTimeOffset.UtcNow, "ollama-timeout");
+        }
+    }
+
+    /// <summary>
+    /// Executes one non-streaming Ollama tool-call turn. Tool calls are returned as
+    /// untrusted structured data; the application must validate names and arguments
+    /// against its own allowlist before executing any operation.
+    /// </summary>
+    public async Task<OllamaAgentChatResponse> ChatWithToolsAsync(
+        string modelId,
+        IReadOnlyList<OllamaAgentChatMessage> messages,
+        IReadOnlyList<OllamaAgentToolDefinition> tools,
+        int maximumOutputTokens,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
+        ArgumentNullException.ThrowIfNull(messages);
+        ArgumentNullException.ThrowIfNull(tools);
+        if (modelId.Length > 256)
+            throw new ArgumentException("Model ID is too long.", nameof(modelId));
+        if (messages.Count is < 1 or > 64)
+            throw new ArgumentOutOfRangeException(nameof(messages), "Agent context must contain 1 to 64 messages.");
+        if (tools.Count is < 1 or > 16)
+            throw new ArgumentOutOfRangeException(nameof(tools), "The agent must expose 1 to 16 host-defined tools.");
+        if (maximumOutputTokens is < 64 or > 8192)
+            throw new ArgumentOutOfRangeException(nameof(maximumOutputTokens));
+
+        var serializedMessages = new List<object>(messages.Count);
+        foreach (var item in messages)
+        {
+            if (item is null || item.Role is not ("system" or "user" or "assistant" or "tool") ||
+                item.Content is null || item.Content.Length > 256 * 1024 ||
+                (item.Role == "tool" && string.IsNullOrWhiteSpace(item.ToolName)))
+                throw new InvalidDataException("The agent supplied an invalid or oversized conversation message.");
+
+            var message = new Dictionary<string, object?>
+            {
+                ["role"] = item.Role,
+                ["content"] = item.Content
+            };
+            if (item.Role == "tool")
+                message["tool_name"] = item.ToolName;
+            if (item.Role == "assistant" && item.ToolCalls is { Count: > 0 })
+            {
+                if (item.ToolCalls.Count > 8)
+                    throw new InvalidDataException("The assistant returned too many tool calls in one turn.");
+                message["tool_calls"] = item.ToolCalls.Select(call => new
+                {
+                    type = "function",
+                    function = new { name = call.Name, arguments = call.Arguments }
+                }).ToArray();
+            }
+            serializedMessages.Add(message);
+        }
+
+        var serializedTools = tools.Select(tool =>
+        {
+            if (tool is null || string.IsNullOrWhiteSpace(tool.Name) || tool.Name.Length > 64 ||
+                tool.Name.Any(character => !(char.IsAsciiLetterOrDigit(character) || character == '_')) ||
+                string.IsNullOrWhiteSpace(tool.Description) || tool.Description.Length > 512 ||
+                tool.Parameters.ValueKind != JsonValueKind.Object)
+                throw new ArgumentException("A host tool definition is invalid.", nameof(tools));
+            return new
+            {
+                type = "function",
+                function = new
+                {
+                    name = tool.Name,
+                    description = tool.Description,
+                    parameters = tool.Parameters
+                }
+            };
+        }).ToArray();
+
+        var payload = new Dictionary<string, object?>
+        {
+            ["model"] = modelId,
+            ["messages"] = serializedMessages,
+            ["tools"] = serializedTools,
+            ["stream"] = false,
+            ["think"] = false,
+            ["keep_alive"] = "10m",
+            ["options"] = new { num_predict = maximumOutputTokens, temperature = 0.1 }
+        };
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/chat")
+        {
+            Content = JsonContent.Create(payload)
+        };
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(8));
+        HttpResponseMessage response;
+        try
+        {
+            response = await _httpClient.SendAsync(
+                request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+        }
+        catch (HttpRequestException exception)
+        {
+            throw new ProviderInvocationException(
+                ProviderId, ProviderDispatchState.MayHaveBeenDispatched,
+                ProviderInvocationFailureKind.Transient, "ollama_agent_transport_ambiguous",
+                "The local Ollama agent request failed after dispatch may have occurred; it was not automatically replayed.",
+                innerException: exception);
+        }
+        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("The Ollama agent model did not complete its tool-call turn within eight minutes.", exception);
+        }
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                var failure = (int)response.StatusCode >= 500 || response.StatusCode == HttpStatusCode.RequestTimeout;
+                throw new ProviderInvocationException(
+                    ProviderId, ProviderDispatchState.MayHaveBeenDispatched,
+                    failure ? ProviderInvocationFailureKind.Transient : ProviderInvocationFailureKind.Permanent,
+                    "ollama_agent_http_error",
+                    $"Ollama returned HTTP {(int)response.StatusCode} for the agent turn.");
+            }
+
+            var responseBody = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            if (responseBody.Length > 2 * 1024 * 1024)
+                throw new InvalidDataException("Ollama returned an agent response larger than 2 MiB.");
+
+            using var document = JsonDocument.Parse(responseBody, new JsonDocumentOptions { MaxDepth = 48 });
+            var root = document.RootElement;
+            if (root.TryGetProperty("error", out var error))
+                throw new InvalidOperationException("Ollama agent error: " +
+                    (error.ValueKind == JsonValueKind.String ? error.GetString() : "model request failed."));
+
+            if (!root.TryGetProperty("message", out var messageElement) ||
+                messageElement.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("Ollama returned an agent response without a message.");
+
+            var messageContent = messageElement.TryGetProperty("content", out var contentElement) &&
+                contentElement.ValueKind == JsonValueKind.String
+                    ? contentElement.GetString() ?? string.Empty
+                    : string.Empty;
+
+            var calls = new List<OllamaAgentToolCall>();
+            if (messageElement.TryGetProperty("tool_calls", out var callsElement) &&
+                callsElement.ValueKind == JsonValueKind.Array)
+            {
+                if (callsElement.GetArrayLength() > 8)
+                    throw new InvalidDataException("Ollama returned more than eight tool calls in one turn.");
+
+                var index = 0;
+                foreach (var callElement in callsElement.EnumerateArray())
+                {
+                    if (!callElement.TryGetProperty("function", out var functionElement) ||
+                        functionElement.ValueKind != JsonValueKind.Object ||
+                        !functionElement.TryGetProperty("name", out var nameElement) ||
+                        nameElement.ValueKind != JsonValueKind.String ||
+                        !functionElement.TryGetProperty("arguments", out var argumentsElement) ||
+                        argumentsElement.ValueKind != JsonValueKind.Object)
+                        throw new InvalidDataException("Ollama returned a malformed function call.");
+                    var name = nameElement.GetString();
+                    if (string.IsNullOrWhiteSpace(name) || name.Length > 64)
+                        throw new InvalidDataException("Ollama returned an invalid function name.");
+                    calls.Add(new OllamaAgentToolCall(name, argumentsElement.Clone(), index++));
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(messageContent) && calls.Count == 0)
+                throw new InvalidDataException("Ollama returned neither final text nor a tool call.");
+
+            var doneReason = root.TryGetProperty("done_reason", out var reasonElement) &&
+                reasonElement.ValueKind == JsonValueKind.String
+                    ? reasonElement.GetString()
+                    : null;
+            long? promptTokens = root.TryGetProperty("prompt_eval_count", out var promptCount) &&
+                promptCount.TryGetInt64(out var promptValue) ? promptValue : null;
+            long? completionTokens = root.TryGetProperty("eval_count", out var completionCount) &&
+                completionCount.TryGetInt64(out var completionValue) ? completionValue : null;
+
+            return new OllamaAgentChatResponse(
+                new OllamaAgentChatMessage("assistant", messageContent, calls),
+                doneReason, promptTokens, completionTokens);
         }
     }
 
