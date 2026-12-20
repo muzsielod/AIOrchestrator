@@ -103,6 +103,25 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
         }
     }
 
+    /// <summary>
+    /// Selects the lowest-latency local controller candidate from installed models.
+    /// Smaller model parameter count and disk size are preferred; a loaded model wins
+    /// only when sizing metadata is unavailable or tied.
+    /// </summary>
+    public async Task<ModelDescriptor?> GetFastestToolCallingModelAsync(
+        CancellationToken cancellationToken)
+    {
+        var models = await GetModelsAsync(cancellationToken).ConfigureAwait(false);
+        return models
+            .Where(model => model.Capabilities.TextInput &&
+                model.Capabilities.TextOutput && model.Capabilities.ToolCalling)
+            .OrderBy(model => model.RuntimeMetadata?.ParameterCount ?? long.MaxValue)
+            .ThenBy(model => model.RuntimeMetadata?.SizeBytes ?? long.MaxValue)
+            .ThenByDescending(model => model.RuntimeMetadata?.IsLoaded == true)
+            .ThenBy(model => model.ModelId, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault();
+    }
+
     private async Task<IReadOnlyDictionary<string, RunningModel>?> GetRunningModelsAsync(
         CancellationToken cancellationToken)
     {
