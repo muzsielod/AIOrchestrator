@@ -91,7 +91,7 @@ The agent checkpoints:
 
 When the app reopens, it loads the saved transcript and shows the interrupted run's last stage. The user can resume or discard it. A pending read can be repeated automatically. A pending file write may already have changed its target, so the app requires an explicit confirmation before replaying it. A pending build/test can repeat a command that might already have finished before a crash; the app also requires explicit confirmation before replaying that command. Discarding continuation data does not revert files already modified in the worktree.
 
-A cloud specialist request may have been dispatched when a crash occurs. The host cannot prove whether an ambiguous provider request completed. The local agent does not automatically replay such a specialist call merely because the desktop process stopped.
+A cloud specialist request may have been dispatched when a crash occurs. The host cannot prove whether an ambiguous provider request completed. Resuming a pending specialist request therefore requires explicit confirmation because replay may send the same question again and consume free quota.
 
 ## Overnight operation
 
