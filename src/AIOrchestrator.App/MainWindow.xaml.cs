@@ -4160,32 +4160,16 @@ public sealed partial class MainWindow : Window
         }
 
         var confirmCommandReplay = false;
-        if (activeRun.PendingToolName is "run_build" or "run_tests" or "write_file" or "consult_free_models")
+        var pendingSideEffect = activeRun.PendingSideEffectReplayRequired ||
+            activeRun.PendingToolName is "run_build" or "run_tests" or "write_file" or "consult_free_models";
+        if (pendingSideEffect)
         {
             var dialog = new ContentDialog
             {
                 XamlRoot = RootNavigation.XamlRoot,
-                Title = activeRun.PendingToolName switch
-                {
-                    "write_file" => "Resume an interrupted file write?",
-                    "consult_free_models" => "Repeat a possible specialist request?",
-                    _ => "Resume an interrupted build/test?"
-                },
-                Content = activeRun.PendingToolName switch
-                {
-                    "write_file" =>
-                        "The previous process stopped while a file write was in progress. It may already have changed the target. Resuming can replace that file again. Inspect the worktree and continue only if this is acceptable.",
-                    "consult_free_models" =>
-                        "The previous process stopped while a cloud specialist request may have been dispatched. Repeating it can send the same question again and consume free quota. Continue only if you accept that possibility.",
-                    _ =>
-                        "The previous process stopped while this build/test command was running. It may already have completed. Resuming will execute that command again. Continue only if repeating it is acceptable."
-                },
-                PrimaryButtonText = activeRun.PendingToolName switch
-                {
-                    "write_file" => "Replay file write",
-                    "consult_free_models" => "Repeat specialist request",
-                    _ => "Run command again"
-                },
+                Title = "Replay pending agent operations?",
+                Content = "The interrupted run has one or more pending operations that may already have taken effect. Resuming can repeat a file write, a project build/test, or a cloud specialist request (which may consume free quota). Inspect the worktree and any available outputs before continuing.",
+                PrimaryButtonText = "Replay pending operations",
                 CloseButtonText = "Cancel",
                 DefaultButton = ContentDialogButton.Close
             };
