@@ -144,7 +144,7 @@
                                         <TextBlock Text="Local runtime" FontSize="18" FontWeight="SemiBold" />
                                         <TextBlock Text="Application state is stored in a versioned local SQLite database. Install and start Ollama separately to use local models."
                                                    TextWrapping="Wrap" Opacity="0.8" />
-                                        <Button Content="Open chat &amp; tasks" Click="OnOpenChatClick"
+                                        <Button Content="Open Chat" Click="OnOpenChatClick"
                                                 HorizontalAlignment="Left" />
                                     </StackPanel>
                                 </Border>
@@ -217,10 +217,10 @@
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Fast controller model"
+                                            <TextBlock Text="Controller model (Auto = lightest)"
                                                        VerticalAlignment="Center" Grid.Column="0" />
                                             <ComboBox x:Name="AgentControllerModelSelector" Grid.Column="1"
-                                                      PlaceholderText="Auto · fastest installed tool-capable Ollama model" />
+                                                      PlaceholderText="Auto · lightest installed tool-capable Ollama model" />
                                         </Grid>
                                         <TextBlock x:Name="AgentControllerModelStatusText"
                                                    Text="Finding an installed Ollama model with function calling…"
@@ -284,7 +284,7 @@
                                              MinHeight="84" MaxHeight="180"
                                              PlaceholderText="Ask a question or describe a text-only coding task..." />
                                     <Button x:Name="ChatSendButton" Grid.Column="1"
-                                            Content="Run task" Click="OnRunAgentClick"
+                                            Content="Send" Click="OnRunAgentClick"
                                             VerticalAlignment="Bottom" />
                                 </Grid>
                                 <Border Visibility="Collapsed"
@@ -378,11 +378,11 @@
                                                   PlaceholderText="Select an eligible planner model"
                                                   SelectionChanged="OnProjectPlannerModelSelectionChanged" />
                                         <CheckBox x:Name="ProjectOpenRouterConsentBox"
-                                                  Content="Allow verified OpenRouter Free-tier models as workers for this session"
+                                                  Content="Allow verified-free OpenRouter models as optional specialists for this session"
                                                   IsChecked="False"
                                                   Checked="OnProjectOpenRouterConsentChanged"
                                                   Unchecked="OnProjectOpenRouterConsentChanged" />
-                                        <TextBlock Text="When enabled, the request, project context and worker prompts may be sent to OpenRouter and its selected upstream model provider. Cloud consent is shared with Chat &amp; tasks and resets when the app closes. Only exact, verified :free models with current positive quota are eligible."
+                                        <TextBlock Text="When enabled, specialist questions may be sent to OpenRouter and its selected upstream model provider. Cloud consent is session-only and resets when the app closes. Only exact, verified :free models with current positive quota are eligible."
                                                    TextWrapping="Wrap" Opacity="0.75" />
                                         <TextBlock x:Name="ProjectWorkerPoolText"
                                                    Text="Loading eligible worker models…"
@@ -515,7 +515,7 @@
                             </StackPanel>
 
                             <StackPanel x:Name="ProvidersPanel" Spacing="16" Visibility="Collapsed">
-                                <TextBlock Text="Providers" FontSize="30" FontWeight="SemiBold" />
+                                <TextBlock Text="Settings" FontSize="30" FontWeight="SemiBold" />
                                 <TextBlock Text="Manage local and cloud provider connections. Chat inference is local-first; OpenRouter Free-tier cloud inference is optional and requires session consent."
                                            TextWrapping="Wrap" Opacity="0.8" />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
