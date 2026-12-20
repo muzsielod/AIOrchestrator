@@ -16,6 +16,8 @@ public sealed record LocalAgentProgress(
 
 public sealed record AgentConversationMessage(string Role, string Content);
 
+public sealed record PendingAgentToolCall(string Name, string ArgumentsJson);
+
 public sealed record AgentRunCheckpoint(
     Guid RunId,
     string WorktreeId,
@@ -28,7 +30,9 @@ public sealed record AgentRunCheckpoint(
     int ModelTurns,
     int ToolCalls,
     string? PendingToolName = null,
-    string? PendingToolArgumentsJson = null);
+    string? PendingToolArgumentsJson = null,
+    bool PendingSideEffectReplayRequired = false,
+    string? PendingToolCallsJson = null);
 
 public sealed record AgentConversationSnapshot(
     int SchemaVersion,
@@ -127,7 +131,8 @@ public sealed class OllamaToolAgentService
                      activeRun.Messages is null || activeRun.Messages.Count is < 1 or > 96 ||
                      activeRun.ModelTurns is < 0 or > MaximumModelTurns ||
                      activeRun.ToolCalls is < 0 or > MaximumToolCalls ||
-                     activeRun.PendingToolArgumentsJson is { Length: > 2 * 1024 * 1024 }))
+                     activeRun.PendingToolArgumentsJson is { Length: > 2 * 1024 * 1024 } ||
+                     activeRun.PendingToolCallsJson is { Length: > 2 * 1024 * 1024 }))
                 throw new InvalidDataException("The saved agent conversation has an invalid or unsupported format.");
             return snapshot;
         }
