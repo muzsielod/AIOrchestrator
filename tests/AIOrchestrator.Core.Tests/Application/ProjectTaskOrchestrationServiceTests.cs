@@ -147,6 +147,41 @@ public sealed class ProjectTaskOrchestrationServiceTests
     }
 
     [Fact]
+    public async Task RepairsMalformedPlannerOutputOnceUsingTheSameExactFreeModel()
+    {
+        const string invalidPlan = """
+            {
+              "schemaVersion": 1,
+              "summary": "A simple rainbow sorter",
+              "tasks": []
+            }
+            """;
+        var gateway = new FakeGateway([Planner, WorkerA], Plan(("sorter", "sorter.py")));
+        gateway.PlannerResponses.Enqueue(invalidPlan);
+        gateway.PlannerResponses.Enqueue(Plan(("sorter", "sorter.py")));
+        var service = new ProjectTaskOrchestrationService(gateway);
+
+        var result = await service.RunAsync(
+            "Create a rainbow color sorter.",
+            null,
+            Planner.ProviderId,
+            Planner.ModelId,
+            useCopilotPlanner: false,
+            copilotFreePlanAndAdditionalUsageConfirmed: false,
+            progress: null,
+            CancellationToken.None);
+
+        Assert.Single(result.Workers);
+        Assert.Equal(2, gateway.StructuredPlannerCalls);
+        Assert.Equal(3, gateway.ProviderCalls.Count);
+        Assert.Equal(gateway.ProviderCalls[0], gateway.ProviderCalls[1]);
+        Assert.Contains("correct the rejected project task plan",
+            gateway.SystemPrompts[1].ToLowerInvariant());
+        Assert.Contains("prefer one task",
+            gateway.SystemPrompts[0].ToLowerInvariant());
+    }
+
+    [Fact]
     public async Task BlocksCopilotPlannerWithoutFreeAndZeroBudgetAttestation()
     {
         var gateway = new FakeGateway([WorkerA], Plan(("one", "src/One.cs")));
@@ -255,6 +290,7 @@ public sealed class ProjectTaskOrchestrationServiceTests
         public List<(string ProviderId, string ModelId)> ProviderCalls { get; } = [];
         public List<string> SystemPrompts { get; } = [];
         public Queue<string> WorkerResponses { get; } = new();
+        public Queue<string> PlannerResponses { get; } = new();
         public int CopilotPlannerCalls { get; private set; }
         public int StructuredPlannerCalls { get; private set; }
 
@@ -275,7 +311,7 @@ public sealed class ProjectTaskOrchestrationServiceTests
             if (string.Equals(model.ModelId, Planner.ModelId, StringComparison.Ordinal))
             {
                 StructuredPlannerCalls++;
-                return Task.FromResult(plan);
+                return Task.FromResult(PlannerResponses.Count > 0 ? PlannerResponses.Dequeue() : plan);
             }
             if (WorkerResponses.Count > 0)
                 return Task.FromResult(WorkerResponses.Dequeue());
