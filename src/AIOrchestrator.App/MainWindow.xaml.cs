@@ -48,6 +48,7 @@ public sealed partial class MainWindow : Window
     private CancellationTokenSource? _projectTaskCancellation;
     private bool _projectTaskBusy;
     private CancellationTokenSource? _agentRunCancellation;
+    private readonly HashSet<string> _agentFileEditAuthorizedWorktrees = new(StringComparer.Ordinal);
     private bool _copilotPlannerQuotaAvailable;
     private bool _projectWorkerModelsAvailable;
     private bool _syncingOpenRouterSessionConsent;
