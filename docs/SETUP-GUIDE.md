@@ -640,7 +640,7 @@ On startup, AI Orchestrator restores the last conversation and shows the interru
 
 A pending file read may be repeated as part of recovery. If the checkpoint shows a pending **write_file**, the previous operation may already have changed its target; the app asks for explicit confirmation before replaying the write. If the checkpoint shows a pending **run_build** or **run_tests**, the previous process may already have completed before interruption; the app also requires explicit confirmation before re-running the command. Inspect the worktree and build outputs before confirming.
 
-An ambiguous cloud specialist dispatch may also have completed even if the desktop process stopped before receiving the result. The host does not claim that it can prove the remote outcome or safely replay it automatically.
+An ambiguous cloud specialist dispatch may also have completed even if the desktop process stopped before receiving the result. The app requires explicit confirmation before replaying a pending specialist request because it may send the same question again and consume free quota.
 
 ### 8.4 GitHub authentication during long tasks
 
