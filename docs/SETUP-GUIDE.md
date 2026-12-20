@@ -787,119 +787,63 @@ Do not close or interrupt a restore process while it is being applied. Keep a se
 
 ## 14. Complete examples
 
-### Example A — Local chat without GitHub
+### Example A — Prepare a repository and ask the local coding agent
 
-Required:
-- Ollama installed and running.
-- At least one suitable model installed.
+1. Complete Git and Ollama setup.
+2. Connect the GitHub App in Settings, install it on the target repository, and select that repository.
+3. In Chat, choose **Prepare worktree**.
+4. Leave the controller on **Auto** or select another installed tool-capable model.
+5. Write a bounded request, such as: "Inspect this repository, explain the current architecture and identify the files you would change to add a settings screen." Leave both authorization checkboxes off for this first read-only task.
+6. Follow the file listing, read/search tools and final response in the same conversation.
 
-Steps:
-1. Open **Setup** and confirm Ollama service is responding and a model is listed.
-2. Open **Chat & tasks**.
-3. Leave OpenRouter consent unchecked.
-4. Click **Refresh models**.
-5. Select an `ollama-local` model.
-6. Enter:
+### Example B — Implement a feature and run checks
 
-   > Explain how a Python dictionary can map each rainbow color to its sorting rank. Include a small example and explain what happens to unknown colors.
+1. Use the prepared local worktree from Example A.
+2. In Chat, describe the desired feature and acceptance criteria.
+3. Enable file-edit authorization and confirm the dialog.
+4. Enable build/test authorization only if you trust the repository's build scripts and want them executed; confirm the second dialog.
+5. Start the task. Watch the same conversation as the agent reads files, writes changes and runs the fixed project-detected commands.
+6. Inspect the worktree diff and build/test output. File changes are local; no commit or GitHub push is performed automatically.
 
-7. Click **Send**.
+### Example C — Leave a long task running overnight
 
-No GitHub App or API provider key is needed.
+1. Connect the computer to power and prevent Windows from sleeping.
+2. Prepare a detached worktree and start Ollama.
+3. Ask the agent to implement a larger task. Enable only the permissions it needs.
+4. Keep AI Orchestrator open and minimized overnight.
+5. On return, inspect the final response, local diff and tests.
+6. If the app or Windows was forcibly stopped, reopen the app and use **Resume interrupted task**. A pending build/test requires explicit confirmation before replay.
 
-### Example B — Four local roles reviewing an idea
+### Example D — Use a free specialist for a second opinion
 
-Required:
-- Ollama running.
-- One or more suitable local models installed.
-
-Steps:
-1. Open **Chat & tasks**.
-2. Select a local model.
-3. Leave **Automatically select an installed model for each role** checked for automatic role assignment.
-4. Enter:
-
-   > Design a small Python module that sorts a list of color names in standard rainbow order. Identify edge cases and propose a minimal implementation and test plan.
-
-5. Click **Run four roles**.
-6. Review Planner, Implementer, Reviewer and Tester output.
-7. If a valid proposal is shown, select a clean detached worktree in the Providers page before requesting approval.
-
-This workflow produces and reviews a proposal. It does not run the proposed code or apply it automatically.
-
-### Example C — Project work against TestsForTheOrchestrator
-
-Repository example: [muzsielod/TestsForTheOrchestrator](https://github.com/muzsielod/TestsForTheOrchestrator). It was initialized with a README and a first commit so Git can create a worktree.
-
-Required:
-- Git for Windows.
-- Ollama running with at least one eligible local text model.
-- GitHub App connected and installed on `muzsielod`.
-- Metadata read and Contents read.
-- `TestsForTheOrchestrator` selected, cloned and a clean detached worktree selected.
-
-Steps:
-1. In **Project work**, choose the local model in **Planner model**.
-2. Verify **Eligible worker pool** lists at least one model.
-3. Leave OpenRouter and Copilot options off for a local-only run.
-4. Paste the rainbow sorter example from section 7.4 into **What should I build or change?**.
-5. Click **Plan and delegate**.
-6. Inspect tasks, dependencies, worker results and proposed root-level files.
-7. Make sure the selected worktree row in Providers is clean and detached.
-8. Request approval, inspect the exact contents, approve, then separately apply.
-9. Return to Providers and select the same row to use **Preview local diff**.
-10. Confirm only the approved paths changed.
-
-The local repository is modified after Apply. This example does not push anything to GitHub.
-
-### Example D — Use OpenRouter as an optional cloud model
-
-Required:
-- An OpenRouter API key accepted by the app.
-- Verified Free-tier key evidence.
-- A selected exact `:free` model that passes price/capability/quota checks.
-- User acceptance of sending prompts/context to OpenRouter and its selected upstream provider.
-
-Steps:
-1. Connect the key in **Providers → OpenRouter Free-tier inference**.
-2. Return to **Chat & tasks** or **Project work**.
-3. Enable the session consent checkbox.
-4. Refresh the model list if necessary.
-5. Select a listed exact OpenRouter `:free` model or enable it as a Project worker.
-6. Send only data you are willing to transmit to the cloud.
-
-Consent resets when the app closes. Eligibility can change; a previously listed model is not permanently guaranteed to remain eligible.
-
----
+1. Connect an eligible OpenRouter Free-tier account in Settings.
+2. In Chat, explicitly enable OpenRouter session consent.
+3. Ask the Ollama agent to consult independent free models when a review would help.
+4. The Orchestrator rechecks exact model pricing, account status, capability, health and quota immediately before each specialist request.
+5. Treat the response as an untrusted review. Ollama remains the controller and file edits still require task authorization.
 
 ## 15. Troubleshooting decision table
 
-| Message or symptom | What it normally means | Corrective action |
+| Symptom | Likely explanation | What to do |
 |---|---|---|
-| Git not detected | Git for Windows is missing or not visible to the app process | Install Git, restart AI Orchestrator, refresh Setup |
-| Ollama executable detected, service not responding | Ollama is installed but its local server is stopped or unreachable | Start Ollama from Windows, verify `127.0.0.1:11434`, refresh |
-| No local models are listed | Ollama is responding but no model is installed, or the model catalogue could not be read | Run `ollama list`, pull an appropriate model, refresh |
-| Planner model list is empty | No currently eligible planning model is available | Start Ollama, install a suitable text model, refresh Project work |
-| No eligible workers | The verified-free worker catalogue is empty | Use an eligible local Ollama model; only enable OpenRouter after its Free-tier checks pass |
-| No GitHub App installations are available to this user | Device login may have succeeded, but the matching App installation is missing or not visible | Verify the Client ID belongs to the installed App; check **Install App → Configure** on the same App and install it on the target account |
-| GitHub installation is listed but repository is missing | The installation does not include that repository or the user lacks repository access | Configure the installation's repository access, save, rediscover, and verify the user's access |
-| GitHub account says Connected but discovery fails | Authentication and installation are different | Check App installation, Metadata read, correct identity, and repository access |
-| Clone button disabled | The selected repository/account/Git executable prerequisites are incomplete | Connect GitHub, select an accessible repository, verify Git and Contents read |
-| Clone failed | Git is missing, token/permission validation failed, or network clone failed | Read the exact error; validate GitHub identity, Contents read and Git availability, then retry after correcting it |
-| Cannot create worktree because no commit exists | The repository has no commit/HEAD | Add and commit a README or other initial file on GitHub, then clear/reselect and clone the committed repository |
-| “Select a detached worktree” | No suitable worktree row is selected | Go to Providers → Local Git workspace; create a disposable worktree if needed; click its clean row |
-| Worktree reports modified/untracked/ignored | Local files have changed from the clean baseline | Review or preserve those files; create a new clean worktree for a new proposal |
-| Proposal replacement rejected | Source file content/hash is missing or the file changed | Load the exact path through read-only worktree context; do not invent the hash |
-| Create proposal rejected for missing parent | The target's directory does not already exist | Create/commit the required folder first or ask for a root-level file |
-| Approval expired | Workspace-edit approval passed its 10-minute lifetime | Re-run/review the proposal and create a fresh approval request |
-| Approved files did not change | Approval records consent but does not apply the proposal | Use **Apply approved edits** in the separate approved-edits section and complete the second confirmation |
-| Apply blocked due to stale file/worktree | The file, hash, commit or worktree state changed after the request | Do not force it; inspect the current files and generate a new proposal from a clean baseline |
-| OpenRouter model not listed | Key, quota, price or model capabilities did not pass current FreeOnly validation, or consent is off | Revalidate the key, check account allowance and choose only a currently listed `:free` model |
-| Gemini/OpenAI model is not available in Project work | These APIs are not eligible FreeOnly worker routes | Use local Ollama or a verified OpenRouter `:free` candidate; cloud API generation is a separate approved action |
-
-When asking for technical help, share the exact error text and the relevant UI section. Never share access tokens, API keys, Client Secrets, device codes, private keys, passwords or credential files.
-
----
+| Auto controller selector is empty | No installed Ollama model reports the tools capability | Start Ollama, install a compact function-calling model, return to Chat and refresh model discovery |
+| Ollama is installed but unavailable | Local Ollama service is not running or loopback connection fails | Start Ollama and confirm the local service is available at the configured loopback endpoint |
+| Agent says no worktree selected | No application-managed detached worktree is selected | Select a listed detached worktree or choose Prepare worktree after selecting the GitHub repository |
+| Prepare worktree is disabled | No GitHub repository is selected | Open Settings, connect GitHub, discover the installation, and select the target repository |
+| File-write tool is denied | The task-level file-edit checkbox was not enabled/confirmed | Start a new task and enable file-edit authorization when appropriate |
+| Build/test tool is denied | The task-level build/test checkbox was not enabled/confirmed | Start a new task and enable build/test authorization only for a trusted repository |
+| Project runner reports no supported manifest | The repository does not contain one of the recognized manifests or scripts | Add/restore the expected project manifest or run the build manually outside the agent |
+| Android Gradle task fails | Gradle wrapper, JDK, Android SDK, license or dependency setup may be missing | Check the local Android toolchain and Gradle wrapper before retrying |
+| Node test tool is unavailable | package.json does not define a test script | Add a project test script or use a manual test workflow |
+| Python tests fail to start | Python or pytest is missing from the environment | Install the project-required Python tooling and run again |
+| App warns task is running when closing | Active agent is inside the desktop process | Minimize the app to continue; use Cancel before closing |
+| Interrupted task requires build/test confirmation | A command may have completed before the app stopped | Inspect outputs/worktree first; confirm only if repeating the command is acceptable |
+| GitHub requires reauthorization | Refresh token expired/revoked or identity validation rejected it | Reconnect the GitHub App account and then retry the repository action |
+| GitHub is temporarily unavailable | Network/service issue | Leave the app connected; automatic validation retries with backoff |
+| GitHub repository request is forbidden | App installation access or repository permissions are insufficient | Verify the correct App installation includes the repository and its minimum permissions |
+| Gemini/OpenAI model is not a free specialist | Those generation routes remain paid/unknown-cost and separate from FreeOnly | Use Ollama or an exact currently eligible verified-free model |
+| OpenRouter model is not eligible | Account, price, quota, health or session consent did not pass | Check the exact account/model and current free quota; do not assume any model alias is free |
+| Agent reports partial work | A bounded turn/tool limit or an execution error stopped the run | Inspect checkpoint and worktree, then resume or start a focused follow-up task |
 
 ## 16. Security, cost and data-handling rules
 
@@ -919,15 +863,13 @@ When asking for technical help, share the exact error text and the relevant UI s
 
 ## 17. Related technical documentation
 
-- [First-run setup wizard](FIRST-RUN-SETUP.md)
-- [GitHub App connection, installation discovery and local Git workspace](GITHUB-APP-CONNECTION.md)
-- [Structured implementation proposals and approval lifecycle](IMPLEMENTATION-PROPOSALS.md)
-- [Planner-driven Project work orchestration](PROJECT-TASK-ORCHESTRATION.md)
-- [Chat and collaborative local roles](CHAT-TASK-INTEGRATION.md)
-- [OpenRouter Free-tier evidence and routing](OPENROUTER-FREE-TIER.md)
-- [Usage and quota dashboard](USAGE-AND-QUOTA-DASHBOARD.md)
-- [Gemini Developer API and Google Cloud diagnostic](GEMINI-DEVELOPER-API.md)
-- [Windows interactive acceptance test](WINDOWS-ACCEPTANCE.md)
+- [Local Ollama agent architecture](LOCAL-AGENT-ORCHESTRATION.md)
+- [GitHub App connection and token lifecycle](GITHUB-APP-CONNECTION.md)
+- [Free-tier OpenRouter boundaries](OPENROUTER-FREE-TIER.md)
+- [Chat and task integration](CHAT-TASK-INTEGRATION.md)
+- [Backup and restore](BACKUP-AND-RESTORE.md)
+- [Installer and updates](INSTALLER-AND-UPDATES.md)
+- [Paid/unknown-cost approvals](PAID-CALL-APPROVALS.md)
 
 ## 18. Official downloads and configuration references
 
