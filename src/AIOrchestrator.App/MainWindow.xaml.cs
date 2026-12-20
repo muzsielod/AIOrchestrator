@@ -3778,32 +3778,41 @@ public sealed partial class MainWindow : Window
         {
             var selectedWorktree = (AgentWorktreeSelector.SelectedItem as ComboBoxItem)?.Tag
                 as GitHubDisposableWorktreeInfo;
-            var worktrees = await _runtime.GitHubLocalWorkspaces.ListDisposableWorktreesAsync(CancellationToken.None);
+            var selectedRepository = await _runtime.GitHubRepositories.GetSelectedRepositoryAsync(CancellationToken.None);
             AgentWorktreeSelector.Items.Clear();
-            foreach (var worktree in worktrees.Where(item => item.IsDetached))
+
+            if (selectedRepository is null)
             {
-                AgentWorktreeSelector.Items.Add(new ComboBoxItem
-                {
-                    Content = $"{worktree.Id[..8]} · {Path.GetFileName(worktree.Path)} · {(worktree.IsDirty ? "modified" : "clean")}",
-                    Tag = worktree
-                });
+                AgentWorkspaceStatusText.Text =
+                    "No GitHub repository selected. Open Settings, connect GitHub, and select a repository first.";
             }
+            else
+            {
+                var worktrees = await _runtime.GitHubLocalWorkspaces.ListDisposableWorktreesAsync(CancellationToken.None);
+                foreach (var worktree in worktrees.Where(item => item.IsDetached))
+                {
+                    AgentWorktreeSelector.Items.Add(new ComboBoxItem
+                    {
+                        Content = $"{worktree.Id[..8]} · {Path.GetFileName(worktree.Path)} · {(worktree.IsDirty ? "modified" : "clean")}",
+                        Tag = worktree
+                    });
+                }
 
-            var preferredWorktree = AgentWorktreeSelector.Items.OfType<ComboBoxItem>()
-                .FirstOrDefault(item =>
-                    string.Equals((item.Tag as GitHubDisposableWorktreeInfo)?.Id,
-                        selectedWorktree?.Id, StringComparison.Ordinal));
-            AgentWorktreeSelector.SelectedItem = preferredWorktree ??
-                AgentWorktreeSelector.Items.OfType<ComboBoxItem>().FirstOrDefault();
+                var preferredWorktree = AgentWorktreeSelector.Items.OfType<ComboBoxItem>()
+                    .FirstOrDefault(item =>
+                        string.Equals((item.Tag as GitHubDisposableWorktreeInfo)?.Id,
+                            selectedWorktree?.Id, StringComparison.Ordinal));
+                AgentWorktreeSelector.SelectedItem = preferredWorktree ??
+                    AgentWorktreeSelector.Items.OfType<ComboBoxItem>().FirstOrDefault();
 
-            var workspace = await _runtime.GitHubLocalWorkspaces.GetSelectedWorkspaceAsync(CancellationToken.None);
-            AgentWorkspaceStatusText.Text = workspaces.Count == 0
-                ? workspace is null
-                    ? "No local clone or detached worktree yet. Select a GitHub repository in Settings, then choose Prepare worktree."
-                    : "No detached worktree exists yet. Choose Prepare worktree to create one."
-                : $"Selected repository: {workspace?.FullName ?? "GitHub repository"} · {worktrees.Count(item => item.IsDetached)} detached worktree(s) available. Changes remain local until you explicitly push them.";
-            PrepareAgentWorkspaceButton.IsEnabled = workspace is not null ||
-                await _runtime.GitHubRepositories.GetSelectedRepositoryAsync(CancellationToken.None) is not null;
+                var workspace = await _runtime.GitHubLocalWorkspaces.GetSelectedWorkspaceAsync(CancellationToken.None);
+                AgentWorkspaceStatusText.Text = worktrees.Count(item => item.IsDetached) == 0
+                    ? workspace is null
+                        ? $"'{selectedRepository.FullName}' has not been cloned locally. Choose Prepare worktree."
+                        : "The repository is cloned locally, but no detached worktree exists. Choose Prepare worktree."
+                    : $"Selected repository: {selectedRepository.FullName} · {worktrees.Count(item => item.IsDetached)} detached worktree(s). Changes stay local until you explicitly push them.";
+                PrepareAgentWorkspaceButton.IsEnabled = true;
+            }
 
             var previousModel = (AgentControllerModelSelector.SelectedItem as ComboBoxItem)?.Tag as string;
             var models = (await _runtime.Ollama.GetModelsAsync(CancellationToken.None))
@@ -4063,6 +4072,8 @@ public sealed partial class MainWindow : Window
             CancelAgentRunButton.IsEnabled = false;
             _agentRunCancellation?.Dispose();
             _agentRunCancellation = null;
+            AgentEditConsentCheckBox.IsChecked = false;
+            AgentProjectCommandConsentCheckBox.IsChecked = false;
         }
     }
 
@@ -4126,7 +4137,6 @@ public sealed partial class MainWindow : Window
         finally
         {
             _chatBusy = false;
-            ResumeAgentRunButton.IsEnabled = true;
             CancelAgentRunButton.IsEnabled = false;
             _agentRunCancellation?.Dispose();
             _agentRunCancellation = null;
