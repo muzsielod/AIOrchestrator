@@ -137,7 +137,7 @@
                                            FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
                                          Title="Protected by default"
-                                         Message="Chat is local-first through Ollama. OpenRouter Free-tier cloud inference is optional, requires explicit session consent and a deliberate model selection, and is restricted to verified zero-priced :free models. Gemini and OpenAI API generation still require separate one-use approvals and may incur charges." />
+                                         Message="Chat is driven by a local Ollama tool-using agent. Optional specialist reviews use only exact verified-free routes with current quota and explicit session consent. Gemini and OpenAI generation remain separate one-use approvals with potentially billable usage." />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="8">
@@ -166,7 +166,7 @@
                                           IsChecked="False"
                                           Checked="OnOpenRouterCloudConsentChanged"
                                           Unchecked="OnOpenRouterCloudConsentChanged" />
-                                <TextBlock Text="Optional cloud use: only models whose exact free pricing, account status and live quota are verified are eligible. Enabling this sends selected task context to OpenRouter and its upstream provider. Consent resets when the app closes; no paid or unknown-cost route is allowed."
+                                <TextBlock Text="Optional cloud use: only models whose exact free pricing, account status and live quota are verified are eligible. Enabling this may send a specialist review question summarizing your task to OpenRouter and its upstream provider; no source files are attached automatically. Never include secrets. Consent resets when the app closes; no paid or unknown-cost route is allowed."
                                            TextWrapping="Wrap" Opacity="0.8" />
                                 <Grid Visibility="Collapsed" ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
