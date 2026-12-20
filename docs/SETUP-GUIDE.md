@@ -638,7 +638,7 @@ On startup, AI Orchestrator restores the last conversation and shows the interru
 - **Discard interrupted task** to clear continuation data. This does not revert any files already changed in the worktree.
 - **Cancel** to stop a resumed run.
 
-A pending file read or write may be repeated as part of recovery. If the checkpoint shows a pending **run_build** or **run_tests**, the previous process may already have completed before interruption. The app requires an additional confirmation before re-running the command. Inspect build outputs and worktree state before confirming.
+A pending file read may be repeated as part of recovery. If the checkpoint shows a pending **write_file**, the previous operation may already have changed its target; the app asks for explicit confirmation before replaying the write. If the checkpoint shows a pending **run_build** or **run_tests**, the previous process may already have completed before interruption; the app also requires explicit confirmation before re-running the command. Inspect the worktree and build outputs before confirming.
 
 An ambiguous cloud specialist dispatch may also have completed even if the desktop process stopped before receiving the result. The host does not claim that it can prove the remote outcome or safely replay it automatically.
 
