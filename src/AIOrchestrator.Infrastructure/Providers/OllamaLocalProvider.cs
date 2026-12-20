@@ -293,8 +293,10 @@ public sealed class OllamaLocalProvider : IAiProvider, IDisposable
         ArgumentNullException.ThrowIfNull(tools);
         if (modelId.Length > 256)
             throw new ArgumentException("Model ID is too long.", nameof(modelId));
-        if (messages.Count is < 1 or > 64)
-            throw new ArgumentOutOfRangeException(nameof(messages), "Agent context must contain 1 to 64 messages.");
+        if (messages.Count is < 1 or > 96)
+            throw new ArgumentOutOfRangeException(nameof(messages), "Agent context must contain 1 to 96 messages.");
+        if (messages.Sum(message => (long)(message?.Content?.Length ?? 0)) > 2 * 1024 * 1024)
+            throw new ArgumentOutOfRangeException(nameof(messages), "Agent conversation content exceeds the 2 MiB request limit.");
         if (tools.Count is < 1 or > 16)
             throw new ArgumentOutOfRangeException(nameof(tools), "The agent must expose 1 to 16 host-defined tools.");
         if (maximumOutputTokens is < 64 or > 8192)
