@@ -119,7 +119,7 @@ ollama pull <exact-model-id-from-the-Ollama-library>
 ollama list
 ```
 
-Do not copy the angle-bracket placeholder literally. The app uses the installed model catalogue; typing an arbitrary model name into Project work does not install it.
+Do not copy the angle-bracket placeholder literally. The app uses the installed model catalogue; typing an arbitrary model name into the controller selector does not install it.
 
 ### 2.4 Complete the Setup page
 
@@ -280,7 +280,7 @@ Example of the optional model-list connection:
 
 ### 4.2 OpenAI API
 
-**Optional. Not required for local chat or Project work.**
+**Optional. Not required for the local Ollama coding agent.**
 
 The section includes:
 
