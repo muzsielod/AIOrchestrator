@@ -22,9 +22,6 @@
                 <NavigationViewItem Content="Chat &amp; tasks" Tag="chat">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Message" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Project work" Tag="project-work">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="Message" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
                 <NavigationViewItem Content="Approvals" Tag="approvals">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Accept" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
@@ -34,7 +31,7 @@
                 <NavigationViewItem Content="Usage &amp; quotas" Tag="quotas">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="View" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Providers" Tag="providers">
+                <NavigationViewItem Content="Settings" Tag="providers">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Setting" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem Content="Audit history" Tag="audit">
@@ -157,13 +154,13 @@
 
                             <StackPanel x:Name="ChatPanel" Spacing="16" Visibility="Collapsed">
                                 <StackPanel Spacing="4">
-                                    <TextBlock Text="Chat &amp; tasks" FontSize="30" FontWeight="SemiBold" />
-                                    <TextBlock Text="A local-first chat surface with optional, explicitly enabled OpenRouter Free-tier models. Conversation history stays in memory for this app session."
+                                    <TextBlock Text="Chat" FontSize="30" FontWeight="SemiBold" />
+                                    <TextBlock Text="Describe the work in one conversation. The local Ollama agent inspects, edits, builds and tests the selected Git worktree; eligible free providers can be added as optional specialists."
                                                FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
-                                         Title="Local by default · cloud requires session consent"
-                                         Message="Ollama remains available locally. OpenRouter :free models are listed only while you explicitly enable cloud use below and the account flag, model price map and daily allowance pass live checks. You must select a cloud model deliberately. No paid model substitution is permitted." />
+                                         Title="Local-first coding agent · changes stay in your local worktree"
+                                         Message="Ollama is the tool-using controller. The app automatically chooses the smallest installed model that advertises tool-calling support. File edits and project build/test execution each require explicit authorization for the task. Cloud providers remain opt-in and limited to verified-free routes." />
                                 <CheckBox x:Name="OpenRouterCloudConsentBox"
                                           Content="Allow OpenRouter Free-tier routing for this session"
                                           IsChecked="False"
@@ -195,6 +192,66 @@
                                     <TextBlock Text="Fallback is limited to this model, and only after a proven pre-dispatch transient failure with no output. HTTP 429 never triggers provider switching; cloud rate limits require a manual retry."
                                                TextWrapping="Wrap" Opacity="0.7" />
                                 </StackPanel>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="16">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="Local project workspace" FontSize="19" FontWeight="SemiBold" />
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox x:Name="AgentWorktreeSelector" Grid.Column="0"
+                                                      PlaceholderText="Select a local detached Git worktree" />
+                                            <Button x:Name="RefreshAgentWorkspaceButton" Grid.Column="1"
+                                                    Content="Refresh" Click="OnRefreshAgentWorkspaceClick" />
+                                            <Button x:Name="PrepareAgentWorkspaceButton" Grid.Column="2"
+                                                    Content="Prepare worktree" Click="OnPrepareAgentWorkspaceClick" />
+                                        </Grid>
+                                        <TextBlock x:Name="AgentWorkspaceStatusText"
+                                                   Text="Connect GitHub, select a repository in Settings, then prepare a local worktree."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Fast controller model"
+                                                       VerticalAlignment="Center" Grid.Column="0" />
+                                            <ComboBox x:Name="AgentControllerModelSelector" Grid.Column="1"
+                                                      PlaceholderText="Auto · fastest installed tool-capable Ollama model" />
+                                        </Grid>
+                                        <TextBlock x:Name="AgentControllerModelStatusText"
+                                                   Text="Finding an installed Ollama model with function calling…"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <CheckBox x:Name="AgentEditConsentCheckBox"
+                                                  Content="Authorize this task to create and modify files in the selected local worktree"
+                                                  IsChecked="False" />
+                                        <CheckBox x:Name="AgentProjectCommandConsentCheckBox"
+                                                  Content="Authorize this task to run the detected project build and test commands"
+                                                  IsChecked="False" />
+                                        <TextBlock Text="Builds and tests execute project-defined scripts and source code. The agent cannot run arbitrary shell commands, access files outside the selected worktree, commit, push or write to GitHub."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button x:Name="ResumeAgentRunButton"
+                                                    Content="Resume interrupted task"
+                                                    Click="OnResumeAgentRunClick"
+                                                    IsEnabled="False" />
+                                            <Button x:Name="DiscardAgentRunButton"
+                                                    Content="Discard interrupted task"
+                                                    Click="OnDiscardAgentRunClick"
+                                                    IsEnabled="False" />
+                                            <Button x:Name="CancelAgentRunButton"
+                                                    Content="Cancel"
+                                                    Click="OnCancelAgentRunClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="AgentStatusText"
+                                                   Text="Ready · local agent idle"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
                                 <TextBlock x:Name="ChatAvailabilityText" Opacity="0.7" TextWrapping="Wrap" />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="14">
@@ -227,10 +284,11 @@
                                              MinHeight="84" MaxHeight="180"
                                              PlaceholderText="Ask a question or describe a text-only coding task..." />
                                     <Button x:Name="ChatSendButton" Grid.Column="1"
-                                            Content="Send" Click="OnChatSendClick"
+                                            Content="Run task" Click="OnRunAgentClick"
                                             VerticalAlignment="Bottom" />
                                 </Grid>
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                <Border Visibility="Collapsed"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="16">
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="Collaborative local roles" FontSize="20" FontWeight="SemiBold" />
