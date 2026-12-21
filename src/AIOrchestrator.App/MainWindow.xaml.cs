@@ -35,6 +35,7 @@ public sealed partial class MainWindow : Window
     private Guid _currentAgentConversationId = AgentConversationIds.LegacyConversationId;
     private bool _loadingAgentConversationList;
     private bool _refreshingAgentWorkspace;
+    private bool _restoringConversationWorkspace;
     private bool _loadingLocalGitWorktrees;
 
     private OrchestratorRuntime? _runtime;
@@ -4172,8 +4173,35 @@ public sealed partial class MainWindow : Window
 
     private void OnAgentWorkspaceSourceSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_chatBusy && !_refreshingAgentWorkspace && _runtime is not null)
+        if (!_chatBusy && !_refreshingAgentWorkspace &&
+            !_restoringConversationWorkspace && _runtime is not null)
             _ = RefreshAgentWorkspaceAsync();
+    }
+
+    private void OnAgentWorktreeSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_chatBusy || _refreshingAgentWorkspace || _restoringConversationWorkspace || _runtime is null)
+            return;
+        _ = SaveSelectedWorktreeForConversationAsync();
+    }
+
+    private async Task SaveSelectedWorktreeForConversationAsync()
+    {
+        if (_runtime is null || _restoringConversationWorkspace || _chatBusy) return;
+        try
+        {
+            var worktree = (AgentWorktreeSelector.SelectedItem as ComboBoxItem)?.Tag
+                as GitHubDisposableWorktreeInfo;
+            await _runtime.OllamaAgent.SetConversationWorktreeAsync(
+                _currentAgentConversationId, worktree?.Id, CancellationToken.None);
+            AgentWorkspaceStatusText.Text = worktree is null
+                ? "No project worktree is assigned to this conversation."
+                : $"Conversation workspace · {worktree.SourceKind} · {worktree.RepositoryName} · {worktree.Id[..8]}";
+        }
+        catch (Exception exception)
+        {
+            AgentWorkspaceStatusText.Text = "Could not save this conversation's worktree: " + exception.Message;
+        }
     }
 
     private string SelectedAgentWorkspaceSource =>
@@ -4532,6 +4560,50 @@ public sealed partial class MainWindow : Window
             await RefreshAgentConversationListAsync();
             var snapshot = await _runtime.OllamaAgent.LoadConversationAsync(
                 _currentAgentConversationId, CancellationToken.None);
+
+            _restoringConversationWorkspace = true;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(snapshot.SelectedWorktreeId))
+                {
+                    var savedWorktree = await _runtime.AgentWorktreeCatalog.FindDisposableWorktreeAsync(
+                        snapshot.SelectedWorktreeId, CancellationToken.None);
+                    if (savedWorktree is null)
+                    {
+                        AgentWorktreeSelector.SelectedItem = null;
+                        AgentWorkspaceStatusText.Text =
+                            "This conversation's saved project worktree is no longer available. Choose or prepare a worktree before continuing.";
+                    }
+                    else
+                    {
+                        AgentWorkspaceSourceSelector.SelectedIndex =
+                            string.Equals(savedWorktree.SourceKind, "Local Git", StringComparison.Ordinal)
+                                ? 1 : 0;
+                        await RefreshAgentWorkspaceAsync();
+                        var savedItem = AgentWorktreeSelector.Items.OfType<ComboBoxItem>()
+                            .FirstOrDefault(item =>
+                                string.Equals((item.Tag as GitHubDisposableWorktreeInfo)?.Id,
+                                    snapshot.SelectedWorktreeId, StringComparison.Ordinal));
+                        AgentWorktreeSelector.SelectedItem = savedItem;
+                        if (savedItem is null)
+                            AgentWorkspaceStatusText.Text =
+                                "The saved worktree belongs to another selected repository source. Re-select its repository in Settings.";
+                    }
+                }
+                else
+                {
+                    AgentWorktreeSelector.SelectedItem = null;
+                    await RefreshAgentWorkspaceAsync();
+                    AgentWorktreeSelector.SelectedItem = null;
+                    AgentWorkspaceStatusText.Text =
+                        "No project is assigned to this conversation. Select GitHub or Local Git and prepare its worktree.";
+                }
+            }
+            finally
+            {
+                _restoringConversationWorkspace = false;
+            }
+
             _chatTranscript.Clear();
             ChatMessages.Children.Clear();
             foreach (var entry in snapshot.Messages.TakeLast(40))
