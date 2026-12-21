@@ -10,53 +10,56 @@ const PROVIDERS = Object.freeze({
 });
 
 let nativePort = null;
-const pending = new Map();
-const conversations = new Map();
+let reconnectTimer = null;
 
 function sendNative(message) {
-  if (!nativePort) {
-    throw new Error("Browser Bridge native host is not connected.");
-  }
+  if (!nativePort) throw new Error("Browser Bridge native host is not connected.");
   nativePort.postMessage(message);
 }
 
 function connectNative() {
   if (nativePort) return;
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+
   try {
     nativePort = chrome.runtime.connectNative(NATIVE_HOST);
     nativePort.onMessage.addListener(handleNativeMessage);
     nativePort.onDisconnect.addListener(() => {
       const reason = chrome.runtime.lastError?.message || "Native host disconnected.";
       nativePort = null;
-      for (const [requestId, waiter] of pending) {
-        waiter.reject(new Error(reason));
-        pending.delete(requestId);
-      }
+      console.warn("AIOrchestrator Browser Bridge:", reason);
+      reconnectTimer = setTimeout(connectNative, 3000);
     });
   } catch (error) {
     nativePort = null;
-    throw error;
+    console.warn("AIOrchestrator Browser Bridge:", error);
+    reconnectTimer = setTimeout(connectNative, 3000);
   }
 }
 
 function handleNativeMessage(message) {
   if (!message || typeof message !== "object") return;
-  if (message.type === "bridge.request") {
-    void handleRequest(message).catch(error => {
+  if (message.type !== "bridge.request") return;
+
+  void handleRequest(message).catch(error => {
+    try {
       sendNative({
         type: "bridge.response",
         requestId: message.requestId || null,
         ok: false,
         error: String(error?.message || error)
       });
-    });
-  }
+    } catch (sendError) {
+      console.error("AIOrchestrator Browser Bridge response failed:", sendError);
+    }
+  });
 }
 
 function validateRequest(message) {
-  if (!message || message.type !== "provider.send") {
-    throw new Error("Unsupported Browser Bridge request.");
-  }
+  if (message.type !== "provider.send") throw new Error("Unsupported Browser Bridge request.");
   if (!/^[a-zA-Z0-9_-]{8,80}$/.test(message.requestId || "")) {
     throw new Error("Invalid request identifier.");
   }
@@ -73,20 +76,26 @@ function validateRequest(message) {
 
 async function getOrCreateTab(message) {
   const provider = PROVIDERS[message.providerId];
+  const stored = await chrome.storage.session.get("conversations");
+  const conversations = stored.conversations || {};
+
   if (message.conversationMode === "continue") {
-    const existing = conversations.get(message.conversationId);
-    if (!existing) throw new Error("The requested browser conversation is not available.");
+    const existing = conversations[message.conversationId];
+    if (!existing || existing.providerId !== message.providerId) {
+      throw new Error("The requested browser conversation is not available for this provider.");
+    }
     const tab = await chrome.tabs.get(existing.tabId);
     if (!tab.url || !tab.url.startsWith(provider.origin + "/")) {
       throw new Error("Conversation tab no longer points to the expected provider.");
     }
-    return tab;
+    return { tab, conversationId: message.conversationId };
   }
 
   const tab = await chrome.tabs.create({ url: provider.startUrl, active: false });
   const conversationId = crypto.randomUUID();
-  conversations.set(conversationId, { providerId: message.providerId, tabId: tab.id });
-  return { ...tab, __bridgeConversationId: conversationId };
+  conversations[conversationId] = { providerId: message.providerId, tabId: tab.id };
+  await chrome.storage.session.set({ conversations });
+  return { tab, conversationId };
 }
 
 async function waitForTabReady(tabId, timeoutMs = 30000) {
@@ -110,7 +119,7 @@ async function waitForTabReady(tabId, timeoutMs = 30000) {
 
 async function handleRequest(message) {
   validateRequest(message);
-  const tab = await getOrCreateTab(message);
+  const { tab, conversationId } = await getOrCreateTab(message);
   await waitForTabReady(tab.id);
 
   const response = await chrome.tabs.sendMessage(tab.id, {
@@ -129,20 +138,12 @@ async function handleRequest(message) {
     requestId: message.requestId,
     ok: true,
     providerId: message.providerId,
-    conversationId: tab.__bridgeConversationId || message.conversationId,
+    conversationId,
     text: response.text,
     completedAt: new Date().toISOString()
   });
 }
 
-chrome.runtime.onConnect.addListener(port => {
-  if (port.name !== "orchestrator-ui") return;
-  port.onMessage.addListener(message => {
-    try {
-      connectNative();
-      sendNative({ type: "bridge.request", ...message });
-    } catch (error) {
-      port.postMessage({ type: "bridge.error", error: String(error?.message || error) });
-    }
-  });
-});
+chrome.runtime.onStartup.addListener(connectNative);
+chrome.runtime.onInstalled.addListener(connectNative);
+connectNative();
