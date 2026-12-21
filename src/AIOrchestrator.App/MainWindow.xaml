@@ -76,7 +76,7 @@
                                         </StackPanel>
                                         <TextBlock Text="The chosen original checkout is read-only to the agent. Work happens in a detached worktree created by Git. Removing a worktree is allowed only after its changes have been reviewed or moved."
                                                    TextWrapping="Wrap" Opacity="0.75" />
-                                        <Divider />
+                                        <Border Height="1" Background="#404040" />
                                         <TextBlock Text="Application-managed local worktrees" FontSize="17" FontWeight="SemiBold" />
                                         <TextBlock Text="The agent works only in these detached copies, never in the original repository folder. Only clean worktrees can be removed."
                                                    TextWrapping="Wrap" Opacity="0.75" />
