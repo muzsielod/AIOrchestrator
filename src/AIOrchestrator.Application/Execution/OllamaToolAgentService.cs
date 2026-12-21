@@ -40,7 +40,7 @@ public sealed record AgentConversationSnapshot(
     DateTimeOffset UpdatedAt,
     IReadOnlyList<AgentConversationMessage> Messages,
     AgentRunCheckpoint? ActiveRun,
-    string Title = "New chat");
+    string Title = "");
 
 
 public sealed record LocalAgentRunResult(
@@ -148,10 +148,17 @@ public sealed class OllamaToolAgentService
             // Migration v7 assigns a stable key to the original single chat. Its
             // encrypted snapshot predates that key, so normalize the snapshot ID to
             // the authoritative metadata row after validating the payload.
+            var title = snapshot.Title;
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                var metadata = (await _stateStore.ListAsync(cancellationToken).ConfigureAwait(false))
+                    .FirstOrDefault(item => item.ConversationId == conversationId);
+                title = metadata?.Title ?? "Recovered conversation";
+            }
             return snapshot with
             {
                 ConversationId = conversationId,
-                Title = string.IsNullOrWhiteSpace(snapshot.Title) ? "Recovered conversation" : snapshot.Title
+                Title = title
             };
         }
         catch (System.Text.Json.JsonException exception)
