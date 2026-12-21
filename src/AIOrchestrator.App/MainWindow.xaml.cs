@@ -203,6 +203,7 @@ public sealed partial class MainWindow : Window
         if (section == "backup") RefreshBackupPanelState();
         if (section is "providers" or "local-git")
         {
+            _ = RefreshCodexStatusAsync();
             _ = RefreshDeepSeekProviderAsync();
             _ = RefreshAnthropicProviderAsync();
             _ = RefreshOpenAiProviderAsync();
