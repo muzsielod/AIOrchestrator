@@ -340,7 +340,7 @@ public sealed class CodexCliSpecialistService : IDisposable
                 "The isolated Codex profile has been modified. Restore its keyring-only and no-history settings before using it.");
     }
 
-    private static async Task<CliProcessResult> RunCliAsync(
+    private async Task<CliProcessResult> RunCliAsync(
         string executable,
         IReadOnlyList<string> arguments,
         string? standardInput,
@@ -353,7 +353,7 @@ public sealed class CodexCliSpecialistService : IDisposable
         startInfo.WorkingDirectory = workingDirectory is null
             ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
             : Path.GetFullPath(workingDirectory);
-        startInfo.Environment["CODEX_HOME"] = GetConfiguredCodexHomeFromStartInfo(startInfo);
+        startInfo.Environment["CODEX_HOME"] = _codexHome;
         foreach (var variable in new[]
         {
             "OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN",
@@ -462,14 +462,6 @@ public sealed class CodexCliSpecialistService : IDisposable
         return "\"" + value.Replace("%", "%%", StringComparison.Ordinal) + "\"";
     }
 
-    private static string GetConfiguredCodexHomeFromStartInfo(ProcessStartInfo startInfo)
-    {
-        // This placeholder is replaced by the owning service before process start.
-        return startInfo.Environment.TryGetValue("CODEX_HOME", out var value) && !string.IsNullOrWhiteSpace(value)
-            ? value
-            : throw new InvalidOperationException("The isolated Codex profile path was not configured.");
-    }
-
     private static async Task<BoundedText> ReadBoundedAsync(StreamReader reader, int maximumCharacters)
     {
         var builder = new StringBuilder(Math.Min(maximumCharacters, 16 * 1024));
@@ -529,12 +521,7 @@ public sealed class CodexCliSpecialistService : IDisposable
         return safe.Length <= 800 ? safe : safe[..800] + " …";
     }
 
-    private static void ThrowIfDisposed()
-    {
-        // Static guard kept separate so connection helpers cannot accidentally reveal secrets.
-    }
-
-    private void ThrowIfDisposedInstance()
+    private void ThrowIfDisposed()
     {
         if (_disposed) throw new ObjectDisposedException(nameof(CodexCliSpecialistService));
     }
