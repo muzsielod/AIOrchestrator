@@ -190,9 +190,9 @@ public sealed class SqliteAgentConversationStateStore : IAgentConversationCollec
                 if (!Guid.TryParseExact(reader.GetString(0), "N", out var id) || id == Guid.Empty)
                     throw new InvalidDataException("A conversation metadata row contains an invalid identifier.");
                 if (!DateTimeOffset.TryParse(reader.GetString(2), CultureInfo.InvariantCulture,
-                        DateTimeStyles.RoundtripKind, out var created) ||
+                        DateTimeStyles.None, out var created) ||
                     !DateTimeOffset.TryParse(reader.GetString(3), CultureInfo.InvariantCulture,
-                        DateTimeStyles.RoundtripKind, out var updated))
+                        DateTimeStyles.None, out var updated))
                     throw new InvalidDataException("A conversation metadata row contains an invalid timestamp.");
                 results.Add(new AgentConversationMetadata(
                     id, NormalizeTitle(reader.GetString(1)), created, updated, reader.GetInt64(4) == 1));
