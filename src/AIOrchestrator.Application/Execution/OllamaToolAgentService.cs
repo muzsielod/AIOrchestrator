@@ -418,7 +418,8 @@ public sealed class OllamaToolAgentService
             try
             {
                 result = await _tools.ExecuteAsync(
-                    worktree.Id, pending.Name, argumentsDocument.RootElement,
+                    snapshot.ConversationId, run.RunId, worktree.Id,
+                    pending.Name, argumentsDocument.RootElement,
                     run.AllowFileEdits, run.AllowProjectCommands, run.ModelId,
                     cancellationToken).ConfigureAwait(false);
             }
@@ -600,7 +601,8 @@ public sealed class OllamaToolAgentService
                     try
                     {
                         result = await _tools.ExecuteAsync(
-                            run.WorktreeId, call.Name, call.Arguments,
+                            snapshot.ConversationId, run.RunId, run.WorktreeId,
+                            call.Name, call.Arguments,
                             run.AllowFileEdits, run.AllowProjectCommands,
                             run.ModelId, cancellationToken).ConfigureAwait(false);
                     }
@@ -728,6 +730,8 @@ internal sealed class LocalWorktreeAgentToolExecutor
 
     private sealed class PendingFileChangeProposal(
         Guid proposalId,
+        Guid conversationId,
+        Guid runId,
         string worktreeId,
         string relativePath,
         string fullPath,
@@ -736,6 +740,8 @@ internal sealed class LocalWorktreeAgentToolExecutor
         string riskLevel)
     {
         public Guid ProposalId { get; } = proposalId;
+        public Guid ConversationId { get; } = conversationId;
+        public Guid RunId { get; } = runId;
         public string WorktreeId { get; } = worktreeId;
         public string RelativePath { get; } = relativePath;
         public string FullPath { get; } = fullPath;
@@ -770,6 +776,8 @@ internal sealed class LocalWorktreeAgentToolExecutor
     }
 
     public async Task<string> ExecuteAsync(
+        Guid conversationId,
+        Guid runId,
         string worktreeId,
         string name,
         JsonElement arguments,
@@ -778,20 +786,24 @@ internal sealed class LocalWorktreeAgentToolExecutor
         string controllerModelId,
         CancellationToken cancellationToken)
     {
+        if (conversationId == Guid.Empty || runId == Guid.Empty)
+            throw new InvalidDataException("Agent tool calls must be scoped to a valid conversation and run.");
         var worktree = await RequireWorktreeAsync(worktreeId, cancellationToken).ConfigureAwait(false);
         return name switch
         {
             "list_files" => ListFiles(worktree.Path, OptionalString(arguments, "directory") ?? "."),
-            "read_file" => await ReadFileAsync(worktree.Id, worktree.Path,
+            "read_file" => await ReadFileAsync(conversationId, runId, worktree.Id, worktree.Path,
                 RequiredString(arguments, "path", 1024), cancellationToken).ConfigureAwait(false),
             "search_text" => await SearchTextAsync(worktree.Path, RequiredString(arguments, "query", 500), cancellationToken).ConfigureAwait(false),
             "propose_file_change" when allowFileEdits =>
-                await ProposeFileChangeAsync(worktree, RequiredString(arguments, "path", 1024),
+                await ProposeFileChangeAsync(conversationId, runId, worktree,
+                    RequiredString(arguments, "path", 1024),
                     RequiredString(arguments, "content", MaximumWriteBytes),
                     RequiredString(arguments, "reason", 2_000), cancellationToken).ConfigureAwait(false),
             "propose_file_change" => "RED · File editing was not authorized for this task. No proposal was created.",
             "approve_file_change" when allowFileEdits =>
-                await ApproveFileChangeAsync(worktree, RequiredString(arguments, "proposal_id", 64),
+                await ApproveFileChangeAsync(conversationId, runId, worktree,
+                    RequiredString(arguments, "proposal_id", 64),
                     RequiredString(arguments, "justification", 2_000), cancellationToken).ConfigureAwait(false),
             "approve_file_change" => "RED · File editing was not authorized for this task. No file was written.",
             "git_status" => $"Worktree: {worktree.Id}{Environment.NewLine}HEAD: {worktree.CommitSha}{Environment.NewLine}Dirty: {worktree.IsDirty}",
@@ -830,13 +842,14 @@ internal sealed class LocalWorktreeAgentToolExecutor
     }
 
     private async Task<string> ReadFileAsync(
-        string worktreeId, string root, string relativePath, CancellationToken cancellationToken)
+        Guid conversationId, Guid runId, string worktreeId,
+        string root, string relativePath, CancellationToken cancellationToken)
     {
         var path = ResolvePath(root, relativePath);
         EnsureNoReparsePoints(root, path);
         if (!File.Exists(path))
         {
-            MarkProposalReRead(worktreeId, relativePath, baselineHash: null);
+            MarkProposalReRead(conversationId, runId, worktreeId, relativePath, baselineHash: null);
             return "File does not exist. The target path is currently absent.";
         }
         var info = new FileInfo(path);
@@ -848,7 +861,7 @@ internal sealed class LocalWorktreeAgentToolExecutor
             if (bytes.Contains((byte)0))
                 return "ERROR: Binary files cannot be read as source text.";
             var decoded = StrictUtf8.GetString(bytes);
-            MarkProposalReRead(worktreeId, relativePath, Convert.ToHexString(SHA256.HashData(bytes)));
+            MarkProposalReRead(conversationId, runId, worktreeId, relativePath, Convert.ToHexString(SHA256.HashData(bytes)));
             return decoded;
         }
         catch (DecoderFallbackException)
@@ -920,6 +933,8 @@ internal sealed class LocalWorktreeAgentToolExecutor
     }
 
     private async Task<string> ProposeFileChangeAsync(
+        Guid conversationId,
+        Guid runId,
         GitHubDisposableWorktreeInfo worktree,
         string relativePath,
         string content,
@@ -961,7 +976,8 @@ internal sealed class LocalWorktreeAgentToolExecutor
         var risk = ClassifyFileChangeRisk(relativePath);
         var proposalId = Guid.NewGuid();
         var proposal = new PendingFileChangeProposal(
-            proposalId, worktree.Id, relativePath.Replace('\\', '/'), path,
+            proposalId, conversationId, runId, worktree.Id,
+            relativePath.Replace('\\', '/'), path,
             content, baselineHash, risk);
         _pendingFileProposals[proposalId] = proposal;
         return $"{risk} · Proposal {proposalId:N} created for '{proposal.RelativePath}'. No file was written.\n" +
@@ -970,11 +986,14 @@ internal sealed class LocalWorktreeAgentToolExecutor
             "Next: re-read this exact path with read_file. Then call approve_file_change using this proposal ID only if the change is in scope and correct. YELLOW proposals require the user; RED is never approvable.";
     }
 
-    private void MarkProposalReRead(string worktreeId, string relativePath, string? baselineHash)
+    private void MarkProposalReRead(
+        Guid conversationId, Guid runId, string worktreeId, string relativePath, string? baselineHash)
     {
         foreach (var proposal in _pendingFileProposals.Values)
         {
-            if (string.Equals(proposal.WorktreeId, worktreeId, StringComparison.Ordinal) &&
+            if (proposal.ConversationId == conversationId &&
+                proposal.RunId == runId &&
+                string.Equals(proposal.WorktreeId, worktreeId, StringComparison.Ordinal) &&
                 string.Equals(proposal.RelativePath, relativePath.Replace('\\', '/'),
                     OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) &&
                 string.Equals(proposal.BaselineHash, baselineHash, StringComparison.Ordinal))
@@ -985,6 +1004,8 @@ internal sealed class LocalWorktreeAgentToolExecutor
     }
 
     private async Task<string> ApproveFileChangeAsync(
+        Guid conversationId,
+        Guid runId,
         GitHubDisposableWorktreeInfo worktree,
         string proposalIdText,
         string justification,
@@ -993,8 +1014,9 @@ internal sealed class LocalWorktreeAgentToolExecutor
         if (!Guid.TryParseExact(proposalIdText, "N", out var proposalId) ||
             !_pendingFileProposals.TryGetValue(proposalId, out var proposal))
             return "RED · The proposal ID is invalid, expired or already handled. Create a new proposal after re-reading the file.";
-        if (!string.Equals(proposal.WorktreeId, worktree.Id, StringComparison.Ordinal))
-            return "RED · This proposal belongs to a different worktree.";
+        if (proposal.ConversationId != conversationId || proposal.RunId != runId ||
+            !string.Equals(proposal.WorktreeId, worktree.Id, StringComparison.Ordinal))
+            return "RED · This proposal belongs to a different conversation, run, or worktree.";
         if (string.IsNullOrWhiteSpace(justification))
             return "RED · Coordinator approval requires a justification.";
         if (proposal.RiskLevel.StartsWith("YELLOW", StringComparison.Ordinal))
