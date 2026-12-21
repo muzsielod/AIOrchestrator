@@ -423,7 +423,7 @@ public sealed class OllamaToolAgentService
                     snapshot.ConversationId, run.RunId, worktree.Id,
                     pending.Name, argumentsDocument.RootElement,
                     run.AllowFileEdits, run.AllowProjectCommands, run.ModelId,
-                    cancellationToken).ConfigureAwait(false);
+                    progress, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -606,7 +606,7 @@ public sealed class OllamaToolAgentService
                             snapshot.ConversationId, run.RunId, run.WorktreeId,
                             call.Name, call.Arguments,
                             run.AllowFileEdits, run.AllowProjectCommands,
-                            run.ModelId, cancellationToken).ConfigureAwait(false);
+                            run.ModelId, progress, cancellationToken).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                     {
