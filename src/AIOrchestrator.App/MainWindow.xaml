@@ -939,43 +939,7 @@
                                           Unchecked="OnOpenRouterCloudConsentChanged" />
                                 <TextBlock Text="Optional cloud use: only models whose exact free pricing, account status and live quota are verified are eligible. Enabling this may send a specialist review question summarizing your task to OpenRouter and its upstream provider; no source files are attached automatically. Never include secrets. Consent resets when the app closes; no paid or unknown-cost route is allowed."
                                            TextWrapping="Wrap" Opacity="0.8" />
-                                <Border x:Name="WebSpecialistHandoffCard"
-                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="16">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="External web specialists" FontSize="19"
-                                                   FontWeight="SemiBold" />
-                                        <TextBlock Text="Use your existing signed-in ChatGPT or Gemini website account without an API key. This is a manual handoff: AI Orchestrator prepares and copies a prompt, opens the selected website, and lets you paste the reply back. It does not automate, read, or extract content from your browser session."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <ComboBox x:Name="WebSpecialistSelector"
-                                                  Header="External assistant"
-                                                  SelectedIndex="0">
-                                            <ComboBoxItem Content="ChatGPT · web account" Tag="chatgpt" />
-                                            <ComboBoxItem Content="Gemini · web account" Tag="gemini" />
-                                        </ComboBox>
-                                        <TextBox x:Name="WebSpecialistPromptBox"
-                                                 Header="Prompt to review before sending"
-                                                 AcceptsReturn="True" TextWrapping="Wrap"
-                                                 MinHeight="90" MaxHeight="180"
-                                                 PlaceholderText="Choose an assistant and prepare a prompt..." />
-                                        <Button x:Name="PrepareWebSpecialistButton"
-                                                Content="Copy prompt and open selected assistant"
-                                                Click="OnPrepareWebSpecialistClick"
-                                                HorizontalAlignment="Left" />
-                                        <TextBox x:Name="WebSpecialistResponseBox"
-                                                 Header="Paste the assistant's response here"
-                                                 AcceptsReturn="True" TextWrapping="Wrap"
-                                                 MinHeight="90" MaxHeight="180"
-                                                 PlaceholderText="Paste the complete response from ChatGPT or Gemini..." />
-                                        <Button x:Name="AddWebSpecialistResponseButton"
-                                                Content="Add response to conversation"
-                                                Click="OnAddWebSpecialistResponseClick"
-                                                HorizontalAlignment="Left" />
-                                        <TextBlock x:Name="WebSpecialistStatusText"
-                                                   Text="No external response added yet."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                    </StackPanel>
-                                </Border>
+                                
                                 <Grid Visibility="Collapsed" ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
