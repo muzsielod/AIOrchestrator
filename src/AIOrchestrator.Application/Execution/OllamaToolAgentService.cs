@@ -44,6 +44,17 @@ public sealed record AgentConversationSnapshot(
     AgentRunCheckpoint? ActiveRun,
     string Title = "");
 
+public sealed record AgentFileChangeApprovalRequest(
+    Guid ProposalId,
+    Guid ConversationId,
+    Guid RunId,
+    string WorktreeId,
+    string RelativePath,
+    string Reason,
+    string? BaselineHash,
+    string? OriginalContent,
+    string ProposedContent);
+
 
 public sealed record LocalAgentRunResult(
     string ProviderId,
@@ -302,6 +313,10 @@ public sealed class OllamaToolAgentService
 
     public Task<ModelDescriptor?> GetFastestControllerModelAsync(CancellationToken cancellationToken) =>
         _ollama.GetFastestToolCallingModelAsync(cancellationToken);
+
+    public void SetFileChangeApprovalHandler(
+        Func<AgentFileChangeApprovalRequest, CancellationToken, Task<bool>> approvalHandler) =>
+        _tools.SetFileChangeApprovalHandler(approvalHandler);
 
     public async Task<LocalAgentRunResult> RunAsync(
         string worktreeId,
@@ -743,6 +758,7 @@ internal sealed class LocalWorktreeAgentToolExecutor
     private readonly SemaphoreSlim _fileWriteGate = new(1, 1);
     private ChatTaskService? _chatTasks;
     private CodexCliSpecialistService? _codexSpecialist;
+    private Func<AgentFileChangeApprovalRequest, CancellationToken, Task<bool>>? _fileChangeApprovalHandler;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     private sealed class PendingFileChangeProposal(
@@ -753,7 +769,9 @@ internal sealed class LocalWorktreeAgentToolExecutor
         string relativePath,
         string fullPath,
         string proposedContent,
+        string? originalContent,
         string? baselineHash,
+        string reason,
         string riskLevel)
     {
         public Guid ProposalId { get; } = proposalId;
@@ -763,7 +781,9 @@ internal sealed class LocalWorktreeAgentToolExecutor
         public string RelativePath { get; } = relativePath;
         public string FullPath { get; } = fullPath;
         public string ProposedContent { get; } = proposedContent;
+        public string? OriginalContent { get; } = originalContent;
         public string? BaselineHash { get; } = baselineHash;
+        public string Reason { get; } = reason;
         public string RiskLevel { get; } = riskLevel;
         public int WasReadAfterProposal;
     }
@@ -781,6 +801,10 @@ internal sealed class LocalWorktreeAgentToolExecutor
 
     public void SetCodexSpecialist(CodexCliSpecialistService codexSpecialist) =>
         _codexSpecialist = codexSpecialist ?? throw new ArgumentNullException(nameof(codexSpecialist));
+
+    public void SetFileChangeApprovalHandler(
+        Func<AgentFileChangeApprovalRequest, CancellationToken, Task<bool>> approvalHandler) =>
+        _fileChangeApprovalHandler = approvalHandler ?? throw new ArgumentNullException(nameof(approvalHandler));
 
     public async Task<GitHubDisposableWorktreeInfo> RequireWorktreeAsync(
         string worktreeId, CancellationToken cancellationToken)
@@ -971,6 +995,7 @@ internal sealed class LocalWorktreeAgentToolExecutor
 
         var path = ResolvePath(worktree.Path, relativePath);
         EnsureNoReparsePoints(worktree.Path, path);
+        string? originalContent = null;
         string? baselineHash = null;
         if (File.Exists(path))
         {
@@ -982,7 +1007,7 @@ internal sealed class LocalWorktreeAgentToolExecutor
             {
                 if (existing.Contains((byte)0))
                     throw new InvalidDataException("The existing target is binary; proposal is blocked.");
-                _ = StrictUtf8.GetString(existing);
+                originalContent = StrictUtf8.GetString(existing);
                 baselineHash = Convert.ToHexString(SHA256.HashData(existing));
             }
             catch (DecoderFallbackException)
@@ -1000,7 +1025,7 @@ internal sealed class LocalWorktreeAgentToolExecutor
         var proposal = new PendingFileChangeProposal(
             proposalId, conversationId, runId, worktree.Id,
             relativePath.Replace('\\', '/'), path,
-            content, baselineHash, risk);
+            content, originalContent, baselineHash, reason, risk);
         _pendingFileProposals[proposalId] = proposal;
         return $"{risk} · Proposal {proposalId:N} created for '{proposal.RelativePath}'. No file was written.\n" +
             $"Reason: {reason}\n" +
@@ -1041,13 +1066,30 @@ internal sealed class LocalWorktreeAgentToolExecutor
             return "RED · This proposal belongs to a different conversation, run, or worktree.";
         if (string.IsNullOrWhiteSpace(justification))
             return "RED · Coordinator approval requires a justification.";
-        if (proposal.RiskLevel.StartsWith("YELLOW", StringComparison.Ordinal))
-            return "YELLOW · This change touches a protected project configuration or dependency surface and requires explicit user review. No file was written.";
-        if (!string.Equals(proposal.RiskLevel, "GREEN", StringComparison.Ordinal))
+        var requiresUserApproval = string.Equals(proposal.RiskLevel, "YELLOW", StringComparison.Ordinal);
+        if (!requiresUserApproval && !string.Equals(proposal.RiskLevel, "GREEN", StringComparison.Ordinal))
             return "RED · This proposal is blocked by the Orchestrator policy.";
 
         if (Volatile.Read(ref proposal.WasReadAfterProposal) != 1)
             return "YELLOW · The coordinator has not re-read the target after this proposal. Call read_file for the exact path before requesting approval.";
+
+        if (requiresUserApproval)
+        {
+            var approvalHandler = _fileChangeApprovalHandler;
+            if (approvalHandler is null)
+                return "YELLOW · This change requires explicit user review, but no approval UI is connected. No file was written.";
+
+            var approval = new AgentFileChangeApprovalRequest(
+                proposal.ProposalId, proposal.ConversationId, proposal.RunId, proposal.WorktreeId,
+                proposal.RelativePath, proposal.Reason, proposal.BaselineHash,
+                proposal.OriginalContent, proposal.ProposedContent);
+            var userApproved = await approvalHandler(approval, cancellationToken).ConfigureAwait(false);
+            if (!userApproved)
+            {
+                _pendingFileProposals.TryRemove(proposalId, out _);
+                return "YELLOW · The user rejected or dismissed this file-change proposal. No file was written.";
+            }
+        }
 
         await _fileWriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
