@@ -3956,12 +3956,181 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async Task RefreshAgentConversationListAsync()
+    {
+        if (_runtime is null) return;
+        var conversations = await _runtime.OllamaAgent.ListConversationsAsync(CancellationToken.None);
+        _loadingAgentConversationList = true;
+        try
+        {
+            AgentConversationList.Items.Clear();
+            foreach (var conversation in conversations)
+            {
+                AgentConversationList.Items.Add(new ListViewItem
+                {
+                    Content = conversation.Title,
+                    Tag = conversation.ConversationId,
+                    IsEnabled = true
+                });
+            }
+
+            var selected = AgentConversationList.Items.OfType<ListViewItem>()
+                .FirstOrDefault(item =>
+                    item.Tag is Guid id && id == _currentAgentConversationId);
+            if (selected is null && AgentConversationList.Items.Count > 0)
+            {
+                selected = (ListViewItem)AgentConversationList.Items[0];
+                if (selected.Tag is Guid selectedId)
+                    _currentAgentConversationId = selectedId;
+            }
+            AgentConversationList.SelectedItem = selected;
+
+            var metadata = conversations.FirstOrDefault(item =>
+                item.ConversationId == _currentAgentConversationId);
+            RenameAgentConversationButton.IsEnabled = metadata is not null;
+            DeleteAgentConversationButton.IsEnabled = metadata is not null && !metadata.HasActiveRun;
+            AgentConversationListStatusText.Text = conversations.Count == 0
+                ? "No conversations yet. Create a new chat to begin."
+                : $"{conversations.Count} saved conversation(s) · each has its own history and recovery state.";
+        }
+        finally
+        {
+            _loadingAgentConversationList = false;
+        }
+    }
+
+    private async void OnAgentConversationSelectionChanged(
+        object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingAgentConversationList || _chatBusy || _runtime is null)
+            return;
+        if ((AgentConversationList.SelectedItem as ListViewItem)?.Tag is not Guid selectedId ||
+            selectedId == _currentAgentConversationId)
+            return;
+
+        _currentAgentConversationId = selectedId;
+        await LoadPersistentAgentConversationAsync();
+    }
+
+    private async void OnNewAgentConversationClick(object sender, RoutedEventArgs e)
+    {
+        if (_runtime is null || _chatBusy) return;
+        try
+        {
+            _currentAgentConversationId = await _runtime.OllamaAgent.CreateConversationAsync(
+                "New chat", CancellationToken.None);
+            await LoadPersistentAgentConversationAsync();
+            ChatInput.Text = string.Empty;
+            ChatInput.Focus(FocusState.Programmatic);
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not create conversation", exception.Message);
+        }
+    }
+
+    private async void OnRenameAgentConversationClick(object sender, RoutedEventArgs e)
+    {
+        if (_runtime is null || _chatBusy) return;
+        var current = (await _runtime.OllamaAgent.ListConversationsAsync(CancellationToken.None))
+            .FirstOrDefault(item => item.ConversationId == _currentAgentConversationId);
+        if (current is null) return;
+
+        var titleBox = new TextBox
+        {
+            Text = current.Title,
+            MaxLength = 80,
+            PlaceholderText = "Conversation title"
+        };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Rename conversation",
+            Content = titleBox,
+            PrimaryButtonText = "Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary ||
+            string.IsNullOrWhiteSpace(titleBox.Text))
+            return;
+
+        try
+        {
+            await _runtime.OllamaAgent.RenameConversationAsync(
+                _currentAgentConversationId, titleBox.Text, CancellationToken.None);
+            await RefreshAgentConversationListAsync();
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not rename conversation", exception.Message);
+        }
+    }
+
+    private async void OnDeleteAgentConversationClick(object sender, RoutedEventArgs e)
+    {
+        if (_runtime is null || _chatBusy) return;
+        var current = (await _runtime.OllamaAgent.ListConversationsAsync(CancellationToken.None))
+            .FirstOrDefault(item => item.ConversationId == _currentAgentConversationId);
+        if (current is null) return;
+        if (current.HasActiveRun)
+        {
+            ShowError("Conversation has an interrupted task",
+                "Resume or discard the interrupted task before deleting this conversation.");
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Delete conversation?",
+            Content = $"Delete '{current.Title}' and its locally protected conversation history? This cannot be undone.",
+            PrimaryButtonText = "Delete",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        try
+        {
+            await _runtime.OllamaAgent.DeleteConversationAsync(
+                _currentAgentConversationId, CancellationToken.None);
+            var remaining = await _runtime.OllamaAgent.ListConversationsAsync(CancellationToken.None);
+            if (remaining.Count == 0)
+                _currentAgentConversationId = await _runtime.OllamaAgent.CreateConversationAsync(
+                    "New chat", CancellationToken.None);
+            else
+                _currentAgentConversationId = remaining[0].ConversationId;
+            await LoadPersistentAgentConversationAsync();
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not delete conversation", exception.Message);
+        }
+    }
+
     private async Task LoadPersistentAgentConversationAsync()
     {
         if (_runtime is null) return;
         try
         {
-            var snapshot = await _runtime.OllamaAgent.LoadConversationAsync(CancellationToken.None);
+            var conversations = await _runtime.OllamaAgent.ListConversationsAsync(CancellationToken.None);
+            if (conversations.Count == 0)
+            {
+                // Preserve the original single-chat identity for a new installation
+                // and for databases migrated from the v6 single-conversation schema.
+                await _runtime.OllamaAgent.SaveConversationAsync(
+                    AgentConversationIds.LegacyConversationId, [], CancellationToken.None);
+                _currentAgentConversationId = AgentConversationIds.LegacyConversationId;
+            }
+            else if (!conversations.Any(item => item.ConversationId == _currentAgentConversationId))
+            {
+                _currentAgentConversationId = conversations[0].ConversationId;
+            }
+
+            await RefreshAgentConversationListAsync();
+            var snapshot = await _runtime.OllamaAgent.LoadConversationAsync(
+                _currentAgentConversationId, CancellationToken.None);
             _chatTranscript.Clear();
             ChatMessages.Children.Clear();
             foreach (var entry in snapshot.Messages.TakeLast(40))
@@ -3985,11 +4154,12 @@ public sealed partial class MainWindow : Window
             else
             {
                 AgentStatusText.Text = snapshot.Messages.Count == 0
-                    ? "Ready · local agent idle"
-                    : "Ready · persistent conversation restored";
+                    ? "Ready · new conversation"
+                    : "Ready · conversation restored";
                 ResumeAgentRunButton.IsEnabled = false;
                 DiscardAgentRunButton.IsEnabled = false;
             }
+            await RefreshAgentConversationListAsync();
         }
         catch (Exception exception)
         {
