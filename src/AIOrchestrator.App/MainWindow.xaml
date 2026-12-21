@@ -388,7 +388,7 @@
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="ChatGPT plan · Codex CLI" FontSize="19" FontWeight="SemiBold" />
-                                        <TextBlock Text="Connect using the official Codex CLI and your existing ChatGPT account. This is not an API-key connection: eligible Codex requests consume your ChatGPT plan allowance and remain subject to its limits. AI Orchestrator uses a separate Codex profile with OS keyring credential storage, disables Codex history/memories, and invokes Codex only in a read-only sandbox for specialist reviews."
+                                        <TextBlock Text="Connect using the official Codex CLI and your existing ChatGPT account. This is not an API-key connection: eligible Codex requests consume your ChatGPT plan allowance and remain subject to its limits. AI Orchestrator uses a separate Codex profile with OS keyring credential storage and invokes Codex only in a read-only sandbox for specialist reviews. Files Codex reads are sent to OpenAI under your ChatGPT account; Codex may keep its own local session artifacts, which are not imported into your AI Orchestrator chat history."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                             <Button x:Name="ConnectCodexButton"
@@ -411,7 +411,7 @@
                                             <HyperlinkButton Content="Manage ChatGPT usage"
                                                             NavigateUri="https://chatgpt.com/codex/settings/usage" />
                                         </StackPanel>
-                                        <TextBlock Text="No API key is used by this connection. The app removes ambient OpenAI API-key variables from Codex child processes and will only invoke Codex when its login status confirms ChatGPT OAuth. Your ChatGPT web conversations are not imported."
+                                        <TextBlock Text="No API key is used by this connection. The app removes ambient OpenAI API-key variables from Codex child processes and forces ChatGPT OAuth for this isolated profile. Only a verified ChatGPT OAuth login is eligible. Your ChatGPT web conversations are not imported."
                                                    TextWrapping="Wrap" Opacity="0.75" />
                                     </StackPanel>
                                 </Border>
