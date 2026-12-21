@@ -1,3 +1,4 @@
+using Xunit;
 using AIOrchestrator.Infrastructure.Providers;
 
 namespace AIOrchestrator.Core.Tests.Providers;
