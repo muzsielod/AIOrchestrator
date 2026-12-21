@@ -131,26 +131,7 @@
                                 </Border>
                             </StackPanel>
 
-                            <StackPanel x:Name="OverviewPanel" Spacing="16">
-                                <TextBlock Text="AI Orchestrator" FontSize="30" FontWeight="SemiBold" />
-                                <TextBlock Text="A local-first control center for your AI providers and development workflows."
-                                           FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
-                                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
-                                         Title="Protected by default"
-                                         Message="Chat is driven by a local Ollama tool-using agent. Optional specialist reviews use only exact verified-free routes with current quota and explicit session consent. Gemini and OpenAI generation remain separate one-use approvals with potentially billable usage." />
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="20">
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Text="Local runtime" FontSize="18" FontWeight="SemiBold" />
-                                        <TextBlock Text="Application state is stored in a versioned local SQLite database. Install and start Ollama separately to use local models."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <Button Content="Open Chat" Click="OnOpenChatClick"
-                                                HorizontalAlignment="Left" />
-                                    </StackPanel>
-                                </Border>
-                                <Button Content="Open approval center" Click="OnOpenApprovalsClick"
-                                        HorizontalAlignment="Left" />
-                            </StackPanel>
+                            
 
 
 
