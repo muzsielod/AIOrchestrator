@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using AIOrchestrator.Application.Accounts;
@@ -70,14 +72,23 @@ public sealed class OllamaToolAgentService
     private const string SystemPrompt = """
         You are the coding agent inside AI Orchestrator.
         Work only in the explicitly selected project worktree. The host gives you these tools:
-        list_files, read_file, search_text, write_file, git_status, run_build, run_tests, and consult_free_models.
+        list_files, read_file, search_text, propose_file_change, approve_file_change, git_status,
+        run_build, run_tests, and consult_free_models.
         After you complete a substantive code change, consult the available independent verified-free
         models before your final response. The host can run up to three specialists concurrently and
         returns every eligible candidate it selected; if none are eligible, continue locally.
         Do not ask the user whether to run these free reviews. Never send secrets or credential content
         to a cloud specialist. Use the consultation question to summarize the requested change, relevant
         design decisions, changed file names and actual build/test results without including secrets.
-        You may inspect and edit source files using those tools. You do not have a shell, network,
+        You may inspect files and propose changes, but you NEVER write directly. To change a file,
+        call propose_file_change with the exact path and complete proposed content. The host returns
+        a proposal ID and traffic-light risk. You MUST then call read_file again for that same path.
+        Only after that fresh read, and only when the host marked the proposal GREEN and it still
+        matches the version you reviewed, may you call approve_file_change with the proposal ID and
+        a concise justification. The host re-reads and hash-checks the target before applying the
+        exact proposed bytes atomically. YELLOW proposals are held for the user; RED proposals are
+        blocked. Never try to bypass this process with another path or tool.
+        You do not have a shell, network,
         GitHub write access, or permission to commit, push, create pull requests, or dispatch workflows.
         Never claim that a file was changed, a build passed, or tests passed unless the corresponding
         host tool returned successful evidence. Read relevant files before replacing them. Make focused
@@ -686,8 +697,10 @@ public sealed class OllamaToolAgentService
                 """{"type":"object","required":["path"],"properties":{"path":{"type":"string","description":"Relative file path"}},"additionalProperties":false}"""),
             Define("search_text", "Search for a literal text string in bounded project source files.",
                 """{"type":"object","required":["query"],"properties":{"query":{"type":"string","description":"Literal text to search for"}},"additionalProperties":false}"""),
-            Define("write_file", "Create or replace one UTF-8 source file in the selected worktree. This is available only after task-level edit authorization.",
-                """{"type":"object","required":["path","content"],"properties":{"path":{"type":"string","description":"Relative file path"},"content":{"type":"string","description":"Complete UTF-8 file content"}},"additionalProperties":false}"""),
+            Define("propose_file_change", "Submit a file-change proposal to the Orchestrator traffic-light gate. This does not write. The coordinator must re-read the target and then decide whether to approve the exact proposal.",
+                """{"type":"object","required":["path","content","reason"],"properties":{"path":{"type":"string","description":"Relative file path"},"content":{"type":"string","description":"Complete proposed UTF-8 file content"},"reason":{"type":"string","description":"Why this change is necessary for the user's task"}},"additionalProperties":false}"""),
+            Define("approve_file_change", "Ask the Orchestrator to approve one pending GREEN proposal after re-reading its target. The host re-hashes the target and applies only the exact proposed content if it is unchanged.",
+                """{"type":"object","required":["proposal_id","justification"],"properties":{"proposal_id":{"type":"string","description":"Proposal ID returned by propose_file_change"},"justification":{"type":"string","description":"Why the exact proposed change is in scope and safe"}},"additionalProperties":false}"""),
             Define("git_status", "Inspect selected detached worktree commit and dirty state.",
                 """{"type":"object","properties":{},"additionalProperties":false}"""),
             Define("run_build", "Run the host-selected build command detected from the project manifest. Requires task-level build/test authorization.",
@@ -708,8 +721,29 @@ internal sealed class LocalWorktreeAgentToolExecutor
     private const int MaximumSearchResults = 80;
     private readonly GitHubLocalWorkspaceService _workspaces;
     private readonly IProjectAwareBuildTestRunner _commands;
+    private readonly ConcurrentDictionary<Guid, PendingFileChangeProposal> _pendingFileProposals = new();
+    private readonly SemaphoreSlim _fileWriteGate = new(1, 1);
     private ChatTaskService? _chatTasks;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    private sealed class PendingFileChangeProposal(
+        Guid proposalId,
+        string worktreeId,
+        string relativePath,
+        string fullPath,
+        string proposedContent,
+        string? baselineHash,
+        string riskLevel)
+    {
+        public Guid ProposalId { get; } = proposalId;
+        public string WorktreeId { get; } = worktreeId;
+        public string RelativePath { get; } = relativePath;
+        public string FullPath { get; } = fullPath;
+        public string ProposedContent { get; } = proposedContent;
+        public string? BaselineHash { get; } = baselineHash;
+        public string RiskLevel { get; } = riskLevel;
+        public int WasReadAfterProposal;
+    }
 
     public LocalWorktreeAgentToolExecutor(
         GitHubLocalWorkspaceService workspaces,
@@ -748,12 +782,18 @@ internal sealed class LocalWorktreeAgentToolExecutor
         return name switch
         {
             "list_files" => ListFiles(worktree.Path, OptionalString(arguments, "directory") ?? "."),
-            "read_file" => await ReadFileAsync(worktree.Path, RequiredString(arguments, "path", 1024), cancellationToken).ConfigureAwait(false),
+            "read_file" => await ReadFileAsync(worktree.Id, worktree.Path,
+                RequiredString(arguments, "path", 1024), cancellationToken).ConfigureAwait(false),
             "search_text" => await SearchTextAsync(worktree.Path, RequiredString(arguments, "query", 500), cancellationToken).ConfigureAwait(false),
-            "write_file" when allowFileEdits =>
-                await WriteFileAsync(worktree.Path, RequiredString(arguments, "path", 1024),
-                    RequiredString(arguments, "content", MaximumWriteBytes), cancellationToken).ConfigureAwait(false),
-            "write_file" => "ERROR: File editing was not authorized for this task.",
+            "propose_file_change" when allowFileEdits =>
+                await ProposeFileChangeAsync(worktree, RequiredString(arguments, "path", 1024),
+                    RequiredString(arguments, "content", MaximumWriteBytes),
+                    RequiredString(arguments, "reason", 2_000), cancellationToken).ConfigureAwait(false),
+            "propose_file_change" => "RED · File editing was not authorized for this task. No proposal was created.",
+            "approve_file_change" when allowFileEdits =>
+                await ApproveFileChangeAsync(worktree, RequiredString(arguments, "proposal_id", 64),
+                    RequiredString(arguments, "justification", 2_000), cancellationToken).ConfigureAwait(false),
+            "approve_file_change" => "RED · File editing was not authorized for this task. No file was written.",
             "git_status" => $"Worktree: {worktree.Id}{Environment.NewLine}HEAD: {worktree.CommitSha}{Environment.NewLine}Dirty: {worktree.IsDirty}",
             "run_build" when allowProjectCommands =>
                 await RunProjectCommandAsync(worktree.Path, ProjectCommandKind.Build, cancellationToken).ConfigureAwait(false),
@@ -789,12 +829,16 @@ internal sealed class LocalWorktreeAgentToolExecutor
         return entries.Count == 0 ? "(no visible entries)" : string.Join(Environment.NewLine, entries);
     }
 
-    private static async Task<string> ReadFileAsync(string root, string relativePath, CancellationToken cancellationToken)
+    private async Task<string> ReadFileAsync(
+        string worktreeId, string root, string relativePath, CancellationToken cancellationToken)
     {
         var path = ResolvePath(root, relativePath);
         EnsureNoReparsePoints(root, path);
         if (!File.Exists(path))
-            return "ERROR: File does not exist.";
+        {
+            MarkProposalReRead(worktreeId, relativePath, baselineHash: null);
+            return "File does not exist. The target path is currently absent.";
+        }
         var info = new FileInfo(path);
         if (info.Length > MaximumFileBytes)
             return "ERROR: File exceeds the 256 KiB read limit.";
@@ -803,7 +847,9 @@ internal sealed class LocalWorktreeAgentToolExecutor
         {
             if (bytes.Contains((byte)0))
                 return "ERROR: Binary files cannot be read as source text.";
-            return StrictUtf8.GetString(bytes);
+            var decoded = StrictUtf8.GetString(bytes);
+            MarkProposalReRead(worktreeId, relativePath, Convert.ToHexString(SHA256.HashData(bytes)));
+            return decoded;
         }
         catch (DecoderFallbackException)
         {
@@ -871,6 +917,182 @@ internal sealed class LocalWorktreeAgentToolExecutor
             ? $"No matches found in {inspected} inspected text files."
             : string.Join(Environment.NewLine, results) +
                 (inspected >= MaximumSearchFiles ? Environment.NewLine + "[search file limit reached]" : "");
+    }
+
+    private async Task<string> ProposeFileChangeAsync(
+        GitHubDisposableWorktreeInfo worktree,
+        string relativePath,
+        string content,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new InvalidDataException("A file-change proposal must explain why it is needed.");
+        if (Encoding.UTF8.GetByteCount(content) > MaximumWriteBytes || content.Contains('\0'))
+            throw new InvalidDataException("Proposed content exceeds 128 KiB or contains a NUL character.");
+
+        var path = ResolvePath(worktree.Path, relativePath);
+        EnsureNoReparsePoints(worktree.Path, path);
+        string? baselineHash = null;
+        if (File.Exists(path))
+        {
+            var info = new FileInfo(path);
+            if (info.Length > MaximumFileBytes)
+                throw new InvalidDataException("The existing target exceeds the 256 KiB review limit.");
+            var existing = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (existing.Contains((byte)0))
+                    throw new InvalidDataException("The existing target is binary; proposal is blocked.");
+                _ = StrictUtf8.GetString(existing);
+                baselineHash = Convert.ToHexString(SHA256.HashData(existing));
+            }
+            catch (DecoderFallbackException)
+            {
+                throw new InvalidDataException("The existing target is not valid UTF-8; proposal is blocked.");
+            }
+            finally
+            {
+                Array.Clear(existing);
+            }
+        }
+
+        var risk = ClassifyFileChangeRisk(relativePath);
+        var proposalId = Guid.NewGuid();
+        var proposal = new PendingFileChangeProposal(
+            proposalId, worktree.Id, relativePath.Replace('\\', '/'), path,
+            content, baselineHash, risk);
+        _pendingFileProposals[proposalId] = proposal;
+        return $"{risk} · Proposal {proposalId:N} created for '{proposal.RelativePath}'. No file was written.\n" +
+            $"Reason: {reason}\n" +
+            $"Baseline: {(baselineHash is null ? "file does not exist yet" : "SHA-256 " + baselineHash)}\n" +
+            "Next: re-read this exact path with read_file. Then call approve_file_change using this proposal ID only if the change is in scope and correct. YELLOW proposals require the user; RED is never approvable.";
+    }
+
+    private void MarkProposalReRead(string worktreeId, string relativePath, string? baselineHash)
+    {
+        foreach (var proposal in _pendingFileProposals.Values)
+        {
+            if (string.Equals(proposal.WorktreeId, worktreeId, StringComparison.Ordinal) &&
+                string.Equals(proposal.RelativePath, relativePath.Replace('\\', '/'),
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) &&
+                string.Equals(proposal.BaselineHash, baselineHash, StringComparison.Ordinal))
+            {
+                Interlocked.Exchange(ref proposal.WasReadAfterProposal, 1);
+            }
+        }
+    }
+
+    private async Task<string> ApproveFileChangeAsync(
+        GitHubDisposableWorktreeInfo worktree,
+        string proposalIdText,
+        string justification,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParseExact(proposalIdText, "N", out var proposalId) ||
+            !_pendingFileProposals.TryGetValue(proposalId, out var proposal))
+            return "RED · The proposal ID is invalid, expired or already handled. Create a new proposal after re-reading the file.";
+        if (!string.Equals(proposal.WorktreeId, worktree.Id, StringComparison.Ordinal))
+            return "RED · This proposal belongs to a different worktree.";
+        if (string.IsNullOrWhiteSpace(justification))
+            return "RED · Coordinator approval requires a justification.";
+        if (proposal.RiskLevel.StartsWith("YELLOW", StringComparison.Ordinal))
+            return "YELLOW · This change touches a protected project configuration or dependency surface and requires explicit user review. No file was written.";
+        if (!string.Equals(proposal.RiskLevel, "GREEN", StringComparison.Ordinal))
+            return "RED · This proposal is blocked by the Orchestrator policy.";
+
+        if (Volatile.Read(ref proposal.WasReadAfterProposal) != 1)
+            return "YELLOW · The coordinator has not re-read the target after this proposal. Call read_file for the exact path before requesting approval.";
+
+        await _fileWriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var currentPath = ResolvePath(worktree.Path, proposal.RelativePath);
+            EnsureNoReparsePoints(worktree.Path, currentPath);
+            string? currentHash = null;
+            if (File.Exists(currentPath))
+            {
+                var info = new FileInfo(currentPath);
+                if (info.Length > MaximumFileBytes)
+                    return "RED · The current target exceeds the safe review limit. No file was written.";
+                var currentBytes = await File.ReadAllBytesAsync(currentPath, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    if (currentBytes.Contains((byte)0))
+                        return "RED · The target became binary after review. No file was written.";
+                    _ = StrictUtf8.GetString(currentBytes);
+                    currentHash = Convert.ToHexString(SHA256.HashData(currentBytes));
+                }
+                catch (DecoderFallbackException)
+                {
+                    return "RED · The target is no longer valid UTF-8. No file was written.";
+                }
+                finally
+                {
+                    Array.Clear(currentBytes);
+                }
+            }
+
+            if (!string.Equals(currentHash, proposal.BaselineHash, StringComparison.Ordinal))
+            {
+                _pendingFileProposals.TryRemove(proposalId, out _);
+                return "YELLOW · The file changed after it was reviewed. The proposal is stale and was discarded. Re-read the current file, prepare a corrected proposal, and review it again. No file was written.";
+            }
+
+            var writeResult = await WriteFileAsync(
+                worktree.Path, proposal.RelativePath, proposal.ProposedContent, cancellationToken)
+                .ConfigureAwait(false);
+            var expectedHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(proposal.ProposedContent)));
+            var writtenBytes = await File.ReadAllBytesAsync(currentPath, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var actualHash = Convert.ToHexString(SHA256.HashData(writtenBytes));
+                if (!string.Equals(actualHash, expectedHash, StringComparison.Ordinal))
+                    throw new IOException("The post-write verification hash did not match the approved proposal.");
+            }
+            finally
+            {
+                Array.Clear(writtenBytes);
+            }
+
+            _pendingFileProposals.TryRemove(proposalId, out _);
+            return $"GREEN · Orchestrator approved the proposal after a fresh read and hash check. {writeResult} Post-write SHA-256 verified.\nApproval: {justification}";
+        }
+        finally
+        {
+            _fileWriteGate.Release();
+        }
+    }
+
+    private static string ClassifyFileChangeRisk(string relativePath)
+    {
+        var normalized = relativePath.Replace('\\', '/');
+        var fileName = Path.GetFileName(normalized);
+        var extension = Path.GetExtension(fileName);
+        if (normalized.StartsWith(".github/workflows/", StringComparison.OrdinalIgnoreCase) ||
+            fileName.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) ||
+            fileName.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) ||
+            fileName.EndsWith(".props", StringComparison.OrdinalIgnoreCase) ||
+            fileName.EndsWith(".targets", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("Directory.Packages.props", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("NuGet.Config", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("nuget.config", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("global.json", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("package.json", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("package-lock.json", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("pnpm-lock.yaml", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("yarn.lock", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("requirements.txt", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("pyproject.toml", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("Cargo.toml", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("Cargo.lock", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".ps1", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".bat", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".sh", StringComparison.OrdinalIgnoreCase))
+            return "YELLOW";
+        return "GREEN";
     }
 
     private static async Task<string> WriteFileAsync(
