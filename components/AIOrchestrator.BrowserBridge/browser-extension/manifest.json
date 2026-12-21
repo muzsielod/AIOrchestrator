@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "AIOrchestrator Browser Bridge",
+  "version": "0.1.0",
+  "description": "Optional local bridge between AIOrchestrator and explicitly supported web-chat accounts.",
+  "permissions": [
+    "nativeMessaging",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://chatgpt.com/*"
+  ],
+  "background": {
+    "service_worker": "service-worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*"
+      ],
+      "js": [
+        "providers/chatgpt.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
