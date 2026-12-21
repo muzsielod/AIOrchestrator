@@ -32,6 +32,9 @@ public sealed partial class MainWindow : Window
     private readonly List<ChatTranscriptEntry> _chatTranscript = [];
     private readonly List<string> _agentActivityLines = [];
     private readonly List<ChatFileAttachment> _chatAttachments = [];
+    private Guid _currentAgentConversationId = AgentConversationIds.LegacyConversationId;
+    private bool _loadingAgentConversationList;
+
     private OrchestratorRuntime? _runtime;
     private bool _chatBusy;
     private bool _refreshingChatModels;
