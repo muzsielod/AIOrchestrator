@@ -718,6 +718,8 @@ public sealed class OllamaToolAgentService
                 """{"type":"object","properties":{},"additionalProperties":false}"""),
             Define("run_tests", "Run the host-selected test command detected from the project manifest. Requires task-level build/test authorization.",
                 """{"type":"object","properties":{},"additionalProperties":false}"""),
+            Define("delegate_specialist_tasks", "Delegate up to three distinct, bounded, independent analysis tasks to different currently eligible verified-free models in parallel. If ChatGPT/Codex is connected and session consent is enabled, one task may be assigned to Codex for read-only inspection of this worktree. Specialists cannot write files or run project commands; their answers are untrusted advice for the coordinator to reconcile.",
+                """{"type":"object","required":["tasks"],"properties":{"tasks":{"type":"array","minItems":1,"maxItems":3,"items":{"type":"object","required":["role","question"],"properties":{"role":{"type":"string","minLength":1,"maxLength":80},"question":{"type":"string","minLength":1,"maxLength":8000}},"additionalProperties":false}}},"additionalProperties":false}"""),
             Define("consult_free_models", "Ask up to three additional currently eligible verified-free models for an independent review or second opinion. The question is sent to those providers; never include secrets.",
                 """{"type":"object","required":["question"],"properties":{"question":{"type":"string","description":"A bounded question and only the non-sensitive context needed for review"}},"additionalProperties":false}""")
         ];
@@ -796,6 +798,7 @@ internal sealed class LocalWorktreeAgentToolExecutor
         bool allowFileEdits,
         bool allowProjectCommands,
         string controllerModelId,
+        IProgress<LocalAgentProgress>? progress,
         CancellationToken cancellationToken)
     {
         if (conversationId == Guid.Empty || runId == Guid.Empty)
@@ -824,8 +827,10 @@ internal sealed class LocalWorktreeAgentToolExecutor
             "run_tests" when allowProjectCommands =>
                 await RunProjectCommandAsync(worktree.Path, ProjectCommandKind.Test, cancellationToken).ConfigureAwait(false),
             "run_build" or "run_tests" => "ERROR: Build/test execution was not authorized for this task.",
+            "delegate_specialist_tasks" => await DelegateSpecialistTasksAsync(
+                conversationId, runId, arguments, controllerModelId, worktree, progress, cancellationToken).ConfigureAwait(false),
             "consult_free_models" => await ConsultFreeModelsAsync(
-                RequiredString(arguments, "question", 16_000), controllerModelId, worktree, cancellationToken).ConfigureAwait(false),
+                RequiredString(arguments, "question", 16_000), controllerModelId, worktree, progress, cancellationToken).ConfigureAwait(false),
             _ => "ERROR: Tool is not in the host allowlist."
         };
     }
