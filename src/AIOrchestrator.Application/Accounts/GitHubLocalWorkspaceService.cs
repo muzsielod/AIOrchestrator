@@ -27,14 +27,16 @@ public sealed record GitHubDisposableWorktreeInfo(
     string Path,
     string CommitSha,
     bool IsDetached,
-    bool IsDirty);
+    bool IsDirty,
+    string RepositoryName = "",
+    string SourceKind = "GitHub");
 
 /// <summary>
 /// Manages a local bare clone and isolated detached worktrees for the explicitly selected
 /// GitHub repository. The Git repository metadata is the source of truth; no credentials
 /// or source contents are copied into SQLite.
 /// </summary>
-public sealed partial class GitHubLocalWorkspaceService : IWorkspaceEditPreflight
+public sealed partial class GitHubLocalWorkspaceService : IWorkspaceEditPreflight, IAgentWorktreeProvider
 {
     private const int MaximumWorktrees = 64;
     private static readonly TimeSpan CloneTimeout = TimeSpan.FromMinutes(15);
@@ -184,10 +186,29 @@ public sealed partial class GitHubLocalWorkspaceService : IWorkspaceEditPrefligh
             }
 
             worktrees.Add(new GitHubDisposableWorktreeInfo(
-                id, fullPath, parsed.Head ?? string.Empty, parsed.IsDetached, isDirty));
+                id, fullPath, parsed.Head ?? string.Empty, parsed.IsDetached, isDirty,
+                workspace.FullName, "GitHub"));
         }
 
         return worktrees.OrderBy(item => item.Id, StringComparer.Ordinal).ToArray();
+    }
+
+    public async Task<IReadOnlyList<GitHubDisposableWorktreeInfo>> ListAgentWorktreesAsync(
+        CancellationToken cancellationToken)
+    {
+        if (await _repositoryContext.GetSelectedRepositoryAsync(cancellationToken).ConfigureAwait(false) is null)
+            return [];
+        return await ListDisposableWorktreesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<GitHubDisposableWorktreeInfo?> FindAgentWorktreeAsync(
+        string worktreeId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(worktreeId)) return null;
+        var worktrees = await ListAgentWorktreesAsync(cancellationToken).ConfigureAwait(false);
+        return worktrees.FirstOrDefault(item =>
+            string.Equals(item.Id, worktreeId, StringComparison.Ordinal));
     }
 
     public async Task<GitHubDisposableWorktreeInfo> CreateDisposableWorktreeAsync(
@@ -226,7 +247,8 @@ public sealed partial class GitHubLocalWorkspaceService : IWorkspaceEditPrefligh
             null, LocalCommandTimeout, cancellationToken).ConfigureAwait(false);
         return new GitHubDisposableWorktreeInfo(
             id, worktreePath, workspace.HeadCommit, IsDetached: true,
-            IsDirty: status.ExitCode != 0 || !string.IsNullOrWhiteSpace(status.StandardOutput));
+            IsDirty: status.ExitCode != 0 || !string.IsNullOrWhiteSpace(status.StandardOutput),
+            RepositoryName: workspace.FullName, SourceKind: "GitHub");
     }
 
     public async Task RemoveDisposableWorktreeAsync(
