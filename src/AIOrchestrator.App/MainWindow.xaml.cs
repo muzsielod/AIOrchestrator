@@ -34,6 +34,8 @@ public sealed partial class MainWindow : Window
     private readonly List<ChatFileAttachment> _chatAttachments = [];
     private Guid _currentAgentConversationId = AgentConversationIds.LegacyConversationId;
     private bool _loadingAgentConversationList;
+    private bool _refreshingAgentWorkspace;
+    private bool _loadingLocalGitWorktrees;
 
     private OrchestratorRuntime? _runtime;
     private bool _chatBusy;
@@ -319,6 +321,85 @@ public sealed partial class MainWindow : Window
     private async void OnRefreshLocalGitRepositoryClick(object sender, RoutedEventArgs e) =>
         await RefreshLocalGitRepositoryStatusAsync();
 
+    private async void OnRefreshLocalGitWorktreesClick(object sender, RoutedEventArgs e) =>
+        await RefreshLocalGitWorktreesAsync();
+
+    private void OnLocalGitWorktreeSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var selected = LocalGitWorktreeList.SelectedItem as ListViewItem;
+        var worktree = selected?.Tag as GitHubDisposableWorktreeInfo;
+        RemoveLocalGitWorktreeButton.IsEnabled = worktree is { IsDetached: true, IsDirty: false };
+    }
+
+    private async Task RefreshLocalGitWorktreesAsync()
+    {
+        if (_runtime is null) return;
+        RefreshLocalGitWorktreesButton.IsEnabled = false;
+        _loadingLocalGitWorktrees = true;
+        try
+        {
+            LocalGitWorktreeList.Items.Clear();
+            var items = await _runtime.LocalGitWorkspaces.ListAgentWorktreesAsync(CancellationToken.None);
+            foreach (var worktree in items)
+            {
+                LocalGitWorktreeList.Items.Add(new ListViewItem
+                {
+                    Content = $"{worktree.Id[..8]} · {(worktree.IsDirty ? "modified — removal blocked" : "clean — removable")}",
+                    Tag = worktree
+                });
+            }
+            LocalGitWorktreeStatusText.Text = items.Count == 0
+                ? "No application-managed local worktrees exist."
+                : $"{items.Count} local worktree(s). Modified worktrees must be reviewed or cleaned before removal.";
+        }
+        catch (Exception exception)
+        {
+            LocalGitWorktreeStatusText.Text = "Could not list local worktrees: " + exception.Message;
+        }
+        finally
+        {
+            _loadingLocalGitWorktrees = false;
+            RefreshLocalGitWorktreesButton.IsEnabled = true;
+            OnLocalGitWorktreeSelectionChanged(this, new SelectionChangedEventArgs());
+        }
+    }
+
+    private async void OnRemoveLocalGitWorktreeClick(object sender, RoutedEventArgs e)
+    {
+        if (_runtime is null) return;
+        var worktree = (LocalGitWorktreeList.SelectedItem as ListViewItem)?.Tag
+            as GitHubDisposableWorktreeInfo;
+        if (worktree is null) return;
+        if (worktree.IsDirty)
+        {
+            ShowError("Worktree is modified",
+                "Review or move the uncommitted changes before removing this worktree.");
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Remove local worktree?",
+            Content = $"Remove the clean detached worktree '{worktree.Id[..8]}'? This deletes only the application-managed worktree copy. The original repository remains untouched.",
+            PrimaryButtonText = "Remove worktree",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        try
+        {
+            await _runtime.LocalGitWorkspaces.RemoveDisposableWorktreeAsync(
+                worktree.Id, CancellationToken.None);
+            await RefreshLocalGitWorktreesAsync();
+            await RefreshAgentWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not remove local worktree", exception.Message);
+        }
+    }
+
     private async Task RefreshLocalGitRepositoryStatusAsync()
     {
         if (_runtime is null) return;
@@ -339,6 +420,7 @@ public sealed partial class MainWindow : Window
                 (repository.IsDirty ? " · original checkout has uncommitted changes" : " · original checkout clean");
             LocalGitRepositoryPathText.Text = repository.RepositoryRoot;
             ClearLocalGitRepositoryButton.IsEnabled = true;
+            await RefreshLocalGitWorktreesAsync();
         }
         catch (Exception exception)
         {
@@ -4083,7 +4165,7 @@ public sealed partial class MainWindow : Window
 
     private void OnAgentWorkspaceSourceSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_chatBusy && _runtime is not null)
+        if (!_chatBusy && !_refreshingAgentWorkspace && _runtime is not null)
             _ = RefreshAgentWorkspaceAsync();
     }
 
@@ -4092,7 +4174,8 @@ public sealed partial class MainWindow : Window
 
     private async Task RefreshAgentWorkspaceAsync()
     {
-        if (_runtime is null) return;
+        if (_runtime is null || _refreshingAgentWorkspace) return;
+        _refreshingAgentWorkspace = true;
         RefreshAgentWorkspaceButton.IsEnabled = false;
         PrepareAgentWorkspaceButton.IsEnabled = false;
         try
@@ -4213,6 +4296,7 @@ public sealed partial class MainWindow : Window
         finally
         {
             RefreshAgentWorkspaceButton.IsEnabled = true;
+            _refreshingAgentWorkspace = false;
         }
     }
 
