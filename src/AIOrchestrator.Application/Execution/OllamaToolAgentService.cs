@@ -39,7 +39,8 @@ public sealed record AgentConversationSnapshot(
     Guid ConversationId,
     DateTimeOffset UpdatedAt,
     IReadOnlyList<AgentConversationMessage> Messages,
-    AgentRunCheckpoint? ActiveRun);
+    AgentRunCheckpoint? ActiveRun,
+    string Title = "New chat");
 
 
 public sealed record LocalAgentRunResult(
@@ -90,7 +91,7 @@ public sealed class OllamaToolAgentService
 
     private readonly OllamaLocalProvider _ollama;
     private readonly LocalWorktreeAgentToolExecutor _tools;
-    private readonly IAgentConversationStateStore _stateStore;
+    private readonly IAgentConversationCollectionStore _stateStore;
     private static readonly System.Text.Json.JsonSerializerOptions StateJsonOptions = new()
     {
         MaxDepth = 64
@@ -100,7 +101,7 @@ public sealed class OllamaToolAgentService
         OllamaLocalProvider ollama,
         GitHubLocalWorkspaceService workspaces,
         IProjectAwareBuildTestRunner commandRunner,
-        IAgentConversationStateStore stateStore,
+        IAgentConversationCollectionStore stateStore,
         ChatTaskService chatTasks)
     {
         _ollama = ollama ?? throw new ArgumentNullException(nameof(ollama));
@@ -111,11 +112,18 @@ public sealed class OllamaToolAgentService
         _tools.SetChatTaskService(chatTasks ?? throw new ArgumentNullException(nameof(chatTasks)));
     }
 
-    public async Task<AgentConversationSnapshot> LoadConversationAsync(CancellationToken cancellationToken)
+    public Task<AgentConversationSnapshot> LoadConversationAsync(CancellationToken cancellationToken) =>
+        LoadConversationAsync(AgentConversationIds.LegacyConversationId, cancellationToken);
+
+    public async Task<AgentConversationSnapshot> LoadConversationAsync(
+        Guid conversationId,
+        CancellationToken cancellationToken)
     {
-        var bytes = await _stateStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (conversationId == Guid.Empty)
+            throw new ArgumentException("Conversation ID cannot be empty.", nameof(conversationId));
+        var bytes = await _stateStore.LoadAsync(conversationId, cancellationToken).ConfigureAwait(false);
         if (bytes is null)
-            return EmptyConversation();
+            return EmptyConversation(conversationId);
         try
         {
             var snapshot = System.Text.Json.JsonSerializer.Deserialize<AgentConversationSnapshot>(
@@ -136,7 +144,15 @@ public sealed class OllamaToolAgentService
                      activeRun.PendingToolArgumentsJson is { Length: > 2 * 1024 * 1024 } ||
                      activeRun.PendingToolCallsJson is { Length: > 2 * 1024 * 1024 }))
                 throw new InvalidDataException("The saved agent conversation has an invalid or unsupported format.");
-            return snapshot;
+
+            // Migration v7 assigns a stable key to the original single chat. Its
+            // encrypted snapshot predates that key, so normalize the snapshot ID to
+            // the authoritative metadata row after validating the payload.
+            return snapshot with
+            {
+                ConversationId = conversationId,
+                Title = string.IsNullOrWhiteSpace(snapshot.Title) ? "Recovered conversation" : snapshot.Title
+            };
         }
         catch (System.Text.Json.JsonException exception)
         {
@@ -148,14 +164,20 @@ public sealed class OllamaToolAgentService
         }
     }
 
+    public Task SaveConversationAsync(
+        IReadOnlyList<AgentConversationMessage> messages,
+        CancellationToken cancellationToken) =>
+        SaveConversationAsync(AgentConversationIds.LegacyConversationId, messages, cancellationToken);
+
     public async Task SaveConversationAsync(
+        Guid conversationId,
         IReadOnlyList<AgentConversationMessage> messages,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(messages);
         if (messages.Count > 10_000)
             throw new ArgumentOutOfRangeException(nameof(messages), "Persistent chat history is limited to 10,000 messages.");
-        var current = await LoadConversationAsync(cancellationToken).ConfigureAwait(false);
+        var current = await LoadConversationAsync(conversationId, cancellationToken).ConfigureAwait(false);
         await SaveSnapshotAsync(current with
         {
             UpdatedAt = DateTimeOffset.UtcNow,
@@ -163,8 +185,55 @@ public sealed class OllamaToolAgentService
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    private static AgentConversationSnapshot EmptyConversation() =>
-        new(1, Guid.NewGuid(), DateTimeOffset.UtcNow, [], null);
+    public Task<IReadOnlyList<AgentConversationMetadata>> ListConversationsAsync(
+        CancellationToken cancellationToken) =>
+        _stateStore.ListAsync(cancellationToken);
+
+    public async Task<Guid> CreateConversationAsync(
+        string title,
+        CancellationToken cancellationToken)
+    {
+        var normalizedTitle = NormalizeConversationTitle(title);
+        var id = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        await SaveSnapshotAsync(new AgentConversationSnapshot(
+            1, id, now, [], null, normalizedTitle), cancellationToken).ConfigureAwait(false);
+        return id;
+    }
+
+    public async Task RenameConversationAsync(
+        Guid conversationId,
+        string title,
+        CancellationToken cancellationToken)
+    {
+        var current = await LoadConversationAsync(conversationId, cancellationToken).ConfigureAwait(false);
+        await SaveSnapshotAsync(current with
+        {
+            Title = NormalizeConversationTitle(title),
+            UpdatedAt = DateTimeOffset.UtcNow
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DeleteConversationAsync(
+        Guid conversationId,
+        CancellationToken cancellationToken)
+    {
+        var snapshot = await LoadConversationAsync(conversationId, cancellationToken).ConfigureAwait(false);
+        if (snapshot.ActiveRun is not null)
+            throw new InvalidOperationException("A conversation with an active or interrupted agent task cannot be deleted. Resume or discard the task first.");
+        await _stateStore.DeleteAsync(conversationId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string NormalizeConversationTitle(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            return "New chat";
+        var normalized = title.Trim();
+        return normalized.Length <= 80 ? normalized : normalized[..80].TrimEnd();
+    }
+
+    private static AgentConversationSnapshot EmptyConversation(Guid conversationId) =>
+        new(1, conversationId, DateTimeOffset.UtcNow, [], null, "New chat");
 
     private static IReadOnlyList<AgentConversationMessage> BoundPersistentTranscript(
         IEnumerable<AgentConversationMessage> messages)
@@ -197,7 +266,9 @@ public sealed class OllamaToolAgentService
         var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(snapshot, StateJsonOptions);
         try
         {
-            await _stateStore.SaveAsync(bytes, cancellationToken).ConfigureAwait(false);
+            await _stateStore.SaveAsync(
+                snapshot.ConversationId, snapshot.Title,
+                snapshot.ActiveRun is not null, bytes, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -216,14 +287,16 @@ public sealed class OllamaToolAgentService
         bool allowFileEdits,
         bool allowProjectCommands,
         IProgress<LocalAgentProgress>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? conversationId = null)
     {
+        var selectedConversationId = conversationId ?? AgentConversationIds.LegacyConversationId;
         ArgumentException.ThrowIfNullOrWhiteSpace(worktreeId);
         ArgumentNullException.ThrowIfNull(history);
         if (string.IsNullOrWhiteSpace(userMessage) || userMessage.Length > 192 * 1024)
             throw new ArgumentException("The agent request and attached text must contain 1 to 192 KiB.", nameof(userMessage));
 
-        var snapshot = await LoadConversationAsync(cancellationToken).ConfigureAwait(false);
+        var snapshot = await LoadConversationAsync(selectedConversationId, cancellationToken).ConfigureAwait(false);
         if (snapshot.ActiveRun is not null)
             throw new InvalidOperationException(
                 "An interrupted agent run is saved. Resume or explicitly discard that run before starting a new task.");
@@ -291,9 +364,11 @@ public sealed class OllamaToolAgentService
     public async Task<LocalAgentRunResult> ResumeInterruptedRunAsync(
         bool confirmPendingSideEffectReplay,
         IProgress<LocalAgentProgress>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? conversationId = null)
     {
-        var snapshot = await LoadConversationAsync(cancellationToken).ConfigureAwait(false);
+        var selectedConversationId = conversationId ?? AgentConversationIds.LegacyConversationId;
+        var snapshot = await LoadConversationAsync(selectedConversationId, cancellationToken).ConfigureAwait(false);
         var run = snapshot.ActiveRun
             ?? throw new InvalidOperationException("There is no interrupted agent run to resume.");
         var worktree = await _tools.RequireWorktreeAsync(run.WorktreeId, cancellationToken).ConfigureAwait(false);
@@ -566,9 +641,12 @@ public sealed class OllamaToolAgentService
         }
     }
 
-    public async Task DiscardInterruptedRunAsync(CancellationToken cancellationToken)
+    public async Task DiscardInterruptedRunAsync(
+        CancellationToken cancellationToken,
+        Guid? conversationId = null)
     {
-        var snapshot = await LoadConversationAsync(cancellationToken).ConfigureAwait(false);
+        var selectedConversationId = conversationId ?? AgentConversationIds.LegacyConversationId;
+        var snapshot = await LoadConversationAsync(selectedConversationId, cancellationToken).ConfigureAwait(false);
         if (snapshot.ActiveRun is null)
             return;
         snapshot = snapshot with { UpdatedAt = DateTimeOffset.UtcNow, ActiveRun = null };
