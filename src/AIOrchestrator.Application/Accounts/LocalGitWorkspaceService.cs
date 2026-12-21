@@ -38,6 +38,8 @@ public sealed class LocalGitWorkspaceService : IAgentWorktreeProvider
         _git = git ?? throw new ArgumentNullException(nameof(git));
         ArgumentException.ThrowIfNullOrWhiteSpace(workspaceRoot);
         _workspaceRoot = Path.GetFullPath(workspaceRoot);
+        Directory.CreateDirectory(_workspaceRoot);
+        EnsureManagedDirectory(_workspaceRoot);
     }
 
     public async Task<LocalGitRepositoryInfo?> GetSelectedRepositoryAsync(
