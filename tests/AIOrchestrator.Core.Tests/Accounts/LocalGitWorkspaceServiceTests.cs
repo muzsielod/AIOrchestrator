@@ -1,3 +1,4 @@
+using System.Text;
 using AIOrchestrator.Application.Accounts;
 using AIOrchestrator.Core.Accounts;
 using AIOrchestrator.Infrastructure.Git;
