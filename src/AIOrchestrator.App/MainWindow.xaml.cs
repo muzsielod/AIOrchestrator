@@ -326,6 +326,12 @@ public sealed partial class MainWindow : Window
 
     private void OnLocalGitWorktreeSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!_loadingLocalGitWorktrees)
+            UpdateLocalGitWorktreeSelectionState();
+    }
+
+    private void UpdateLocalGitWorktreeSelectionState()
+    {
         var selected = LocalGitWorktreeList.SelectedItem as ListViewItem;
         var worktree = selected?.Tag as GitHubDisposableWorktreeInfo;
         RemoveLocalGitWorktreeButton.IsEnabled = worktree is { IsDetached: true, IsDirty: false };
@@ -360,7 +366,7 @@ public sealed partial class MainWindow : Window
         {
             _loadingLocalGitWorktrees = false;
             RefreshLocalGitWorktreesButton.IsEnabled = true;
-            OnLocalGitWorktreeSelectionChanged(this, new SelectionChangedEventArgs());
+            UpdateLocalGitWorktreeSelectionState();
         }
     }
 
