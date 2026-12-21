@@ -176,7 +176,8 @@ public sealed partial class MainWindow : Window
     private void ShowSettingsSection(string section)
     {
         SetupPanel.Visibility = section == "setup" ? Visibility.Visible : Visibility.Collapsed;
-        ProvidersPanel.Visibility = section is "providers" or "local-git" ? Visibility.Visible : Visibility.Collapsed;
+        ProvidersPanel.Visibility = section == "providers" ? Visibility.Visible : Visibility.Collapsed;
+        LocalGitPanel.Visibility = section == "local-git" ? Visibility.Visible : Visibility.Collapsed;
         ApprovalsPanel.Visibility = section == "approvals" ? Visibility.Visible : Visibility.Collapsed;
         WaitsPanel.Visibility = section == "waits" ? Visibility.Visible : Visibility.Collapsed;
         QuotaPanel.Visibility = section == "quotas" ? Visibility.Visible : Visibility.Collapsed;
@@ -201,7 +202,7 @@ public sealed partial class MainWindow : Window
         if (section == "waits") _ = RefreshWaitsAsync();
         if (section == "audit") _ = RefreshAuditAsync();
         if (section == "backup") RefreshBackupPanelState();
-        if (section is "providers" or "local-git")
+        if (section == "providers")
         {
             _ = RefreshCodexStatusAsync();
             _ = RefreshDeepSeekProviderAsync();
@@ -212,6 +213,7 @@ public sealed partial class MainWindow : Window
             _ = RefreshGitHubAppAccountAsync();
             _ = RefreshGoogleCloudBillingAccountAsync();
         }
+        if (section == "local-git") _ = RefreshLocalGitRepositoryStatusAsync();
         if (section == "quotas") _ = RefreshCopilotQuotaAsync();
     }
 
@@ -246,6 +248,108 @@ public sealed partial class MainWindow : Window
         if (settingsItem is not null)
             RootNavigation.SelectedItem = settingsItem;
         ShowSettingsSection(settingsSection);
+    }
+
+    private async void OnChooseLocalGitRepositoryClick(object sender, RoutedEventArgs e)
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        var picker = new FolderPicker
+        {
+            SuggestedStartLocation = PickerLocationId.DocumentsLibrary
+        };
+        picker.FileTypeFilter.Add("*");
+        InitializeWithWindow.Initialize(picker, Win32Interop.GetWindowHandle(this));
+        var selected = await picker.PickSingleFolderAsync();
+        if (selected is null) return;
+
+        ChooseLocalGitRepositoryButton.IsEnabled = false;
+        LocalGitRepositoryStatusText.Text = "Validating the selected folder with Git…";
+        try
+        {
+            var repository = await _runtime.LocalGitWorkspaces.SetSelectedRepositoryAsync(
+                selected.Path, CancellationToken.None);
+            LocalGitRepositoryStatusText.Text =
+                $"Connected · {repository.RepositoryName} · HEAD {repository.HeadCommit[..12]}" +
+                (repository.IsDirty ? " · original checkout has uncommitted changes" : " · original checkout clean");
+            LocalGitRepositoryPathText.Text = repository.RepositoryRoot;
+            ClearLocalGitRepositoryButton.IsEnabled = true;
+            await RefreshAgentWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            LocalGitRepositoryStatusText.Text = "The selected folder is not a usable local Git repository.";
+            ShowError("Could not select local Git repository", exception.Message);
+        }
+        finally
+        {
+            ChooseLocalGitRepositoryButton.IsEnabled = true;
+        }
+    }
+
+    private async void OnClearLocalGitRepositoryClick(object sender, RoutedEventArgs e)
+    {
+        if (_runtime is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Clear local Git selection?",
+            Content = "This removes the saved local repository selection. Existing application-managed worktrees must be removed first. Your original repository files will not be deleted.",
+            PrimaryButtonText = "Clear selection",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        try
+        {
+            await _runtime.LocalGitWorkspaces.ClearSelectedRepositoryAsync(CancellationToken.None);
+            await RefreshLocalGitRepositoryStatusAsync();
+            await RefreshAgentWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not clear local Git selection", exception.Message);
+        }
+    }
+
+    private async void OnRefreshLocalGitRepositoryClick(object sender, RoutedEventArgs e) =>
+        await RefreshLocalGitRepositoryStatusAsync();
+
+    private async Task RefreshLocalGitRepositoryStatusAsync()
+    {
+        if (_runtime is null) return;
+        RefreshLocalGitRepositoryButton.IsEnabled = false;
+        try
+        {
+            var repository = await _runtime.LocalGitWorkspaces.GetSelectedRepositoryAsync(CancellationToken.None);
+            if (repository is null)
+            {
+                LocalGitRepositoryStatusText.Text = "No local Git repository selected.";
+                LocalGitRepositoryPathText.Text = "Choose the root folder of an existing Git working tree.";
+                ClearLocalGitRepositoryButton.IsEnabled = false;
+                return;
+            }
+
+            LocalGitRepositoryStatusText.Text =
+                $"Connected · {repository.RepositoryName} · HEAD {repository.HeadCommit[..12]}" +
+                (repository.IsDirty ? " · original checkout has uncommitted changes" : " · original checkout clean");
+            LocalGitRepositoryPathText.Text = repository.RepositoryRoot;
+            ClearLocalGitRepositoryButton.IsEnabled = true;
+        }
+        catch (Exception exception)
+        {
+            LocalGitRepositoryStatusText.Text = "The saved local Git repository is unavailable or invalid.";
+            LocalGitRepositoryPathText.Text = exception.Message;
+            ClearLocalGitRepositoryButton.IsEnabled = false;
+        }
+        finally
+        {
+            RefreshLocalGitRepositoryButton.IsEnabled = true;
+        }
     }
 
     private async void OnSetupRefreshClick(object sender, RoutedEventArgs e) =>
