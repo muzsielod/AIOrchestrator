@@ -382,6 +382,236 @@
                                 <TextBlock Text="Settings" FontSize="30" FontWeight="SemiBold" />
                                 <TextBlock Text="Manage local and cloud provider connections. Chat inference is local-first; OpenRouter Free-tier cloud inference is optional and requires session consent."
                                            TextWrapping="Wrap" Opacity="0.8" />
+<Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="GitHub App account" FontSize="19"
+                                                   FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect using GitHub's official device authorization flow, then discover installations and explicitly choose a repository. Discovery is read-only and lists only repositories accessible to this user and GitHub App installation."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="GitHub repository access"
+                                                 Message="Remote pull-request creation and single-branch local commit push require separate one-use approvals and fresh GitHub identity validation. Push never force-updates history. Workflow dispatch remains disabled." />
+                                        <HyperlinkButton Content="Create a GitHub App"
+                                                        NavigateUri="https://github.com/settings/apps/new"
+                                                        HorizontalAlignment="Left" />
+                                        <TextBlock Text="Enable Device Flow in the GitHub App settings. Sign-in confirms your GitHub identity only; it does not grant repository access by itself. Install this GitHub App on the target user account or organization and grant Metadata: read for installation repository discovery. Grant Contents: read for repository browsing and local clone. The connected user must also have access to each repository. Pull-request creation requires Pull requests: write; local commit push requires Contents: write. Those write permissions are optional and must be configured and approved separately in GitHub. AI Orchestrator never changes App permissions or installs the App for you."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
+                                        <TextBox x:Name="GitHubAppClientIdBox"
+                                                 PlaceholderText="GitHub App client ID" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectGitHubAppButton"
+                                                    Content="Connect GitHub account"
+                                                    Click="OnGitHubAppConnectClick" />
+                                            <Button x:Name="CancelGitHubAppConnectButton"
+                                                    Content="Cancel authorization"
+                                                    Click="OnGitHubAppConnectCancelClick"
+                                                    IsEnabled="False" />
+                                            <Button x:Name="DisconnectGitHubAppButton"
+                                                    Content="Disconnect"
+                                                    Click="OnGitHubAppDisconnectClick"
+                                                    IsEnabled="False" />
+                                            <Button x:Name="ValidateGitHubAppButton"
+                                                    Content="Validate / refresh now"
+                                                    Click="OnGitHubAppValidateClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <HyperlinkButton x:Name="GitHubDeviceVerificationLink"
+                                                        Content="Open GitHub device verification"
+                                                        Visibility="Collapsed" />
+                                        <TextBlock x:Name="GitHubDeviceCodeText"
+                                                   TextWrapping="Wrap"
+                                                   IsTextSelectionEnabled="True"
+                                                   FontFamily="Consolas" />
+                                        <TextBlock x:Name="GitHubAppConnectionStatus"
+                                                   Text="Not connected"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                                                             <TextBlock Text="Installation discovery" FontSize="17" FontWeight="SemiBold" />
+                                         <Button x:Name="DiscoverGitHubInstallationsButton"
+                                                 Content="Discover installations"
+                                                 Click="OnDiscoverGitHubInstallationsClick"
+                                                 HorizontalAlignment="Left"
+                                                 IsEnabled="False" />
+                                         <ComboBox x:Name="GitHubInstallationPicker"
+                                                   Header="GitHub account / organization installation"
+                                                   PlaceholderText="Discover installations first"
+                                                   SelectionChanged="OnGitHubInstallationSelectionChanged"
+                                                   HorizontalAlignment="Stretch" />
+                                         <Button x:Name="ListGitHubRepositoriesButton"
+                                                 Content="List accessible repositories"
+                                                 Click="OnListGitHubRepositoriesClick"
+                                                 HorizontalAlignment="Left"
+                                                 IsEnabled="False" />
+                                         <ComboBox x:Name="GitHubRepositoryPicker"
+                                                   Header="Repository"
+                                                   PlaceholderText="Choose an installation and list its repositories"
+                                                   HorizontalAlignment="Stretch"
+                                                   SelectionChanged="OnGitHubRepositorySelectionChanged" />
+                                         <Button x:Name="SelectGitHubRepositoryButton"
+                                                 Content="Select repository"
+                                                 Click="OnSelectGitHubRepositoryClick"
+                                                 HorizontalAlignment="Left"
+                                                 IsEnabled="False" />
+                                         <TextBlock x:Name="GitHubRepositoryDiscoveryStatus"
+                                                    Text="No repository selected."
+                                                    TextWrapping="Wrap" Opacity="0.8" />
+                                         <StackPanel Orientation="Horizontal" Spacing="10">
+                                             <Button x:Name="OpenGitHubRepositoryBrowserButton"
+                                                     Content="Open selected repository"
+                                                     Click="OnOpenGitHubRepositoryBrowserClick"
+                                                     IsEnabled="False" />
+                                             <Button x:Name="ClearGitHubRepositorySelectionButton"
+                                                     Content="Clear saved selection"
+                                                     Click="OnClearGitHubRepositorySelectionClick"
+                                                     IsEnabled="False" />
+                                         </StackPanel>
+                                         <TextBlock x:Name="GitHubRepositoryBrowserPath"
+                                                    Text="Repository browser is closed."
+                                                    TextWrapping="Wrap" FontFamily="Consolas" />
+                                         <Button x:Name="GitHubRepositoryBrowserUpButton"
+                                                 Content="Up one directory"
+                                                 Click="OnGitHubRepositoryBrowserUpClick"
+                                                 HorizontalAlignment="Left"
+                                                 IsEnabled="False" />
+                                         <ListView x:Name="GitHubRepositoryContentsList"
+                                                   Height="220"
+                                                   SelectionChanged="OnGitHubRepositoryContentsSelectionChanged"
+                                                   SelectionMode="Single" />
+                                         <TextBlock x:Name="GitHubRepositoryFileStatus"
+                                                    Text="File preview is read-only and limited to UTF-8 text files up to 256 KiB."
+                                                    TextWrapping="Wrap" Opacity="0.8" />
+                                         <ScrollViewer MaxHeight="360"
+                                                       HorizontalScrollBarVisibility="Auto"
+                                                       VerticalScrollBarVisibility="Auto">
+                                             <TextBlock x:Name="GitHubRepositoryFilePreview"
+                                                        TextWrapping="NoWrap"
+                                                        FontFamily="Consolas"
+                                                        IsTextSelectionEnabled="True" />
+                                         </ScrollViewer>
+
+                                          <TextBlock Text="Local Git workspace" FontSize="17" FontWeight="SemiBold" />
+                                          <TextBlock Text="Clone a local snapshot of the selected repository, then create disposable detached worktrees for isolated changes. No files are pushed or committed by this feature."
+                                                     TextWrapping="Wrap" Opacity="0.8" />
+                                          <StackPanel Orientation="Horizontal" Spacing="8">
+                                              <Button x:Name="CloneGitHubRepositoryButton"
+                                                      Content="Clone repository locally"
+                                                      Click="OnCloneGitHubRepositoryClick"
+                                                      IsEnabled="False" />
+                                              <Button x:Name="CancelGitHubLocalCloneButton"
+                                                      Content="Cancel clone"
+                                                      Click="OnCancelGitHubLocalCloneClick"
+                                                      IsEnabled="False" />
+                                              <Button x:Name="CreateGitHubWorktreeButton"
+                                                      Content="Create disposable worktree"
+                                                      Click="OnCreateGitHubWorktreeClick"
+                                                      IsEnabled="False" />
+                                              <Button x:Name="RefreshGitHubWorktreesButton"
+                                                      Content="Refresh worktrees"
+                                                      Click="OnRefreshGitHubWorktreesClick"
+                                                      IsEnabled="False" />
+                                          </StackPanel>
+                                          <TextBlock x:Name="GitHubLocalWorkspaceStatusText"
+                                                     Text="Select a repository to manage its local Git workspace."
+                                                     TextWrapping="Wrap" />
+                                          <ListView x:Name="GitHubLocalWorktreesList"
+                                                    Height="180"
+                                                    SelectionMode="Single"
+                                                    SelectionChanged="OnGitHubLocalWorktreeSelectionChanged" />
+                                          <Button x:Name="RemoveGitHubWorktreeButton"
+                                                  Content="Remove selected clean worktree"
+                                                  Click="OnRemoveGitHubWorktreeClick"
+                                                  HorizontalAlignment="Left"
+                                                  IsEnabled="False" />
+                                          <StackPanel Orientation="Horizontal" Spacing="8">
+                                              <Button x:Name="PreviewGitHubWorktreeDiffButton"
+                                                      Content="Preview local diff"
+                                                      Click="OnPreviewGitHubWorktreeDiffClick"
+                                                      IsEnabled="False" />
+                                              <Button x:Name="RunGitHubWorktreeTestsButton"
+                                                      Content="Run tests"
+                                                      Click="OnRunGitHubWorktreeTestsClick"
+                                                      IsEnabled="False" />
+                                              <Button x:Name="CancelGitHubWorktreeTestsButton"
+                                                      Content="Cancel tests"
+                                                      Click="OnCancelGitHubWorktreeTestsClick"
+                                                      IsEnabled="False" />
+                                          </StackPanel>
+                                          <TextBlock x:Name="GitHubWorktreeReviewStatusText"
+                                                     Text="Select a detached worktree to inspect changes or run its tests."
+                                                     TextWrapping="Wrap" />
+                                          <ScrollViewer MaxHeight="360"
+                                                        HorizontalScrollBarVisibility="Auto"
+                                                        VerticalScrollBarVisibility="Auto">
+                                              <TextBlock x:Name="GitHubWorktreeDiffPreviewText"
+                                                         FontFamily="Consolas"
+                                                         TextWrapping="NoWrap"
+                                                         IsTextSelectionEnabled="True" />
+                                          </ScrollViewer>
+                                          <TextBlock Text="Test output" FontWeight="SemiBold" />
+                                          <ScrollViewer MaxHeight="260"
+                                                        HorizontalScrollBarVisibility="Auto"
+                                                        VerticalScrollBarVisibility="Auto">
+                                              <TextBlock x:Name="GitHubWorktreeTestOutputText"
+                                                         FontFamily="Consolas"
+                                                         TextWrapping="NoWrap"
+                                                         IsTextSelectionEnabled="True" />
+                                          </ScrollViewer>
+                                          <TextBlock Text="Read-only coding context" FontSize="17" FontWeight="SemiBold" />
+                                          <TextBlock Text="Enter only the relative file paths you want to share with the local collaborative roles, one per line. The app reads no other files. Sensitive paths, binary files, reparse points, and oversized content are excluded. Contents stay in this session's shared-context box and are sent only when you run the local FreeOnly roles."
+                                                     TextWrapping="Wrap" Opacity="0.8" />
+                                          <TextBox x:Name="GitHubWorktreeContextPathsBox"
+                                                   Header="Explicit worktree file paths (maximum 8)"
+                                                   AcceptsReturn="True" TextWrapping="Wrap"
+                                                   MinHeight="64" MaxHeight="120"
+                                                   PlaceholderText="src/Feature.cs&#x0a;tests/FeatureTests.cs" />
+                                          <Button x:Name="LoadGitHubWorktreeContextButton"
+                                                  Content="Load selected files into shared context"
+                                                  Click="OnLoadGitHubWorktreeContextClick"
+                                                  HorizontalAlignment="Left"
+                                                  IsEnabled="False" />
+                                          <TextBlock x:Name="GitHubWorktreeContextStatusText"
+                                                     Text="Select a detached worktree to load explicit file context."
+                                                     TextWrapping="Wrap" Opacity="0.8" />
+                                          <TextBlock Text="Approval-controlled pull request" FontSize="17" FontWeight="SemiBold" />
+                                          <TextBlock Text="The source branch must already exist on GitHub. Preparing the request does not write remotely. Approving it in the Approval center sends one POST to GitHub to create the pull request. Approval expires after 15 minutes and is consumed before the single attempt." TextWrapping="Wrap" Opacity="0.8" />
+                                          <TextBox x:Name="GitHubPullRequestHeadBox"
+                                                   Header="Source branch (already pushed)"
+                                                   PlaceholderText="feature/my-change" />
+                                          <TextBox x:Name="GitHubPullRequestBaseBox"
+                                                   Header="Base branch"
+                                                   PlaceholderText="Defaults to the selected repository's default branch" />
+                                          <TextBox x:Name="GitHubPullRequestTitleBox"
+                                                   Header="Pull request title"
+                                                   PlaceholderText="Describe the proposed change" />
+                                          <Button x:Name="PrepareGitHubPullRequestButton"
+                                                  Content="Request approval to create pull request"
+                                                  Click="OnPrepareGitHubPullRequestClick"
+                                                  HorizontalAlignment="Left"
+                                                  IsEnabled="False" />
+                                          <TextBlock x:Name="GitHubPullRequestStatusText"
+                                                     Text="Select a connected GitHub repository to prepare a pull request."
+                                                     TextWrapping="Wrap" />
+                                          <TextBlock Text="Approval-controlled local commit push" FontSize="17" FontWeight="SemiBold" />
+                                          <TextBlock Text="Pushes only the existing HEAD commit from the selected clean detached worktree to one named GitHub branch. The approval records the commit SHA and current remote branch SHA. No force push, branch deletion, tags, or workflow dispatch." TextWrapping="Wrap" Opacity="0.8" />
+                                          <TextBox x:Name="GitHubPushBranchBox"
+                                                   Header="Remote branch to update"
+                                                   PlaceholderText="Defaults to the selected repository's default branch" />
+                                          <Button x:Name="PrepareGitHubPushButton"
+                                                  Content="Request approval to push selected commit"
+                                                  Click="OnPrepareGitHubPushClick"
+                                                  HorizontalAlignment="Left"
+                                                  IsEnabled="False" />
+                                          <TextBlock x:Name="GitHubPushStatusText"
+                                                     Text="Select a clean detached worktree and a remote branch to prepare a push approval."
+                                                     TextWrapping="Wrap" />
+                                          <TextBlock Text="Approval-controlled Actions workflow dispatch" FontSize="17" FontWeight="SemiBold" />
+                                          <TextBlock Text="Dispatches one workflow file on one branch or tag after exact one-use approval. No workflow inputs are sent or stored. This can start GitHub-hosted jobs, consume Actions minutes, and invoke paid external services; the app cannot verify quotas or spending limits." TextWrapping="Wrap" Opacity="0.8" />
+                                          <TextBox x:Name="GitHubWorkflowFileBox" Header="Workflow file" PlaceholderText=".github/workflows/ci.yml" />
+                                          <TextBox x:Name="GitHubWorkflowRefBox" Header="Branch or tag" PlaceholderText="main" />
+                                          <Button x:Name="PrepareGitHubWorkflowDispatchButton" Content="Request approval to dispatch workflow" Click="OnPrepareGitHubWorkflowDispatchClick" HorizontalAlignment="Left" IsEnabled="False" />
+                                          <TextBlock x:Name="GitHubWorkflowDispatchStatusText" Text="Select a connected GitHub repository to prepare a workflow dispatch approval." TextWrapping="Wrap" />
+</StackPanel>
+                                </Border>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
@@ -629,236 +859,7 @@
                                                    TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                                     </StackPanel>
                                 </Border>
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="20">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="GitHub App account" FontSize="19"
-                                                   FontWeight="SemiBold" />
-                                        <TextBlock Text="Connect using GitHub's official device authorization flow, then discover installations and explicitly choose a repository. Discovery is read-only and lists only repositories accessible to this user and GitHub App installation."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                                 Title="GitHub repository access"
-                                                 Message="Remote pull-request creation and single-branch local commit push require separate one-use approvals and fresh GitHub identity validation. Push never force-updates history. Workflow dispatch remains disabled." />
-                                        <HyperlinkButton Content="Create a GitHub App"
-                                                        NavigateUri="https://github.com/settings/apps/new"
-                                                        HorizontalAlignment="Left" />
-                                        <TextBlock Text="Enable Device Flow in the GitHub App settings. Sign-in confirms your GitHub identity only; it does not grant repository access by itself. Install this GitHub App on the target user account or organization and grant Metadata: read for installation repository discovery. Grant Contents: read for repository browsing and local clone. The connected user must also have access to each repository. Pull-request creation requires Pull requests: write; local commit push requires Contents: write. Those write permissions are optional and must be configured and approved separately in GitHub. AI Orchestrator never changes App permissions or installs the App for you."
-                                                   TextWrapping="Wrap" Opacity="0.75" />
-                                        <TextBox x:Name="GitHubAppClientIdBox"
-                                                 PlaceholderText="GitHub App client ID" />
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <Button x:Name="ConnectGitHubAppButton"
-                                                    Content="Connect GitHub account"
-                                                    Click="OnGitHubAppConnectClick" />
-                                            <Button x:Name="CancelGitHubAppConnectButton"
-                                                    Content="Cancel authorization"
-                                                    Click="OnGitHubAppConnectCancelClick"
-                                                    IsEnabled="False" />
-                                            <Button x:Name="DisconnectGitHubAppButton"
-                                                    Content="Disconnect"
-                                                    Click="OnGitHubAppDisconnectClick"
-                                                    IsEnabled="False" />
-                                            <Button x:Name="ValidateGitHubAppButton"
-                                                    Content="Validate / refresh now"
-                                                    Click="OnGitHubAppValidateClick"
-                                                    IsEnabled="False" />
-                                        </StackPanel>
-                                        <HyperlinkButton x:Name="GitHubDeviceVerificationLink"
-                                                        Content="Open GitHub device verification"
-                                                        Visibility="Collapsed" />
-                                        <TextBlock x:Name="GitHubDeviceCodeText"
-                                                   TextWrapping="Wrap"
-                                                   IsTextSelectionEnabled="True"
-                                                   FontFamily="Consolas" />
-                                        <TextBlock x:Name="GitHubAppConnectionStatus"
-                                                   Text="Not connected"
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                                                             <TextBlock Text="Installation discovery" FontSize="17" FontWeight="SemiBold" />
-                                         <Button x:Name="DiscoverGitHubInstallationsButton"
-                                                 Content="Discover installations"
-                                                 Click="OnDiscoverGitHubInstallationsClick"
-                                                 HorizontalAlignment="Left"
-                                                 IsEnabled="False" />
-                                         <ComboBox x:Name="GitHubInstallationPicker"
-                                                   Header="GitHub account / organization installation"
-                                                   PlaceholderText="Discover installations first"
-                                                   SelectionChanged="OnGitHubInstallationSelectionChanged"
-                                                   HorizontalAlignment="Stretch" />
-                                         <Button x:Name="ListGitHubRepositoriesButton"
-                                                 Content="List accessible repositories"
-                                                 Click="OnListGitHubRepositoriesClick"
-                                                 HorizontalAlignment="Left"
-                                                 IsEnabled="False" />
-                                         <ComboBox x:Name="GitHubRepositoryPicker"
-                                                   Header="Repository"
-                                                   PlaceholderText="Choose an installation and list its repositories"
-                                                   HorizontalAlignment="Stretch"
-                                                   SelectionChanged="OnGitHubRepositorySelectionChanged" />
-                                         <Button x:Name="SelectGitHubRepositoryButton"
-                                                 Content="Select repository"
-                                                 Click="OnSelectGitHubRepositoryClick"
-                                                 HorizontalAlignment="Left"
-                                                 IsEnabled="False" />
-                                         <TextBlock x:Name="GitHubRepositoryDiscoveryStatus"
-                                                    Text="No repository selected."
-                                                    TextWrapping="Wrap" Opacity="0.8" />
-                                         <StackPanel Orientation="Horizontal" Spacing="10">
-                                             <Button x:Name="OpenGitHubRepositoryBrowserButton"
-                                                     Content="Open selected repository"
-                                                     Click="OnOpenGitHubRepositoryBrowserClick"
-                                                     IsEnabled="False" />
-                                             <Button x:Name="ClearGitHubRepositorySelectionButton"
-                                                     Content="Clear saved selection"
-                                                     Click="OnClearGitHubRepositorySelectionClick"
-                                                     IsEnabled="False" />
-                                         </StackPanel>
-                                         <TextBlock x:Name="GitHubRepositoryBrowserPath"
-                                                    Text="Repository browser is closed."
-                                                    TextWrapping="Wrap" FontFamily="Consolas" />
-                                         <Button x:Name="GitHubRepositoryBrowserUpButton"
-                                                 Content="Up one directory"
-                                                 Click="OnGitHubRepositoryBrowserUpClick"
-                                                 HorizontalAlignment="Left"
-                                                 IsEnabled="False" />
-                                         <ListView x:Name="GitHubRepositoryContentsList"
-                                                   Height="220"
-                                                   SelectionChanged="OnGitHubRepositoryContentsSelectionChanged"
-                                                   SelectionMode="Single" />
-                                         <TextBlock x:Name="GitHubRepositoryFileStatus"
-                                                    Text="File preview is read-only and limited to UTF-8 text files up to 256 KiB."
-                                                    TextWrapping="Wrap" Opacity="0.8" />
-                                         <ScrollViewer MaxHeight="360"
-                                                       HorizontalScrollBarVisibility="Auto"
-                                                       VerticalScrollBarVisibility="Auto">
-                                             <TextBlock x:Name="GitHubRepositoryFilePreview"
-                                                        TextWrapping="NoWrap"
-                                                        FontFamily="Consolas"
-                                                        IsTextSelectionEnabled="True" />
-                                         </ScrollViewer>
-
-                                          <TextBlock Text="Local Git workspace" FontSize="17" FontWeight="SemiBold" />
-                                          <TextBlock Text="Clone a local snapshot of the selected repository, then create disposable detached worktrees for isolated changes. No files are pushed or committed by this feature."
-                                                     TextWrapping="Wrap" Opacity="0.8" />
-                                          <StackPanel Orientation="Horizontal" Spacing="8">
-                                              <Button x:Name="CloneGitHubRepositoryButton"
-                                                      Content="Clone repository locally"
-                                                      Click="OnCloneGitHubRepositoryClick"
-                                                      IsEnabled="False" />
-                                              <Button x:Name="CancelGitHubLocalCloneButton"
-                                                      Content="Cancel clone"
-                                                      Click="OnCancelGitHubLocalCloneClick"
-                                                      IsEnabled="False" />
-                                              <Button x:Name="CreateGitHubWorktreeButton"
-                                                      Content="Create disposable worktree"
-                                                      Click="OnCreateGitHubWorktreeClick"
-                                                      IsEnabled="False" />
-                                              <Button x:Name="RefreshGitHubWorktreesButton"
-                                                      Content="Refresh worktrees"
-                                                      Click="OnRefreshGitHubWorktreesClick"
-                                                      IsEnabled="False" />
-                                          </StackPanel>
-                                          <TextBlock x:Name="GitHubLocalWorkspaceStatusText"
-                                                     Text="Select a repository to manage its local Git workspace."
-                                                     TextWrapping="Wrap" />
-                                          <ListView x:Name="GitHubLocalWorktreesList"
-                                                    Height="180"
-                                                    SelectionMode="Single"
-                                                    SelectionChanged="OnGitHubLocalWorktreeSelectionChanged" />
-                                          <Button x:Name="RemoveGitHubWorktreeButton"
-                                                  Content="Remove selected clean worktree"
-                                                  Click="OnRemoveGitHubWorktreeClick"
-                                                  HorizontalAlignment="Left"
-                                                  IsEnabled="False" />
-                                          <StackPanel Orientation="Horizontal" Spacing="8">
-                                              <Button x:Name="PreviewGitHubWorktreeDiffButton"
-                                                      Content="Preview local diff"
-                                                      Click="OnPreviewGitHubWorktreeDiffClick"
-                                                      IsEnabled="False" />
-                                              <Button x:Name="RunGitHubWorktreeTestsButton"
-                                                      Content="Run tests"
-                                                      Click="OnRunGitHubWorktreeTestsClick"
-                                                      IsEnabled="False" />
-                                              <Button x:Name="CancelGitHubWorktreeTestsButton"
-                                                      Content="Cancel tests"
-                                                      Click="OnCancelGitHubWorktreeTestsClick"
-                                                      IsEnabled="False" />
-                                          </StackPanel>
-                                          <TextBlock x:Name="GitHubWorktreeReviewStatusText"
-                                                     Text="Select a detached worktree to inspect changes or run its tests."
-                                                     TextWrapping="Wrap" />
-                                          <ScrollViewer MaxHeight="360"
-                                                        HorizontalScrollBarVisibility="Auto"
-                                                        VerticalScrollBarVisibility="Auto">
-                                              <TextBlock x:Name="GitHubWorktreeDiffPreviewText"
-                                                         FontFamily="Consolas"
-                                                         TextWrapping="NoWrap"
-                                                         IsTextSelectionEnabled="True" />
-                                          </ScrollViewer>
-                                          <TextBlock Text="Test output" FontWeight="SemiBold" />
-                                          <ScrollViewer MaxHeight="260"
-                                                        HorizontalScrollBarVisibility="Auto"
-                                                        VerticalScrollBarVisibility="Auto">
-                                              <TextBlock x:Name="GitHubWorktreeTestOutputText"
-                                                         FontFamily="Consolas"
-                                                         TextWrapping="NoWrap"
-                                                         IsTextSelectionEnabled="True" />
-                                          </ScrollViewer>
-                                          <TextBlock Text="Read-only coding context" FontSize="17" FontWeight="SemiBold" />
-                                          <TextBlock Text="Enter only the relative file paths you want to share with the local collaborative roles, one per line. The app reads no other files. Sensitive paths, binary files, reparse points, and oversized content are excluded. Contents stay in this session's shared-context box and are sent only when you run the local FreeOnly roles."
-                                                     TextWrapping="Wrap" Opacity="0.8" />
-                                          <TextBox x:Name="GitHubWorktreeContextPathsBox"
-                                                   Header="Explicit worktree file paths (maximum 8)"
-                                                   AcceptsReturn="True" TextWrapping="Wrap"
-                                                   MinHeight="64" MaxHeight="120"
-                                                   PlaceholderText="src/Feature.cs&#x0a;tests/FeatureTests.cs" />
-                                          <Button x:Name="LoadGitHubWorktreeContextButton"
-                                                  Content="Load selected files into shared context"
-                                                  Click="OnLoadGitHubWorktreeContextClick"
-                                                  HorizontalAlignment="Left"
-                                                  IsEnabled="False" />
-                                          <TextBlock x:Name="GitHubWorktreeContextStatusText"
-                                                     Text="Select a detached worktree to load explicit file context."
-                                                     TextWrapping="Wrap" Opacity="0.8" />
-                                          <TextBlock Text="Approval-controlled pull request" FontSize="17" FontWeight="SemiBold" />
-                                          <TextBlock Text="The source branch must already exist on GitHub. Preparing the request does not write remotely. Approving it in the Approval center sends one POST to GitHub to create the pull request. Approval expires after 15 minutes and is consumed before the single attempt." TextWrapping="Wrap" Opacity="0.8" />
-                                          <TextBox x:Name="GitHubPullRequestHeadBox"
-                                                   Header="Source branch (already pushed)"
-                                                   PlaceholderText="feature/my-change" />
-                                          <TextBox x:Name="GitHubPullRequestBaseBox"
-                                                   Header="Base branch"
-                                                   PlaceholderText="Defaults to the selected repository's default branch" />
-                                          <TextBox x:Name="GitHubPullRequestTitleBox"
-                                                   Header="Pull request title"
-                                                   PlaceholderText="Describe the proposed change" />
-                                          <Button x:Name="PrepareGitHubPullRequestButton"
-                                                  Content="Request approval to create pull request"
-                                                  Click="OnPrepareGitHubPullRequestClick"
-                                                  HorizontalAlignment="Left"
-                                                  IsEnabled="False" />
-                                          <TextBlock x:Name="GitHubPullRequestStatusText"
-                                                     Text="Select a connected GitHub repository to prepare a pull request."
-                                                     TextWrapping="Wrap" />
-                                          <TextBlock Text="Approval-controlled local commit push" FontSize="17" FontWeight="SemiBold" />
-                                          <TextBlock Text="Pushes only the existing HEAD commit from the selected clean detached worktree to one named GitHub branch. The approval records the commit SHA and current remote branch SHA. No force push, branch deletion, tags, or workflow dispatch." TextWrapping="Wrap" Opacity="0.8" />
-                                          <TextBox x:Name="GitHubPushBranchBox"
-                                                   Header="Remote branch to update"
-                                                   PlaceholderText="Defaults to the selected repository's default branch" />
-                                          <Button x:Name="PrepareGitHubPushButton"
-                                                  Content="Request approval to push selected commit"
-                                                  Click="OnPrepareGitHubPushClick"
-                                                  HorizontalAlignment="Left"
-                                                  IsEnabled="False" />
-                                          <TextBlock x:Name="GitHubPushStatusText"
-                                                     Text="Select a clean detached worktree and a remote branch to prepare a push approval."
-                                                     TextWrapping="Wrap" />
-                                          <TextBlock Text="Approval-controlled Actions workflow dispatch" FontSize="17" FontWeight="SemiBold" />
-                                          <TextBlock Text="Dispatches one workflow file on one branch or tag after exact one-use approval. No workflow inputs are sent or stored. This can start GitHub-hosted jobs, consume Actions minutes, and invoke paid external services; the app cannot verify quotas or spending limits." TextWrapping="Wrap" Opacity="0.8" />
-                                          <TextBox x:Name="GitHubWorkflowFileBox" Header="Workflow file" PlaceholderText=".github/workflows/ci.yml" />
-                                          <TextBox x:Name="GitHubWorkflowRefBox" Header="Branch or tag" PlaceholderText="main" />
-                                          <Button x:Name="PrepareGitHubWorkflowDispatchButton" Content="Request approval to dispatch workflow" Click="OnPrepareGitHubWorkflowDispatchClick" HorizontalAlignment="Left" IsEnabled="False" />
-                                          <TextBlock x:Name="GitHubWorkflowDispatchStatusText" Text="Select a connected GitHub repository to prepare a workflow dispatch approval." TextWrapping="Wrap" />
-</StackPanel>
-                                </Border>
+                                
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
