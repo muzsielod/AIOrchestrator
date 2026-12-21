@@ -239,10 +239,18 @@ public sealed class LocalGitWorkspaceServiceTests
             var args = arguments.ToArray();
             Calls.Add(new GitInvocation(cwd, args, accessToken));
 
-            if (_repositories.Contains(cwd))
+            var repositoryRoot = _repositories.FirstOrDefault(repository =>
+                string.Equals(repository, cwd, OperatingSystem.IsWindows()
+                    ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) ||
+                cwd.StartsWith(repository.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+            if (repositoryRoot is not null)
             {
                 if (args.SequenceEqual(new[] { "rev-parse", "--show-toplevel" }))
-                    return Result(cwd + Environment.NewLine);
+                    return Result(repositoryRoot + Environment.NewLine);
+                if (!string.Equals(repositoryRoot, cwd, OperatingSystem.IsWindows()
+                        ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    throw new InvalidOperationException("Unexpected Git command from repository subdirectory: " + string.Join(" ", args));
                 if (args.SequenceEqual(new[] { "rev-parse", "--is-inside-work-tree" }))
                     return Result("true" + Environment.NewLine);
                 if (args.SequenceEqual(new[] { "rev-parse", "HEAD" }))
