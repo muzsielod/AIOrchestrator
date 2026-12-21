@@ -295,6 +295,10 @@ public sealed class LocalGitWorkspaceServiceTests
                 }
             }
 
+            if (_worktrees.Contains(cwd) &&
+                args.SequenceEqual(new[] { "rev-parse", "--show-toplevel" }))
+                return Result(cwd + Environment.NewLine);
+
             if (args.Length >= 3 && args[0] == "-C")
             {
                 var path = Path.GetFullPath(args[1]);
