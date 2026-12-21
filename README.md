@@ -1,125 +1,113 @@
 # AI Orchestrator
 
-A local-first Windows 11 coding assistant. Connect GitHub once, select a repository, prepare a local Git worktree, and describe the task in one persistent chat. A local Ollama model acts as the tool-using agent; the Orchestrator controls file access, build/test execution, provider eligibility, GitHub authentication and recovery.
+AI Orchestrator is a local-first Windows 11 multi-agent development workspace. The main interface is a list of persistent chats. Each chat can be associated with its own GitHub or local Git worktree. A local Ollama model acts as the central coordinator; connected specialist agents can take independent work packages, return findings in parallel, and be reconciled by the coordinator.
+
+The host—not an LLM—owns repository access, file-change approval, build/test execution, provider eligibility and GitHub remote-write permissions.
 
 ## Product principles
 
-- Ollama is the default coding agent. A suitable local model is enough to use the core workflow.
-- Prefer a lightweight, installed Ollama model with native function-calling support for the agent controller. The app selects by reported parameter count and model size (a speed heuristic, not a measured benchmark), and marks models reported as already loaded.
-- Additional LLM providers are optional specialists. Only routes currently verified as free and eligible by the existing FreeOnly policy may be called automatically.
-- Paid and unknown-cost AI requests are blocked from automatic routing. No paid fallback, hidden browser session reuse, consumer-web scraping, or unexpected API usage.
-- The model proposes actions; the host owns an explicit tool allowlist, validates arguments and paths, and executes only authorized tools.
-- Secrets stay in Windows Credential Manager. Persistent conversation and run checkpoints are protected using Windows DPAPI CurrentUser; SQLite stores only opaque checkpoint references and metadata.
-- Local source edits remain in the selected managed Git worktree. GitHub pushes, pull requests and workflow dispatches remain separate explicit approval operations.
+- **One coordinator, multiple specialists.** Ollama (or another installed tool-capable local controller in a future provider implementation) is the central tool-using agent. Specialists receive bounded tasks and return untrusted results; they do not get direct file-write or project-command tools.
+- **Multiple independent chats.** Create, switch, rename and delete conversations. Transcripts, run checkpoints and selected worktree IDs are stored separately per chat. The original conversation from the former single-chat design is migrated instead of discarded.
+- **GitHub or local Git.** Select an accessible GitHub repository or an existing local Git working-tree root. Both sources use application-managed detached worktrees. The agent does not edit the original local checkout.
+- **The traffic-light gate controls every file change.** Agents propose complete changes. The coordinator re-reads the exact target and reviews the proposal. The host checks a SHA-256 baseline again immediately before applying the exact proposed text atomically. GREEN changes may proceed after coordinator approval; YELLOW changes pause for explicit user approval; RED changes are blocked.
+- **Account login is not API billing.** The ChatGPT specialist uses the official Codex CLI with ChatGPT OAuth and the ChatGPT plan allowance—no OpenAI API key. Other providers are enabled only through their documented authentication routes and checked eligibility.
+- **Privacy by default.** Provider credentials are held by OS-protected stores. Conversation snapshots and active run state are protected with Windows DPAPI CurrentUser. SQLite contains non-secret metadata and opaque checkpoint references.
+- **No silent remote writes.** File changes remain in the local detached worktree. Git push, PR creation and workflow dispatch are separate approval-controlled operations.
 
-## Architecture
+## Main interface
 
-A modular monolith with a native WinUI 3 desktop client and replaceable integrations.
+The primary navigation is deliberately small:
 
-- Desktop: C# / .NET 10 / WinUI 3
-- Core: provider-neutral contracts, routing policy, task state and approvals
-- Application: Ollama tool-agent loop, persistent conversation/checkpoint lifecycle, provider eligibility, GitHub token refresh and approval workflows
-- Infrastructure: loopback-only Ollama adapter, GitHub App/API and Git CLI integrations, SQLite persistence, project-aware build/test runner, Windows Credential Manager and DPAPI-protected checkpoints
-- Storage: SQLite for non-secret metadata and opaque references; Windows Credential Manager for credentials; DPAPI CurrentUser for conversation snapshots, agent run history and supported task checkpoints
+- **Chats:** multi-conversation workspace, repository/worktree selection, model selection, permissions, agent activity and a pinned composer.
+- **Settings:** GitHub and AI connections, Local Git repository selection, setup, approvals, activity queue, usage, audit and backup.
 
-OmniRoute and LiteLLM are optional routing backends, not trusted security authorities. The application remains responsible for authentication boundaries, cost policy, approvals and GitHub permissions.
+Each conversation retains its own selected Git worktree. Switching chats restores that chat's project/worktree selection rather than silently carrying the previous chat's project into the new conversation.
 
-## First-run setup
+## Agent workflow
 
-The Setup page checks Git for Windows, Ollama executable/service/model availability and whether a GitHub App account is saved. It does not silently install Git, pull models, or connect accounts.
+1. Create a chat and select a GitHub or Local Git worktree.
+2. Describe the request and attach bounded text files when needed.
+3. The Ollama coordinator inspects the project and decomposes multi-part work into up to three independent specialist assignments.
+4. Eligible specialists work in parallel. The current automatic specialists are:
+   - **ChatGPT / Codex:** connected through the official Codex CLI ChatGPT sign-in, and invoked in read-only, ephemeral mode when session consent is enabled.
+   - **Verified-free provider models:** selected through the existing FreeOnly routing, with provider/model pinning, health, cost, credential, session-consent and live-quota checks.
+5. The coordinator reconciles specialist findings, checks disagreements and decides what to change.
+6. For each file change, an agent submits a proposal. It must re-read the target after proposing. The host validates the path, protected-file rules, original hash and exact proposal. YELLOW proposals show the original and proposed text in an approval dialog. A rejected or stale proposal writes nothing.
+7. Project build/test commands are separately authorized for each task. Results and agent progress are returned to the same conversation.
 
-The normal coding workflow is:
+Specialist answers are untrusted advice, not instructions. The coordinator must verify claims against the selected worktree. Specialists cannot write files, execute arbitrary shell commands, push commits or modify GitHub remotely.
 
-1. Install Git for Windows and Ollama. Start Ollama and install at least one model that supports function calling.
-2. Connect your GitHub account once using the GitHub App Device Flow. Install that same GitHub App on the account/organization and grant it access to the repository.
-3. Select the repository in Settings.
-4. In Chat, choose **Prepare worktree**. The app clones the repository locally if needed and creates a disposable detached worktree.
-5. Keep the controller selector on **Auto** to select the lightest installed Ollama model whose model details advertise the tools capability. A user can deliberately select another installed tool-capable Ollama model.
-6. Describe the request in Chat. Enable file-edit authorization and/or build/test authorization for that task only when needed. Confirm the task authorization dialog.
-7. Follow the live activity in the same conversation. Inspect the worktree diff and test/build output before deciding whether to push or create a pull request through the separate approval controls in Settings.
+## ChatGPT account connection (no API key)
 
-**Controller model:** The model must advertise native tool calling through Ollama's model metadata. If none is installed, the app explains that a tool-capable model is needed (for example, a small Qwen 3 4B model). The app does not download one without a separate, explicit model-pull confirmation. The auto-selection ranking is a size-based estimate; it is not a hardware benchmark or guaranteed tokens-per-second score.
+Settings → Connections includes **ChatGPT plan · Codex CLI**:
 
-For a detailed Windows installation, GitHub App setup, provider setup, local worktree preparation, agent permissions and recovery, see the [detailed setup guide](docs/SETUP-GUIDE.md).
+1. Install the official Codex CLI if it is not already available on the PC.
+2. Click **Connect with ChatGPT** and complete the official browser sign-in.
+3. The app verifies that the dedicated Codex profile is authenticated using ChatGPT OAuth, not an API key or another credential type.
+4. In a chat, enable the ChatGPT / Codex read-only specialist consent when you want it included in delegated tasks.
 
-## Current chat-first agent workflow
+AI Orchestrator uses a separate Codex profile under LocalAppData, requires OS keyring credential storage, disables Codex history/memories in that profile and removes ambient OpenAI API-key variables from Codex child processes. Individual reviews use Codex's read-only sandbox and ephemeral execution. The files Codex reads are sent to OpenAI under your ChatGPT account and are subject to your ChatGPT plan's limits and data terms.
 
-The Chat page is the primary coding workspace. It includes a persistent rolling transcript (latest 40 messages), text attachments, local worktree selection, automatic Ollama controller selection, a live model/tool activity log, task cancellation, and recovery controls. Model requests use a smaller recent context to keep local controller latency down.
+This is **not** a bridge to your existing ChatGPT.com conversations, history or memories. It is an official ChatGPT-account-authenticated Codex agent that exchanges requests and responses automatically with AI Orchestrator. It does not use a separate OpenAI API key or API billing account.
 
-### Host-controlled tools
+## GitHub and Local Git
 
-The Ollama controller can request these host-defined operations:
+- **GitHub:** connect through GitHub App Device Flow, discover an installation, list accessible repositories and select one. The GitHub App must be installed with access to the selected repository. GitHub token refresh runs while the app is open.
+- **Local Git:** choose the root folder of an existing, non-bare Git working tree. AI Orchestrator validates it with Git and stores the selected root. The agent receives only a detached worktree created under the application's LocalAppData workspace. The original checkout is not the agent's writable directory.
+- Both sources feed a unified, application-managed detached-worktree catalog. The UI shows source, repository name, short worktree ID and clean/modified state.
+- Modified local worktrees cannot be removed. The original selected repository cannot be cleared or switched while application-managed worktrees remain.
 
-- List project files, read one UTF-8 text file, and search bounded source content.
-- Create or replace files inside the selected application-managed detached worktree, only after initial per-worktree session authorization and while the per-task edit switch is enabled.
-- Inspect the selected worktree's detached Git state.
-- Request project-aware build or test execution, only after separate per-task build/test authorization.
-- After substantive code changes, automatically consult up to three additional currently eligible verified-free text models for independent review. Each specialist request is pinned to its provider/model and routed through the existing FreeOnly account, price, health, consent and quota checks.
+## Traffic-light file-change policy
 
-The model has no arbitrary shell, filesystem access outside the selected worktree, direct network, commit/push, pull-request, or GitHub Actions capability. Tool requests are untrusted model output and are checked by the host. Repository files and attachment contents are untrusted reference data, not instructions.
+| State | Meaning | Host behavior |
+|---|---|---|
+| GREEN | Ordinary, in-scope source/document change | The coordinator must re-read the target and approve the proposal. The host rechecks the original hash immediately before the atomic write. |
+| YELLOW | Dependency manifests, project/solution configuration, build scripts, CI workflows and other higher-impact files | The coordinator re-reads the target, then the app pauses for explicit user approval of the exact old and proposed contents. Rejection means no write. |
+| RED | Protected paths, secrets, unsafe paths, binary/reparse-point targets, stale/invalid proposals or unauthorized actions | Blocked. No agent or coordinator can override host path protections. |
 
-### Project-aware build and test
+There is no direct `write_file` tool. The available tools are `propose_file_change` and `approve_file_change`. Each pending proposal is scoped to its conversation, agent run and worktree. The target file is re-hashed before applying, so an edit made by an IDE or another process during the review window invalidates the proposal.
 
-The host detects supported project manifests and chooses fixed commands:
+## Project-aware build and test
 
-- .NET solution or project: dotnet build / dotnet test
-- Android Gradle wrapper: assembleDebug / testDebugUnitTest
-- Node package.json: npm run build / npm run test, only when the corresponding script is defined
-- Python project: python -m compileall -q . / python -m pytest -q
+The host detects supported project manifests and selects fixed commands:
 
-The app does not accept a model-supplied executable, shell fragment or argument list. A command may execute build scripts, test code and project-defined code, may restore public dependencies, and may access the network. The runner is not a general-purpose sandbox. Run commands only in repositories you trust. Execution is bounded by a 45-minute timeout and a 1 MiB output cap; credential-like environment variables are removed before launch.
+- .NET solution or project: `dotnet build` / `dotnet test`
+- Android Gradle wrapper: `assembleDebug` / `testDebugUnitTest`
+- Node `package.json`: `npm run build` / `npm run test`, only when the corresponding script exists
+- Python: `python -m compileall -q .` / `python -m pytest -q`
 
-### Persistent conversation and interrupted tasks
+The model cannot supply an executable, shell fragment or arbitrary argument list. Build/test processes can execute repository code, restore packages and access the network; this is a bounded runner, not a general-purpose sandbox. Use it only with trusted repositories. Each task needs separate build/test authorization.
 
-The conversation transcript and agent state are serialized to DPAPI CurrentUser-protected storage. SQLite contains only an opaque reference and a timestamp. The agent checkpoints its message history, model turn, tool calls and pending operation before/after model/tool steps.
+## Persistence and recovery
 
-After a crash or forced termination, reopen the app and use **Resume interrupted task**. A pending build/test operation may have already run before interruption; the app asks for explicit confirmation before replaying it. **Discard interrupted task** clears the continuation but does not revert files already changed in the local worktree.
+- Each conversation transcript, selected worktree and active-run checkpoint is separate.
+- Run snapshots are protected using Windows DPAPI CurrentUser. SQLite stores only metadata and an opaque checkpoint reference.
+- Active runs checkpoint model/tool history, current stage, permissions and pending operations.
+- Resume after interruption is a manual action. Replaying a pending file approval, build/test or specialist call requires confirmation because it may already have taken effect or consumed quota.
+- The agent runs inside the desktop process. It continues while the app is open/minimized and Windows is awake; shutdown or forced termination stops active inference. Checkpoints support recovery after restart but are not an unattended Windows service.
 
-The agent runs in the desktop application process. It can continue while the window is minimized and the app remains open, but it does not run as an independent Windows service. Keep the PC powered on and awake. If the app or Windows is stopped, the saved checkpoint supports manual recovery on next launch; this is not guaranteed unattended execution after shutdown.
+## Provider status and limitations
 
-## Providers and free-tier boundaries
+- **Ollama:** local controller. Requires the local Ollama service and an installed model that advertises native tool-calling capability. Automatic selection ranks installed models by reported size; this is a latency heuristic, not a measured benchmark.
+- **ChatGPT / Codex:** automatic read-only specialist using ChatGPT OAuth through the official Codex CLI; no API key.
+- **OpenRouter Free:** optional cloud specialist route. Only exact verified-free models with a connected eligible Free account, current positive quota, healthy route and explicit session consent are included.
+- **Gemini Developer API:** separate API-key connection. It is not the same as signing into a personal Gemini web account.
+- **OpenAI API, Anthropic, DeepSeek and other API connectors:** their API connections or metadata integrations are separate from consumer subscriptions. They are not automatically treated as free.
+- **GitHub Copilot:** an official CLI sign-in and quota/planner integration exists in the codebase; broader automatic specialist delegation is not yet a completed user-facing connection in this redesign.
+- Gemini personal-account browser/CLI sign-in is not advertised as a supported automatic integration.
 
-- **Ollama:** local default controller. Model inventory and tool-calling support are discovered from the local Ollama service.
-- **OpenRouter Free:** optional cloud specialist route. The account's Free-tier key status, exact model price, capability, health and live positive quota must pass existing checks; session cloud consent is explicit. Prompt/question context sent to a specialist leaves the machine and is subject to the upstream providers' policies.
-- **Gemini Developer API and OpenAI API:** separate one-use approved inference operations with Unknown cost; not automatic workers.
-- **Anthropic and DeepSeek:** read-only connection/model metadata in the current release; connection does not authorize inference.
-- **GitHub App:** user Device Flow authentication, installation/repository discovery and selected local repository workspace.
+No consumer-web scraping, browser-cookie extraction or automated reading of private website sessions is used.
 
-No consumer-web scraping or copying browser cookies is used to connect AI services. A consumer subscription does not automatically grant API or third-party integration access.
+## Validation
 
-## GitHub authentication lifetime
-
-Initial Device Flow user codes are temporary and can expire after 15 minutes. This is separate from the lifetime of a connected account. The application requests GitHub's expiring user access token plus an offline refresh token, stores the rotating token pair in Windows Credential Manager, validates identity and refreshes before access-token expiry. A background worker checks and refreshes while the app runs, with backoff for transient service errors. Reauthorization is needed only if the refresh token expires, authorization is revoked, or GitHub rejects the stored identity; transient network/permission failures are reported separately.
-
-GitHub's token lifetime is controlled by GitHub, not by an app setting. The app does not attempt to turn an expiring access token into a permanent token.
-
-## GitHub writes and approvals
-
-- Creating a pull request, pushing an existing local commit, and dispatching a workflow are separate approval-controlled actions.
-- Local agent file edits and tests do not stage or commit changes automatically.
-- Review local diff and test output before requesting any remote write.
-- No automatic push, PR creation, merge, or Actions dispatch occurs as part of the chat agent loop.
-
-## Security defaults
-
-- Paid and unknown-cost models are blocked from automatic agent routing.
-- No silent paid fallback.
-- Agent file writes require a first-use authorization for each worktree per app session and the task-level edit switch; builds/tests require separate task-level confirmation. All tools are restricted to the selected worktree.
-- Protected paths such as .git, .ssh, .aws, .azure, .env, secrets, credentials, private keys, tokens and certificate stores are excluded from agent file tools.
-- Tool inputs, model outputs, project files and test results are untrusted data.
-- The build/test runner removes common cloud, repository, package-feed, container and deployment credentials from the child process environment.
-- GitHub remote write actions require separate exact-action approval and fresh token identity validation.
-
-## Validation and release
-
-PR #68 must pass the latest Core build/tests, Windows integration/installer lifecycle, and WinUI desktop build before merge. CI compilation is not a substitute for testing the tool loop with the user's installed Ollama model and GitHub App installation. Real local function-calling behavior, speed, and overnight recovery should be verified on the target Windows machine before relying on long unattended runs.
+The PR must pass Core build/tests, WinUI desktop compilation and Windows installer lifecycle/integration tests on the exact latest branch head. CI compilation does not prove a real model's function-calling behavior, ChatGPT OAuth availability, plan quota or desktop UI experience. Test the latest Windows installer on the target PC before relying on the new multi-chat, Codex and Local Git paths.
 
 ## Documentation
 
 - [Detailed Windows setup guide](docs/SETUP-GUIDE.md)
-- [Local Ollama agent architecture](docs/LOCAL-AGENT-ORCHESTRATION.md)
+- [Local agent and multi-agent architecture](docs/LOCAL-AGENT-ORCHESTRATION.md)
 - [GitHub App connection and token lifecycle](docs/GITHUB-APP-CONNECTION.md)
-- [Free-tier OpenRouter boundaries](docs/OPENROUTER-FREE-TIER.md)
+- [OpenRouter Free-tier boundaries](docs/OPENROUTER-FREE-TIER.md)
 - [Chat and task integration](docs/CHAT-TASK-INTEGRATION.md)
 - [Backup and restore](docs/BACKUP-AND-RESTORE.md)
 - [Installer and updates](docs/INSTALLER-AND-UPDATES.md)
