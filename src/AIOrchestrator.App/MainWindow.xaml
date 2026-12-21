@@ -81,7 +81,8 @@
                                         <TextBlock Text="The agent works only in these detached copies, never in the original repository folder. Only clean worktrees can be removed."
                                                    TextWrapping="Wrap" Opacity="0.75" />
                                         <ListView x:Name="LocalGitWorktreeList" Height="180"
-                                                  SelectionMode="Single" />
+                                                  SelectionMode="Single"
+                                                  SelectionChanged="OnLocalGitWorktreeSelectionChanged" />
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <Button x:Name="RefreshLocalGitWorktreesButton"
                                                     Content="Refresh worktrees"
