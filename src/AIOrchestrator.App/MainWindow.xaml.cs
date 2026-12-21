@@ -122,7 +122,6 @@ public sealed partial class MainWindow : Window
             await RefreshApprovalsAsync();
             await RefreshGitHubRepositorySelectionAsync();
             await LoadPersistentAgentConversationAsync();
-            await RefreshAgentWorkspaceAsync();
         }
         catch (Exception exception)
         {
@@ -161,7 +160,6 @@ public sealed partial class MainWindow : Window
         if (tag == "chat")
         {
             _ = RefreshChatModelsAsync();
-            _ = RefreshAgentWorkspaceAsync();
             _ = LoadPersistentAgentConversationAsync();
         }
         else if (tag == "settings")
