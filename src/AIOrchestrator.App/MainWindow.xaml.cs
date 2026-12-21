@@ -263,7 +263,7 @@ public sealed partial class MainWindow : Window
             SuggestedStartLocation = PickerLocationId.DocumentsLibrary
         };
         picker.FileTypeFilter.Add("*");
-        InitializeWithWindow.Initialize(picker, Win32Interop.GetWindowHandle(this));
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
         var selected = await picker.PickSingleFolderAsync();
         if (selected is null) return;
 
