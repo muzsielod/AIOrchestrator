@@ -119,10 +119,18 @@ public sealed class OrchestratorRuntime : IDisposable
             accounts, secrets, _githubAppTokens, _githubAppRepositoryClient, githubRepositorySelectionStore);
         GitHubLocalWorkspaces = new GitHubLocalWorkspaceService(
             GitHubRepositories, gitCommandRunner, githubWorkspaceRoot, dotnetTestRunner);
+        var workspacesParent = Path.GetDirectoryName(Path.GetFullPath(githubWorkspaceRoot))
+            ?? throw new InvalidOperationException("The GitHub workspace root has no parent directory.");
+        LocalGitWorkspaces = new LocalGitWorkspaceService(
+            new SqliteLocalGitRepositorySelectionStore(database),
+            gitCommandRunner,
+            Path.Combine(workspacesParent, "LocalGit"));
+        AgentWorktreeCatalog = new CompositeAgentWorktreeCatalog(
+            GitHubLocalWorkspaces, LocalGitWorkspaces);
         ProjectBuildTests = new ProjectAwareBuildTestRunner();
         AgentConversationState = new SqliteAgentConversationStateStore(database, checkpoints);
         OllamaAgent = new OllamaToolAgentService(
-            ollama, GitHubLocalWorkspaces, ProjectBuildTests, AgentConversationState,
+            ollama, AgentWorktreeCatalog, ProjectBuildTests, AgentConversationState,
             ChatTasks, CodexSpecialist);
         WorkspaceEditApprovals = new WorkspaceEditApprovalService(
             GitHubLocalWorkspaces, checkpoints, approvals);
@@ -164,6 +172,8 @@ public sealed class OrchestratorRuntime : IDisposable
     public GitHubAppTokenRefreshWorker GitHubTokenRefreshWorker { get; }
     public GitHubAppRepositoryDiscoveryService GitHubRepositories { get; }
     public GitHubLocalWorkspaceService GitHubLocalWorkspaces { get; }
+    public LocalGitWorkspaceService LocalGitWorkspaces { get; }
+    public IAgentWorktreeCatalog AgentWorktreeCatalog { get; }
     public ProjectAwareBuildTestRunner ProjectBuildTests { get; }
     public IAgentConversationCollectionStore AgentConversationState { get; }
     public OllamaToolAgentService OllamaAgent { get; }
