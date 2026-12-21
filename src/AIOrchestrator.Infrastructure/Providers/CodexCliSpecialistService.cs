@@ -244,7 +244,7 @@ public sealed class CodexCliSpecialistService : IDisposable
             progress?.Report("ChatGPT / Codex is reviewing the task in a read-only worktree…");
             var args = new[]
             {
-                "exec", "--json",
+                "exec", "--json", "--ephemeral",
                 "--sandbox", "read-only",
                 "--ask-for-approval", "never",
                 "--output-last-message", temporaryOutput,
@@ -352,9 +352,12 @@ public sealed class CodexCliSpecialistService : IDisposable
 
         var existing = File.ReadAllText(configPath, Encoding.UTF8);
         if (!existing.Contains("cli_auth_credentials_store = \"keyring\"", StringComparison.Ordinal) ||
-            !existing.Contains("history.persistence = \"none\"", StringComparison.Ordinal))
+            !existing.Contains("forced_login_method = \"chatgpt\"", StringComparison.Ordinal) ||
+            !existing.Contains("history.persistence = \"none\"", StringComparison.Ordinal) ||
+            !existing.Contains("use_memories = false", StringComparison.Ordinal) ||
+            !existing.Contains("generate_memories = false", StringComparison.Ordinal))
             throw new InvalidDataException(
-                "The isolated Codex profile has been modified. Restore its keyring-only and no-history settings before using it.");
+                "The isolated Codex profile has been modified. Restore its ChatGPT-only login, keyring-only credentials, disabled history and disabled memory settings before using it.");
     }
 
     private async Task<CliProcessResult> RunCliAsync(
