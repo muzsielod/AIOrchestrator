@@ -313,6 +313,6 @@ public sealed class LocalGitWorkspaceServiceTests
         private static Task<GitCommandResult> Result(string stdout, int exitCode = 0) =>
             Task.FromResult(new GitCommandResult(exitCode, stdout, string.Empty));
 
-        private sealed record GitInvocation(string WorkingDirectory, string[] Arguments, string? AccessToken);
+        public sealed record GitInvocation(string WorkingDirectory, string[] Arguments, string? AccessToken);
     }
 }
