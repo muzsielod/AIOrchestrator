@@ -49,6 +49,7 @@ public sealed partial class MainWindow : Window
     private bool _setupRefreshInProgress;
     private CancellationTokenSource? _ollamaPullCancellation;
     private CancellationTokenSource? _copilotPlannerConnectCancellation;
+    private CancellationTokenSource? _codexLoginCancellation;
     private CancellationTokenSource? _projectTaskCancellation;
     private bool _projectTaskBusy;
     private CancellationTokenSource? _agentRunCancellation;
@@ -134,6 +135,7 @@ public sealed partial class MainWindow : Window
         _githubTestCancellation?.Cancel();
         _ollamaPullCancellation?.Cancel();
         _copilotPlannerConnectCancellation?.Cancel();
+        _codexLoginCancellation?.Cancel();
         _projectTaskCancellation?.Cancel();
         _agentRunCancellation?.Cancel();
         if (_runtime is not null)
@@ -529,6 +531,101 @@ public sealed partial class MainWindow : Window
         }
 
         await RefreshSetupStatusAsync();
+    }
+
+    private void OnCodexSpecialistConsentChanged(object sender, RoutedEventArgs e)
+    {
+        _runtime?.CodexSpecialist.SetSessionConsent(CodexSpecialistConsentCheckBox.IsChecked == true);
+    }
+
+    private async void OnConnectCodexClick(object sender, RoutedEventArgs e)
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        ConnectCodexButton.IsEnabled = false;
+        _codexLoginCancellation?.Dispose();
+        _codexLoginCancellation = new CancellationTokenSource();
+        CodexConnectionStatusText.Text =
+            "Starting official Codex sign-in. Complete the ChatGPT authorization in your browser when it opens.";
+        try
+        {
+            var progress = new Progress<string>(line =>
+            {
+                if (!_isClosing)
+                    CodexConnectionStatusText.Text = line;
+            });
+            var result = await _runtime.CodexSpecialist.LoginAsync(
+                progress, _codexLoginCancellation.Token);
+            CodexConnectionStatusText.Text = result.Message;
+            await RefreshCodexStatusAsync();
+        }
+        catch (OperationCanceledException) when (_codexLoginCancellation?.IsCancellationRequested == true)
+        {
+            CodexConnectionStatusText.Text = "ChatGPT sign-in was cancelled.";
+        }
+        catch (Exception exception)
+        {
+            CodexConnectionStatusText.Text = "Codex sign-in failed: " + exception.Message;
+        }
+        finally
+        {
+            ConnectCodexButton.IsEnabled = true;
+            _codexLoginCancellation?.Dispose();
+            _codexLoginCancellation = null;
+        }
+    }
+
+    private async void OnRefreshCodexClick(object sender, RoutedEventArgs e) =>
+        await RefreshCodexStatusAsync();
+
+    private async Task RefreshCodexStatusAsync()
+    {
+        if (_runtime is null)
+        {
+            await InitializeRuntimeAsync();
+            if (_runtime is null) return;
+        }
+
+        RefreshCodexButton.IsEnabled = false;
+        try
+        {
+            var status = await _runtime.CodexSpecialist.GetStatusAsync(CancellationToken.None);
+            CodexConnectionStatusText.Text = status.Message;
+            DisconnectCodexButton.IsEnabled = status.IsConnectedWithChatGPT || status.ApiKeyLoginDetected;
+            CodexSpecialistConsentCheckBox.IsEnabled = status.IsConnectedWithChatGPT;
+            if (!status.IsConnectedWithChatGPT && CodexSpecialistConsentCheckBox.IsChecked == true)
+                CodexSpecialistConsentCheckBox.IsChecked = false;
+        }
+        catch (Exception exception)
+        {
+            CodexConnectionStatusText.Text = "Could not check the Codex connection: " + exception.Message;
+            DisconnectCodexButton.IsEnabled = false;
+            CodexSpecialistConsentCheckBox.IsEnabled = false;
+        }
+        finally
+        {
+            RefreshCodexButton.IsEnabled = true;
+        }
+    }
+
+    private async void OnDisconnectCodexClick(object sender, RoutedEventArgs e)
+    {
+        if (_runtime is null) return;
+        CodexSpecialistConsentCheckBox.IsChecked = false;
+        try
+        {
+            var result = await _runtime.CodexSpecialist.LogoutAsync(CancellationToken.None);
+            CodexConnectionStatusText.Text = result.Message;
+            await RefreshCodexStatusAsync();
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not disconnect ChatGPT Codex", exception.Message);
+        }
     }
 
     private async void OnCopilotPlannerConnectClick(object sender, RoutedEventArgs e) =>
