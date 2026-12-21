@@ -4081,6 +4081,15 @@ public sealed partial class MainWindow : Window
     private async void OnPrepareAgentWorkspaceClick(object sender, RoutedEventArgs e) =>
         await PrepareAgentWorkspaceAsync();
 
+    private void OnAgentWorkspaceSourceSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_chatBusy && _runtime is not null)
+            _ = RefreshAgentWorkspaceAsync();
+    }
+
+    private string SelectedAgentWorkspaceSource =>
+        (AgentWorkspaceSourceSelector.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "github";
+
     private async Task RefreshAgentWorkspaceAsync()
     {
         if (_runtime is null) return;
@@ -4091,41 +4100,71 @@ public sealed partial class MainWindow : Window
             var selectedWorktree = (AgentWorktreeSelector.SelectedItem as ComboBoxItem)?.Tag
                 as GitHubDisposableWorktreeInfo;
             var selectedRepository = await _runtime.GitHubRepositories.GetSelectedRepositoryAsync(CancellationToken.None);
-            AgentWorktreeSelector.Items.Clear();
+            var localRepository = await _runtime.LocalGitWorkspaces.GetSelectedRepositoryAsync(CancellationToken.None);
 
-            if (selectedRepository is null)
+            // Prefer GitHub when a GitHub repository is selected. If only a local repository
+            // exists, automatically switch the source selector to Local Git.
+            var source = SelectedAgentWorkspaceSource;
+            if (source == "github" && selectedRepository is null && localRepository is not null)
             {
-                AgentWorkspaceStatusText.Text =
-                    "No GitHub repository selected. Open Settings, connect GitHub, and select a repository first.";
+                AgentWorkspaceSourceSelector.SelectedIndex = 1;
+                source = "local-git";
+            }
+            else if (source == "local-git" && localRepository is null && selectedRepository is not null)
+            {
+                AgentWorkspaceSourceSelector.SelectedIndex = 0;
+                source = "github";
+            }
+
+            var sourceAvailable = source == "github"
+                ? selectedRepository is not null
+                : localRepository is not null;
+            var allWorktrees = await _runtime.AgentWorktreeCatalog.ListDisposableWorktreesAsync(CancellationToken.None);
+            var expectedSourceKind = source == "github" ? "GitHub" : "Local Git";
+            var worktrees = allWorktrees
+                .Where(item => string.Equals(item.SourceKind, expectedSourceKind, StringComparison.Ordinal))
+                .ToArray();
+
+            AgentWorktreeSelector.Items.Clear();
+            foreach (var worktree in worktrees)
+            {
+                AgentWorktreeSelector.Items.Add(new ComboBoxItem
+                {
+                    Content = $"{worktree.SourceKind} · {worktree.RepositoryName} · {worktree.Id[..8]} · {(worktree.IsDirty ? "modified" : "clean")}",
+                    Tag = worktree
+                });
+            }
+
+            var preferredWorktree = AgentWorktreeSelector.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item =>
+                    string.Equals((item.Tag as GitHubDisposableWorktreeInfo)?.Id,
+                        selectedWorktree?.Id, StringComparison.Ordinal));
+            AgentWorktreeSelector.SelectedItem = preferredWorktree ??
+                AgentWorktreeSelector.Items.OfType<ComboBoxItem>().FirstOrDefault();
+
+            if (!sourceAvailable)
+            {
+                AgentWorkspaceStatusText.Text = source == "github"
+                    ? "No GitHub repository selected. Choose a repository in Settings → Connections, or switch the source to Local Git."
+                    : "No local Git repository selected. Choose one in Settings → Local Git.";
+            }
+            else if (source == "github")
+            {
+                var workspace = await _runtime.GitHubLocalWorkspaces.GetSelectedWorkspaceAsync(CancellationToken.None);
+                AgentWorkspaceStatusText.Text = worktrees.Length == 0
+                    ? workspace is null
+                        ? $"'{selectedRepository!.FullName}' is not cloned locally yet. Choose Prepare worktree."
+                        : "The GitHub repository is cloned locally but has no detached agent worktree. Choose Prepare worktree."
+                    : $"GitHub · {selectedRepository!.FullName} · {worktrees.Length} detached worktree(s). Changes stay local until you explicitly push them.";
             }
             else
             {
-                var worktrees = await _runtime.GitHubLocalWorkspaces.ListDisposableWorktreesAsync(CancellationToken.None);
-                foreach (var worktree in worktrees.Where(item => item.IsDetached))
-                {
-                    AgentWorktreeSelector.Items.Add(new ComboBoxItem
-                    {
-                        Content = $"{worktree.Id[..8]} · {Path.GetFileName(worktree.Path)} · {(worktree.IsDirty ? "modified" : "clean")}",
-                        Tag = worktree
-                    });
-                }
-
-                var preferredWorktree = AgentWorktreeSelector.Items.OfType<ComboBoxItem>()
-                    .FirstOrDefault(item =>
-                        string.Equals((item.Tag as GitHubDisposableWorktreeInfo)?.Id,
-                            selectedWorktree?.Id, StringComparison.Ordinal));
-                AgentWorktreeSelector.SelectedItem = preferredWorktree ??
-                    AgentWorktreeSelector.Items.OfType<ComboBoxItem>().FirstOrDefault();
-
-                var workspace = await _runtime.GitHubLocalWorkspaces.GetSelectedWorkspaceAsync(CancellationToken.None);
-                AgentWorkspaceStatusText.Text = worktrees.Count(item => item.IsDetached) == 0
-                    ? workspace is null
-                        ? $"'{selectedRepository.FullName}' has not been cloned locally. Choose Prepare worktree."
-                        : "The repository is cloned locally, but no detached worktree exists. Choose Prepare worktree."
-                    : $"Selected repository: {selectedRepository.FullName} · {worktrees.Count(item => item.IsDetached)} detached worktree(s). Changes stay local until you explicitly push them.";
-                PrepareAgentWorkspaceButton.IsEnabled = true;
+                AgentWorkspaceStatusText.Text = worktrees.Length == 0
+                    ? $"Local Git · {localRepository!.RepositoryName} · ready to create a detached worktree."
+                    : $"Local Git · {localRepository!.RepositoryName} · {worktrees.Length} detached worktree(s). The original checkout is not used for agent edits.";
             }
 
+            PrepareAgentWorkspaceButton.IsEnabled = sourceAvailable;
             var previousModel = (AgentControllerModelSelector.SelectedItem as ComboBoxItem)?.Tag as string;
             var models = (await _runtime.Ollama.GetModelsAsync(CancellationToken.None))
                 .Where(model => model.Capabilities.ToolCalling &&
@@ -4181,17 +4220,31 @@ public sealed partial class MainWindow : Window
     {
         if (_runtime is null) return;
         PrepareAgentWorkspaceButton.IsEnabled = false;
-        AgentWorkspaceStatusText.Text = "Preparing the local repository and disposable worktree…";
+        AgentWorkspaceStatusText.Text = "Preparing a detached agent worktree…";
         try
         {
-            var workspace = await _runtime.GitHubLocalWorkspaces.GetSelectedWorkspaceAsync(CancellationToken.None);
-            if (workspace is null)
+            GitHubDisposableWorktreeInfo worktree;
+            string repositoryName;
+            if (SelectedAgentWorkspaceSource == "local-git")
             {
-                AgentWorkspaceStatusText.Text = "Cloning the selected GitHub repository locally…";
-                workspace = await _runtime.GitHubLocalWorkspaces.CloneSelectedRepositoryAsync(CancellationToken.None);
+                var repository = await _runtime.LocalGitWorkspaces.GetSelectedRepositoryAsync(CancellationToken.None);
+                if (repository is null)
+                    throw new InvalidOperationException("Choose a local Git repository in Settings → Local Git first.");
+                repositoryName = repository.RepositoryName;
+                worktree = await _runtime.LocalGitWorkspaces.CreateDisposableWorktreeAsync(CancellationToken.None);
+            }
+            else
+            {
+                var workspace = await _runtime.GitHubLocalWorkspaces.GetSelectedWorkspaceAsync(CancellationToken.None);
+                if (workspace is null)
+                {
+                    AgentWorkspaceStatusText.Text = "Cloning the selected GitHub repository locally…";
+                    workspace = await _runtime.GitHubLocalWorkspaces.CloneSelectedRepositoryAsync(CancellationToken.None);
+                }
+                repositoryName = workspace.FullName;
+                worktree = await _runtime.GitHubLocalWorkspaces.CreateDisposableWorktreeAsync(CancellationToken.None);
             }
 
-            var worktree = await _runtime.GitHubLocalWorkspaces.CreateDisposableWorktreeAsync(CancellationToken.None);
             await RefreshAgentWorkspaceAsync();
             var item = AgentWorktreeSelector.Items.OfType<ComboBoxItem>()
                 .FirstOrDefault(candidate =>
@@ -4200,11 +4253,11 @@ public sealed partial class MainWindow : Window
             if (item is not null)
                 AgentWorktreeSelector.SelectedItem = item;
             AgentWorkspaceStatusText.Text =
-                $"Ready · {workspace.FullName} · detached worktree {worktree.Id[..8]}. All agent file edits will stay in this local worktree.";
+                $"Ready · {worktree.SourceKind} · {repositoryName} · detached worktree {worktree.Id[..8]}. All agent file edits stay in this isolated worktree.";
         }
         catch (Exception exception)
         {
-            AgentWorkspaceStatusText.Text = "Could not prepare the local worktree. Connect GitHub and select a repository in Settings first.";
+            AgentWorkspaceStatusText.Text = "Could not prepare the selected repository's local worktree.";
             ShowError("Could not prepare agent workspace", exception.Message);
         }
         finally
