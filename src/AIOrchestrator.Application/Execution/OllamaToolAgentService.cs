@@ -1075,8 +1075,14 @@ internal sealed class LocalWorktreeAgentToolExecutor
             }
 
             var writeResult = await WriteFileAsync(
-                worktree.Path, proposal.RelativePath, proposal.ProposedContent, cancellationToken)
+                worktree.Path, proposal.RelativePath, proposal.ProposedContent, cancellationToken,
+                proposal.BaselineHash, enforceBaseline: true)
                 .ConfigureAwait(false);
+            if (writeResult.StartsWith("YELLOW", StringComparison.Ordinal))
+            {
+                _pendingFileProposals.TryRemove(proposalId, out _);
+                return writeResult;
+            }
             var expectedHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(proposal.ProposedContent)));
             var writtenBytes = await File.ReadAllBytesAsync(currentPath, cancellationToken).ConfigureAwait(false);
             try
@@ -1130,7 +1136,12 @@ internal sealed class LocalWorktreeAgentToolExecutor
     }
 
     private static async Task<string> WriteFileAsync(
-        string root, string relativePath, string content, CancellationToken cancellationToken)
+        string root,
+        string relativePath,
+        string content,
+        CancellationToken cancellationToken,
+        string? expectedBaselineHash = null,
+        bool enforceBaseline = false)
     {
         var path = ResolvePath(root, relativePath);
         if (Encoding.UTF8.GetByteCount(content) > MaximumWriteBytes || content.Contains('\0'))
@@ -1170,6 +1181,41 @@ internal sealed class LocalWorktreeAgentToolExecutor
             await File.WriteAllTextAsync(temporary, content, new UTF8Encoding(false), cancellationToken)
                 .ConfigureAwait(false);
             EnsureNoReparsePoints(root, temporary);
+
+            // Re-check the baseline after the temporary file has been flushed and
+            // immediately before the atomic replacement. This catches edits made by
+            // an IDE, Git operation or another process during the review/write window.
+            if (enforceBaseline)
+            {
+                EnsureNoReparsePoints(root, path);
+                string? currentHash = null;
+                if (File.Exists(path))
+                {
+                    var currentAttributes = File.GetAttributes(path);
+                    if ((currentAttributes & FileAttributes.ReparsePoint) != 0)
+                        return "RED · The target became a reparse point after review. No file was written.";
+                    var latest = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        if (latest.Contains((byte)0))
+                            return "RED · The target became binary after review. No file was written.";
+                        _ = StrictUtf8.GetString(latest);
+                        currentHash = Convert.ToHexString(SHA256.HashData(latest));
+                    }
+                    catch (DecoderFallbackException)
+                    {
+                        return "RED · The target is no longer valid UTF-8. No file was written.";
+                    }
+                    finally
+                    {
+                        Array.Clear(latest);
+                    }
+                }
+
+                if (!string.Equals(currentHash, expectedBaselineHash, StringComparison.Ordinal))
+                    return "YELLOW · The target changed during the final write check. The proposal is stale; re-read and prepare a corrected proposal. No file was written.";
+            }
+
             File.Move(temporary, path, overwrite: true);
             return $"Wrote {relativePath} ({Encoding.UTF8.GetByteCount(content):N0} bytes).";
         }
