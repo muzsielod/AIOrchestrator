@@ -636,6 +636,13 @@ public sealed class OllamaToolAgentService
                     };
                     snapshot = snapshot with { UpdatedAt = DateTimeOffset.UtcNow, ActiveRun = run };
                     await SaveSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false);
+                    if (call.Name is "propose_file_change" or "approve_file_change")
+                    {
+                        var trafficLight = result.Split('\n', 2)[0];
+                        var isBlocked = trafficLight.StartsWith("RED", StringComparison.Ordinal);
+                        progress?.Report(new LocalAgentProgress(
+                            "file-gate", trafficLight, call.Name, isBlocked));
+                    }
                     progress?.Report(new LocalAgentProgress("tool-completed",
                         $"{call.Name} returned {result.Length:N0} characters.", call.Name));
                 }
