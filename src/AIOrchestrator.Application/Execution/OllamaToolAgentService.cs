@@ -42,7 +42,8 @@ public sealed record AgentConversationSnapshot(
     DateTimeOffset UpdatedAt,
     IReadOnlyList<AgentConversationMessage> Messages,
     AgentRunCheckpoint? ActiveRun,
-    string Title = "");
+    string Title = "",
+    string? SelectedWorktreeId = null);
 
 public sealed record AgentFileChangeApprovalRequest(
     Guid ProposalId,
@@ -236,6 +237,31 @@ public sealed class OllamaToolAgentService
         return id;
     }
 
+    public async Task SetConversationWorktreeAsync(
+        Guid conversationId,
+        string? worktreeId,
+        CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(worktreeId))
+        {
+            if (worktreeId.Length > 64 || !Guid.TryParseExact(worktreeId, "N", out _))
+                throw new ArgumentException("The selected worktree ID is invalid.", nameof(worktreeId));
+            _ = await _tools.RequireWorktreeAsync(worktreeId, cancellationToken).ConfigureAwait(false);
+        }
+
+        var current = await LoadConversationAsync(conversationId, cancellationToken).ConfigureAwait(false);
+        if (current.ActiveRun is not null)
+            throw new InvalidOperationException("The worktree cannot be changed while this conversation has an active or interrupted task.");
+        if (string.Equals(current.SelectedWorktreeId, worktreeId, StringComparison.Ordinal))
+            return;
+
+        await SaveSnapshotAsync(current with
+        {
+            SelectedWorktreeId = worktreeId,
+            UpdatedAt = DateTimeOffset.UtcNow
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task RenameConversationAsync(
         Guid conversationId,
         string title,
@@ -392,7 +418,8 @@ public sealed class OllamaToolAgentService
         {
             UpdatedAt = DateTimeOffset.UtcNow,
             Messages = persistedMessages,
-            ActiveRun = run
+            ActiveRun = run,
+            SelectedWorktreeId = worktree.Id
         };
         await SaveSnapshotAsync(snapshot, cancellationToken).ConfigureAwait(false);
 
