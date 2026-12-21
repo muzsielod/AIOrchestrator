@@ -164,7 +164,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public GitHubAppRepositoryDiscoveryService GitHubRepositories { get; }
     public GitHubLocalWorkspaceService GitHubLocalWorkspaces { get; }
     public ProjectAwareBuildTestRunner ProjectBuildTests { get; }
-    public IAgentConversationStateStore AgentConversationState { get; }
+    public IAgentConversationCollectionStore AgentConversationState { get; }
     public OllamaToolAgentService OllamaAgent { get; }
     public GitHubApprovedPullRequestService GitHubPullRequests { get; }
     public GitHubApprovedPushService GitHubPushes { get; }
