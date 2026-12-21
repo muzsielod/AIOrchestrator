@@ -4249,6 +4249,10 @@ public sealed partial class MainWindow : Window
         var cancellationToken = _agentRunCancellation.Token;
         ChatSendButton.IsEnabled = false;
         ChatInput.IsEnabled = false;
+        AgentConversationList.IsEnabled = false;
+        NewAgentConversationButton.IsEnabled = false;
+        RenameAgentConversationButton.IsEnabled = false;
+        DeleteAgentConversationButton.IsEnabled = false;
         AgentWorktreeSelector.IsEnabled = false;
         AgentControllerModelSelector.IsEnabled = false;
         RefreshAgentWorkspaceButton.IsEnabled = false;
@@ -4267,7 +4271,19 @@ public sealed partial class MainWindow : Window
         try
         {
             _chatTranscript.Add(new ChatTranscriptEntry("user", combinedMessage));
+            var conversationMetadata = (await _runtime.OllamaAgent.ListConversationsAsync(cancellationToken))
+                .FirstOrDefault(item => item.ConversationId == _currentAgentConversationId);
+            if (conversationMetadata is null ||
+                string.Equals(conversationMetadata.Title, "New chat", StringComparison.OrdinalIgnoreCase))
+            {
+                var title = userMessage.Replace('\r', ' ').Replace('\n', ' ').Trim();
+                if (title.Length > 60) title = title[..60].TrimEnd() + "…";
+                await _runtime.OllamaAgent.RenameConversationAsync(
+                    _currentAgentConversationId, title, cancellationToken);
+            }
+
             await _runtime.OllamaAgent.SaveConversationAsync(
+                _currentAgentConversationId,
                 _chatTranscript.Select(item => new AgentConversationMessage(item.Role, item.Content)).ToArray(),
                 cancellationToken);
 
@@ -4287,7 +4303,8 @@ public sealed partial class MainWindow : Window
 
             var result = await _runtime.OllamaAgent.RunAsync(
                 worktree.Id, requestedModel, history, combinedMessage,
-                allowFileEdits, allowProjectCommands, progress, cancellationToken);
+                allowFileEdits, allowProjectCommands, progress, cancellationToken,
+                _currentAgentConversationId);
 
             AgentStatusText.Text =
                 $"Completed · {result.ModelId} · {result.ModelTurns} model turns · {result.ToolCalls} tool calls · {result.Duration:g}";
@@ -4309,6 +4326,9 @@ public sealed partial class MainWindow : Window
             _chatBusy = false;
             ChatSendButton.IsEnabled = true;
             ChatInput.IsEnabled = true;
+            AgentConversationList.IsEnabled = true;
+            NewAgentConversationButton.IsEnabled = true;
+            await RefreshAgentConversationListAsync();
             AgentWorktreeSelector.IsEnabled = true;
             AgentControllerModelSelector.IsEnabled = true;
             RefreshAgentWorkspaceButton.IsEnabled = true;
@@ -4326,7 +4346,8 @@ public sealed partial class MainWindow : Window
     private async void OnResumeAgentRunClick(object sender, RoutedEventArgs e)
     {
         if (_runtime is null || _chatBusy) return;
-        var snapshot = await _runtime.OllamaAgent.LoadConversationAsync(CancellationToken.None);
+        var snapshot = await _runtime.OllamaAgent.LoadConversationAsync(
+            _currentAgentConversationId, CancellationToken.None);
         var activeRun = snapshot.ActiveRun;
         if (activeRun is null) return;
 
@@ -4383,7 +4404,7 @@ public sealed partial class MainWindow : Window
                 AppendAgentActivity(update);
             });
             var result = await _runtime.OllamaAgent.ResumeInterruptedRunAsync(
-                confirmCommandReplay, progress, cancellationToken);
+                confirmCommandReplay, progress, cancellationToken, _currentAgentConversationId);
             AgentStatusText.Text =
                 $"Resumed and completed · {result.ModelId} · {result.ToolCalls} tool calls · {result.Duration:g}";
             await LoadPersistentAgentConversationAsync();
@@ -4423,7 +4444,8 @@ public sealed partial class MainWindow : Window
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         try
         {
-            await _runtime.OllamaAgent.DiscardInterruptedRunAsync(CancellationToken.None);
+            await _runtime.OllamaAgent.DiscardInterruptedRunAsync(
+                CancellationToken.None, _currentAgentConversationId);
             await LoadPersistentAgentConversationAsync();
             AgentStatusText.Text = "Interrupted run discarded. Existing local worktree changes were kept.";
         }
