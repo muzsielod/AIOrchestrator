@@ -106,34 +106,42 @@ public sealed class CodexCliSpecialistService : IDisposable
     public async Task<CodexCliConnectionStatus> GetStatusAsync(CancellationToken cancellationToken)
     {
         ThrowIfDisposed();
-        var executable = TryFindExecutable();
-        if (executable is null)
-            return new(false, false, false,
-                "Codex CLI is not installed. Install the official Codex CLI, then refresh this connection.");
-
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            EnsurePrivateProfile();
-            var result = await RunCliAsync(
-                executable, ["login", "status"], null, StatusTimeout, null, cancellationToken)
-                .ConfigureAwait(false);
-            var output = result.StandardOutput + Environment.NewLine + result.StandardError;
-            var classification = ClassifyLoginStatus(result.ExitCode, output);
-            return classification switch
+            var executable = TryFindExecutable();
+            if (executable is null)
+                return new(false, false, false,
+                    "Codex CLI is not installed. Install the official Codex CLI, then refresh this connection.");
+
+            try
             {
-                CodexLoginClassification.ChatGPT =>
-                    new(true, true, false, "Connected with your ChatGPT account. Codex reviews use your ChatGPT plan allowance."),
-                CodexLoginClassification.ApiKey =>
-                    new(true, false, true, "This Orchestrator Codex profile contains an API-key login. It is not used. Sign out here, then connect with ChatGPT."),
-                CodexLoginClassification.OtherCredential =>
-                    new(true, false, false, "Codex is authenticated, but not with ChatGPT OAuth. AI Orchestrator only enables the ChatGPT-plan specialist."),
-                _ => new(true, false, false, "Codex is installed but not signed in with ChatGPT.")
-            };
+                EnsurePrivateProfile();
+                var result = await RunCliAsync(
+                    executable, ["login", "status"], null, StatusTimeout, null, cancellationToken)
+                    .ConfigureAwait(false);
+                var output = result.StandardOutput + Environment.NewLine + result.StandardError;
+                var classification = ClassifyLoginStatus(result.ExitCode, output);
+                return classification switch
+                {
+                    CodexLoginClassification.ChatGPT =>
+                        new(true, true, false, "Connected with your ChatGPT account. Codex reviews use your ChatGPT plan allowance."),
+                    CodexLoginClassification.ApiKey =>
+                        new(true, false, true, "This Orchestrator Codex profile contains an API-key login. It is not used. Sign out here, then connect with ChatGPT."),
+                    CodexLoginClassification.OtherCredential =>
+                        new(true, false, false, "Codex is authenticated, but not with ChatGPT OAuth. AI Orchestrator only enables the ChatGPT-plan specialist."),
+                    _ => new(true, false, false, "Codex is installed but not signed in with ChatGPT.")
+                };
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                return new(true, false, false,
+                    "Could not verify Codex sign-in: " + SafeDiagnostic(exception.Message));
+            }
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        finally
         {
-            return new(true, false, false,
-                "Could not verify Codex sign-in: " + SafeDiagnostic(exception.Message));
+            _gate.Release();
         }
     }
 
@@ -328,6 +336,7 @@ public sealed class CodexCliSpecialistService : IDisposable
         var configPath = Path.Combine(_codexHome, "config.toml");
         const string requiredConfig = """
             cli_auth_credentials_store = "keyring"
+            forced_login_method = "chatgpt"
             history.persistence = "none"
 
             [memories]
@@ -537,8 +546,13 @@ public sealed class CodexCliSpecialistService : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        _disposed = true;
-        _gate.Dispose();
+        _gate.Wait();
+        try { _disposed = true; }
+        finally
+        {
+            _gate.Release();
+            _gate.Dispose();
+        }
     }
 
     private sealed record BoundedText(string Text, bool Truncated);
