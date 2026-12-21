@@ -1068,7 +1068,42 @@
                                 </Border>
                                     </StackPanel>
                                 </ScrollViewer>
-<Border Grid.Row="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+<Grid Grid.Row="1" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="240" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0"
+                                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                            CornerRadius="12" Padding="12">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="Conversations" FontSize="18" FontWeight="SemiBold" />
+                                            <Button x:Name="NewAgentConversationButton"
+                                                    Content="New chat" Click="OnNewAgentConversationClick"
+                                                    HorizontalAlignment="Stretch" />
+                                            <Grid ColumnSpacing="6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Button x:Name="RenameAgentConversationButton"
+                                                        Content="Rename" Click="OnRenameAgentConversationClick"
+                                                        IsEnabled="False" />
+                                                <Button x:Name="DeleteAgentConversationButton"
+                                                        Grid.Column="1" Content="Delete"
+                                                        Click="OnDeleteAgentConversationClick"
+                                                        IsEnabled="False" />
+                                            </Grid>
+                                            <ListView x:Name="AgentConversationList"
+                                                      SelectionMode="Single"
+                                                      SelectionChanged="OnAgentConversationSelectionChanged"
+                                                      MaxHeight="600" />
+                                            <TextBlock x:Name="AgentConversationListStatusText"
+                                                       Text="Your conversations are stored locally and protected with Windows DPAPI."
+                                                       TextWrapping="Wrap" Opacity="0.7" FontSize="12" />
+                                        </StackPanel>
+                                    </Border>
+<Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="14">
                                     <ScrollViewer x:Name="ChatHistoryScroll" HorizontalScrollBarVisibility="Disabled"
                                                   VerticalScrollBarVisibility="Auto">
@@ -1078,6 +1113,7 @@
                                         </StackPanel>
                                     </ScrollViewer>
                                 </Border>
+                                </Grid>
                                 <StackPanel Grid.Row="2" x:Name="ChatComposerPanel" Spacing="8">
 <StackPanel x:Name="ChatAttachmentPanel" Spacing="8">
                                     <StackPanel Orientation="Horizontal" Spacing="10">
