@@ -1057,7 +1057,8 @@
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <ComboBox x:Name="AgentWorktreeSelector" Grid.Column="0"
-                                                      PlaceholderText="Select a local detached Git worktree" />
+                                                      PlaceholderText="Select a local detached Git worktree"
+                                                      SelectionChanged="OnAgentWorktreeSelectionChanged" />
                                             <Button x:Name="RefreshAgentWorkspaceButton" Grid.Column="1"
                                                     Content="Refresh" Click="OnRefreshAgentWorkspaceClick" />
                                             <Button x:Name="PrepareAgentWorkspaceButton" Grid.Column="2"
