@@ -122,7 +122,8 @@ public sealed class OrchestratorRuntime : IDisposable
         ProjectBuildTests = new ProjectAwareBuildTestRunner();
         AgentConversationState = new SqliteAgentConversationStateStore(database, checkpoints);
         OllamaAgent = new OllamaToolAgentService(
-            ollama, GitHubLocalWorkspaces, ProjectBuildTests, AgentConversationState, ChatTasks);
+            ollama, GitHubLocalWorkspaces, ProjectBuildTests, AgentConversationState,
+            ChatTasks, CodexSpecialist);
         WorkspaceEditApprovals = new WorkspaceEditApprovalService(
             GitHubLocalWorkspaces, checkpoints, approvals);
         WorkspaceEditConsumption = new WorkspaceEditApprovalConsumptionService(
@@ -166,6 +167,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public ProjectAwareBuildTestRunner ProjectBuildTests { get; }
     public IAgentConversationCollectionStore AgentConversationState { get; }
     public OllamaToolAgentService OllamaAgent { get; }
+    public CodexCliSpecialistService CodexSpecialist { get; } = new();
     public GitHubApprovedPullRequestService GitHubPullRequests { get; }
     public GitHubApprovedPushService GitHubPushes { get; }
     public GitHubApprovedWorkflowDispatchService GitHubWorkflowDispatches { get; }
@@ -354,6 +356,7 @@ public sealed class OrchestratorRuntime : IDisposable
                 await WaitResumeWorker.DisposeAsync().ConfigureAwait(false);
             await GitHubTokenRefreshWorker.DisposeAsync().ConfigureAwait(false);
             await CopilotPlanner.DisposeAsync().ConfigureAwait(false);
+            CodexSpecialist.Dispose();
             Ollama.Dispose();
             OpenRouterProvider.Dispose();
             _googleCloudOAuth.Dispose();
