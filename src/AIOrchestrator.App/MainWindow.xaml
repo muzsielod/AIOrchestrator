@@ -45,6 +45,40 @@
                                            Text="Connections · GitHub, local Git and AI providers."
                                            Opacity="0.7" TextWrapping="Wrap" />
                             </StackPanel>
+                            <StackPanel x:Name="LocalGitPanel" Spacing="16" Visibility="Collapsed">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Local Git repository" FontSize="26" FontWeight="SemiBold" />
+                                    <TextBlock Text="Use a repository already on this PC. AI Orchestrator creates a separate detached worktree under its own LocalAppData workspace; it does not edit your original checkout."
+                                               TextWrapping="Wrap" Opacity="0.8" />
+                                </StackPanel>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="18">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="Selected local repository" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="LocalGitRepositoryStatusText"
+                                                   Text="No local Git repository selected."
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock x:Name="LocalGitRepositoryPathText"
+                                                   Text="Choose the root folder of an existing Git working tree."
+                                                   TextWrapping="Wrap" Opacity="0.75"
+                                                   IsTextSelectionEnabled="True" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button x:Name="ChooseLocalGitRepositoryButton"
+                                                    Content="Choose local repository…"
+                                                    Click="OnChooseLocalGitRepositoryClick" />
+                                            <Button x:Name="ClearLocalGitRepositoryButton"
+                                                    Content="Clear selection"
+                                                    Click="OnClearLocalGitRepositoryClick"
+                                                    IsEnabled="False" />
+                                            <Button x:Name="RefreshLocalGitRepositoryButton"
+                                                    Content="Refresh"
+                                                    Click="OnRefreshLocalGitRepositoryClick" />
+                                        </StackPanel>
+                                        <TextBlock Text="The chosen original checkout is read-only to the agent. Work happens in a detached worktree created by Git. Removing a worktree is allowed only after its changes have been reviewed or moved."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
                             <StackPanel x:Name="SetupPanel" Spacing="16" Visibility="Collapsed">
                                 <StackPanel Spacing="4">
                                     <TextBlock Text="First-run setup" FontSize="30" FontWeight="SemiBold" />
@@ -986,6 +1020,15 @@
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="16">
                                     <StackPanel Spacing="10">
+                                        <TextBlock Text="Project source" FontWeight="SemiBold" />
+                                        <ComboBox x:Name="AgentWorkspaceSourceSelector"
+                                                  SelectedIndex="0"
+                                                  SelectionChanged="OnAgentWorkspaceSourceSelectionChanged">
+                                            <ComboBoxItem Content="GitHub repository" Tag="github" />
+                                            <ComboBoxItem Content="Local Git repository" Tag="local-git" />
+                                        </ComboBox>
+                                        <TextBlock Text="Choose where this chat should work. Both sources use separate application-managed detached worktrees."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
                                         <TextBlock Text="Local project workspace" FontSize="19" FontWeight="SemiBold" />
                                         <Grid ColumnSpacing="8">
                                             <Grid.ColumnDefinitions>
