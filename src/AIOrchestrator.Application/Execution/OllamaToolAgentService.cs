@@ -489,7 +489,7 @@ public sealed class OllamaToolAgentService
     }
 
     private static bool IsSideEffectTool(PendingAgentToolCall call) =>
-        call.Name is "write_file" or "run_build" or "run_tests" or "consult_free_models";
+        call.Name is "approve_file_change" or "run_build" or "run_tests" or "consult_free_models";
 
     private static string? SerializePendingToolCalls(IReadOnlyList<PendingAgentToolCall> calls) =>
         calls.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(calls, StateJsonOptions);
