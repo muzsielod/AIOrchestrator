@@ -91,7 +91,10 @@ public sealed partial class MainWindow : Window
         StartupDiagnostics.Write("NavigationView Loaded event received.");
         await InitializeRuntimeAsync();
         if (!File.Exists(SetupDismissedMarkerPath))
-            SelectNavigationItem("setup");
+        {
+            SelectNavigationItem("settings");
+            ShowSettingsSection("setup");
+        }
         StartupDiagnostics.Write("Main window startup initialization event completed.");
     }
 
@@ -146,35 +149,67 @@ public sealed partial class MainWindow : Window
         NavigationViewSelectionChangedEventArgs args)
     {
         var tag = (args.SelectedItem as NavigationViewItem)?.Tag?.ToString();
-        OverviewPanel.Visibility = tag == "overview" ? Visibility.Visible : Visibility.Collapsed;
-        SetupPanel.Visibility = tag == "setup" ? Visibility.Visible : Visibility.Collapsed;
         ChatPanel.Visibility = tag == "chat" ? Visibility.Visible : Visibility.Collapsed;
-        ProjectWorkPanel.Visibility = tag == "project-work" ? Visibility.Visible : Visibility.Collapsed;
-        ApprovalsPanel.Visibility = tag == "approvals" ? Visibility.Visible : Visibility.Collapsed;
-        WaitsPanel.Visibility = tag == "waits" ? Visibility.Visible : Visibility.Collapsed;
-        ProvidersPanel.Visibility = tag == "providers" ? Visibility.Visible : Visibility.Collapsed;
-        QuotaPanel.Visibility = tag == "quotas" ? Visibility.Visible : Visibility.Collapsed;
-        AuditPanel.Visibility = tag == "audit" ? Visibility.Visible : Visibility.Collapsed;
-        BackupPanel.Visibility = tag == "backup" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanel.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
 
-        if (tag == "setup") _ = RefreshSetupStatusAsync();
         if (tag == "chat")
         {
             _ = RefreshChatModelsAsync();
             _ = RefreshAgentWorkspaceAsync();
+            _ = LoadPersistentAgentConversationAsync();
         }
-        if (tag == "approvals") _ = RefreshApprovalsAsync();
-        if (tag == "waits") _ = RefreshWaitsAsync();
-        if (tag == "audit") _ = RefreshAuditAsync();
-        if (tag == "backup") RefreshBackupPanelState();
-        if (tag == "providers") _ = RefreshDeepSeekProviderAsync();
-        if (tag == "providers") _ = RefreshAnthropicProviderAsync();
-        if (tag == "providers") _ = RefreshOpenAiProviderAsync();
-        if (tag == "providers") _ = RefreshOpenRouterProviderAsync();
-        if (tag == "providers") _ = RefreshGeminiProviderAsync();
-        if (tag == "providers") _ = RefreshGitHubAppAccountAsync();
-        if (tag == "providers") _ = RefreshGoogleCloudBillingAccountAsync();
-        if (tag == "quotas") _ = RefreshCopilotQuotaAsync();
+        else if (tag == "settings")
+        {
+            ShowSettingsSection("providers");
+        }
+    }
+
+    private void OnSettingsSectionClick(object sender, RoutedEventArgs e)
+    {
+        var section = (sender as Button)?.Tag?.ToString();
+        if (!string.IsNullOrWhiteSpace(section))
+            ShowSettingsSection(section);
+    }
+
+    private void ShowSettingsSection(string section)
+    {
+        SetupPanel.Visibility = section == "setup" ? Visibility.Visible : Visibility.Collapsed;
+        ProvidersPanel.Visibility = section is "providers" or "local-git" ? Visibility.Visible : Visibility.Collapsed;
+        ApprovalsPanel.Visibility = section == "approvals" ? Visibility.Visible : Visibility.Collapsed;
+        WaitsPanel.Visibility = section == "waits" ? Visibility.Visible : Visibility.Collapsed;
+        QuotaPanel.Visibility = section == "quotas" ? Visibility.Visible : Visibility.Collapsed;
+        AuditPanel.Visibility = section == "audit" ? Visibility.Visible : Visibility.Collapsed;
+        BackupPanel.Visibility = section == "backup" ? Visibility.Visible : Visibility.Collapsed;
+
+        SettingsSectionStatusText.Text = section switch
+        {
+            "providers" => "Connections · connect GitHub and your supported AI providers.",
+            "local-git" => "Local Git · select a repository on this PC without connecting GitHub.",
+            "setup" => "Setup · check Git, Ollama and account prerequisites.",
+            "approvals" => "Approvals · review actions that need your explicit permission.",
+            "waits" => "Activity queue · inspect tasks waiting for a dependency or quota reset.",
+            "quotas" => "Usage · inspect provider limits and remaining allowances.",
+            "audit" => "Audit · review the local append-only activity record.",
+            "backup" => "Backup · export or restore protected local application data.",
+            _ => "Settings"
+        };
+
+        if (section == "setup") _ = RefreshSetupStatusAsync();
+        if (section == "approvals") _ = RefreshApprovalsAsync();
+        if (section == "waits") _ = RefreshWaitsAsync();
+        if (section == "audit") _ = RefreshAuditAsync();
+        if (section == "backup") RefreshBackupPanelState();
+        if (section is "providers" or "local-git")
+        {
+            _ = RefreshDeepSeekProviderAsync();
+            _ = RefreshAnthropicProviderAsync();
+            _ = RefreshOpenAiProviderAsync();
+            _ = RefreshOpenRouterProviderAsync();
+            _ = RefreshGeminiProviderAsync();
+            _ = RefreshGitHubAppAccountAsync();
+            _ = RefreshGoogleCloudBillingAccountAsync();
+        }
+        if (section == "quotas") _ = RefreshCopilotQuotaAsync();
     }
 
     private void OnOpenApprovalsClick(object sender, RoutedEventArgs e) =>
@@ -187,7 +222,27 @@ public sealed partial class MainWindow : Window
     {
         var item = RootNavigation.MenuItems.OfType<NavigationViewItem>()
             .FirstOrDefault(candidate => string.Equals(candidate.Tag?.ToString(), tag, StringComparison.Ordinal));
-        if (item is not null) RootNavigation.SelectedItem = item;
+        if (item is not null)
+        {
+            RootNavigation.SelectedItem = item;
+            return;
+        }
+
+        // Existing in-app shortcuts can still open their destination, but all
+        // secondary destinations now live inside Settings instead of the main nav.
+        var settingsSection = tag switch
+        {
+            "providers" or "local-git" or "setup" or "approvals" or
+                "waits" or "quotas" or "audit" or "backup" => tag,
+            _ => null
+        };
+        if (settingsSection is null)
+            return;
+        var settingsItem = RootNavigation.MenuItems.OfType<NavigationViewItem>()
+            .FirstOrDefault(candidate => string.Equals(candidate.Tag?.ToString(), "settings", StringComparison.Ordinal));
+        if (settingsItem is not null)
+            RootNavigation.SelectedItem = settingsItem;
+        ShowSettingsSection(settingsSection);
     }
 
     private async void OnSetupRefreshClick(object sender, RoutedEventArgs e) =>
