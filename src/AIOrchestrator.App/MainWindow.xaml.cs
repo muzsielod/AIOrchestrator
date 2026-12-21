@@ -106,6 +106,7 @@ public sealed partial class MainWindow : Window
         try
         {
             _runtime ??= OrchestratorRuntime.CreateForCurrentUser();
+            _runtime.OllamaAgent.SetFileChangeApprovalHandler(RequestAgentFileChangeApprovalAsync);
             if (!_githubTokenWorkerSubscribed)
             {
                 _runtime.GitHubTokenRefreshWorker.StatusChanged += OnGitHubTokenRefreshStatusChanged;
@@ -4575,6 +4576,111 @@ public sealed partial class MainWindow : Window
         if (_agentActivityLines.Count > 30)
             _agentActivityLines.RemoveRange(0, _agentActivityLines.Count - 30);
         AgentActivityText.Text = string.Join(Environment.NewLine, _agentActivityLines);
+    }
+
+    private async Task<bool> RequestAgentFileChangeApprovalAsync(
+        AgentFileChangeApprovalRequest request,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var completion = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        ContentDialog? dialog = null;
+
+        using var cancellationRegistration = cancellationToken.Register(() =>
+        {
+            _dispatcherQueue.TryEnqueue(() =>
+            {
+                try { dialog?.Hide(); }
+                catch (Exception) { }
+                completion.TrySetCanceled(cancellationToken);
+            });
+        });
+
+        if (!_dispatcherQueue.TryEnqueue(async () =>
+        {
+            try
+            {
+                if (_isClosing || RootNavigation.XamlRoot is null)
+                {
+                    completion.TrySetResult(false);
+                    return;
+                }
+
+                AgentStatusText.Text = $"Waiting for your approval · {request.RelativePath}";
+                var details = new StackPanel { Spacing = 8 };
+                details.Children.Add(new TextBlock
+                {
+                    Text = $"Path: {request.RelativePath}\n" +
+                        $"Reason: {request.Reason}\n" +
+                        $"Conversation: {request.ConversationId:N}\n" +
+                        $"Baseline SHA-256: {(request.BaselineHash ?? "(new file)")}",
+                    TextWrapping = TextWrapping.Wrap
+                });
+
+                var currentText = new TextBox
+                {
+                    Header = "Current file",
+                    Text = request.OriginalContent ?? "(The target file does not exist yet.)",
+                    IsReadOnly = true,
+                    AcceptsReturn = true,
+                    TextWrapping = TextWrapping.NoWrap,
+                    Height = 160,
+                    FontFamily = new FontFamily("Consolas")
+                };
+                var proposedText = new TextBox
+                {
+                    Header = "Proposed replacement",
+                    Text = request.ProposedContent,
+                    IsReadOnly = true,
+                    AcceptsReturn = true,
+                    TextWrapping = TextWrapping.NoWrap,
+                    Height = 220,
+                    FontFamily = new FontFamily("Consolas")
+                };
+                details.Children.Add(currentText);
+                details.Children.Add(proposedText);
+                details.Children.Add(new TextBlock
+                {
+                    Text = "Approving applies exactly the proposed text shown above. The app checks the original file hash again immediately before writing. Rejecting leaves the file unchanged.",
+                    TextWrapping = TextWrapping.Wrap,
+                    Opacity = 0.8
+                });
+
+                var scroll = new ScrollViewer
+                {
+                    Content = details,
+                    MaxHeight = 560,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+                };
+                dialog = new ContentDialog
+                {
+                    XamlRoot = RootNavigation.XamlRoot,
+                    Title = "Review file change · YELLOW",
+                    Content = scroll,
+                    PrimaryButtonText = "Approve exact change",
+                    CloseButtonText = "Reject",
+                    DefaultButton = ContentDialogButton.Close
+                };
+
+                var result = await dialog.ShowAsync();
+                completion.TrySetResult(result == ContentDialogResult.Primary);
+                if (!_isClosing)
+                    AgentStatusText.Text = result == ContentDialogResult.Primary
+                        ? $"Approved · {request.RelativePath} · applying verified change…"
+                        : $"Rejected · {request.RelativePath} · no file written.";
+            }
+            catch (Exception)
+            {
+                completion.TrySetResult(false);
+            }
+        }))
+        {
+            return false;
+        }
+
+        return await completion.Task.ConfigureAwait(false);
     }
 
     private async void OnRunAgentClick(object sender, RoutedEventArgs e) =>
