@@ -6,7 +6,7 @@ namespace AIOrchestrator.Infrastructure.Persistence;
 /// <summary>Owns the local SQLite database and applies ordered, transactional schema migrations.</summary>
 public sealed class SqliteOrchestratorDatabase
 {
-    public const int CurrentSchemaVersion = 7;
+    public const int CurrentSchemaVersion = 8;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _connectionString;
     private readonly string _databasePath;
@@ -268,6 +268,20 @@ public sealed class SqliteOrchestratorDatabase
                         """, cancellationToken).ConfigureAwait(false);
                 }
 
+
+                if (version < 8)
+                {
+                    await ExecuteAsync(connection, """
+                        CREATE TABLE IF NOT EXISTS local_git_repository_selection (
+                            selection_id INTEGER PRIMARY KEY CHECK(selection_id = 1),
+                            repository_root TEXT NOT NULL,
+                            selected_at TEXT NOT NULL
+                        );
+                        INSERT OR IGNORE INTO schema_migrations(version, applied_at)
+                            VALUES (8, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                        PRAGMA user_version = 8;
+                        """, cancellationToken).ConfigureAwait(false);
+                }
 
                 await using var commit = connection.CreateCommand();
                 commit.CommandText = "COMMIT;";
