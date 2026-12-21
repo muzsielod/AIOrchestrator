@@ -13,38 +13,38 @@
             SelectionChanged="OnNavigationSelectionChanged"
             RequestedTheme="Dark">
             <NavigationView.MenuItems>
-                <NavigationViewItem Content="Overview" Tag="overview">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="Home" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Setup" Tag="setup">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="Setting" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Chat" Tag="chat">
+                <NavigationViewItem Content="Chats" Tag="chat">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Message" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Approvals" Tag="approvals">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="Accept" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Wait queue" Tag="waits">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="Clock" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Usage &amp; quotas" Tag="quotas">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="View" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Settings" Tag="providers">
+                <NavigationViewItem Content="Settings" Tag="settings">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Setting" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Audit history" Tag="audit">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="Document" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Backup &amp; restore" Tag="backup">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="Save" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.Content>
                 <Grid Padding="32">
                     <ScrollViewer x:Name="PageScrollViewer" VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="20">
+                            <StackPanel x:Name="SettingsPanel" Spacing="12" Visibility="Collapsed">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Settings" FontSize="30" FontWeight="SemiBold" />
+                                    <TextBlock Text="Repositories, model connections, approvals and local application controls."
+                                               Opacity="0.75" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="6" Padding="0,4"
+                                            HorizontalAlignment="Left">
+                                    <Button Content="Connections" Tag="providers" Click="OnSettingsSectionClick" />
+                                    <Button Content="Local Git" Tag="local-git" Click="OnSettingsSectionClick" />
+                                    <Button Content="Setup" Tag="setup" Click="OnSettingsSectionClick" />
+                                    <Button Content="Approvals" Tag="approvals" Click="OnSettingsSectionClick" />
+                                    <Button Content="Activity queue" Tag="waits" Click="OnSettingsSectionClick" />
+                                    <Button Content="Usage" Tag="quotas" Click="OnSettingsSectionClick" />
+                                    <Button Content="Audit" Tag="audit" Click="OnSettingsSectionClick" />
+                                    <Button Content="Backup" Tag="backup" Click="OnSettingsSectionClick" />
+                                </StackPanel>
+                                <TextBlock x:Name="SettingsSectionStatusText"
+                                           Text="Connections · GitHub, local Git and AI providers."
+                                           Opacity="0.7" TextWrapping="Wrap" />
+                            </StackPanel>
                             <StackPanel x:Name="SetupPanel" Spacing="16" Visibility="Collapsed">
                                 <StackPanel Spacing="4">
                                     <TextBlock Text="First-run setup" FontSize="30" FontWeight="SemiBold" />
