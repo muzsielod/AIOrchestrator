@@ -110,7 +110,7 @@ public sealed class OllamaToolAgentService
 
     public OllamaToolAgentService(
         OllamaLocalProvider ollama,
-        GitHubLocalWorkspaceService workspaces,
+        IAgentWorktreeCatalog workspaces,
         IProjectAwareBuildTestRunner commandRunner,
         IAgentConversationCollectionStore stateStore,
         ChatTaskService chatTasks,
@@ -730,7 +730,7 @@ internal sealed class LocalWorktreeAgentToolExecutor
     private const int MaximumWriteBytes = 128 * 1024;
     private const int MaximumSearchFiles = 300;
     private const int MaximumSearchResults = 80;
-    private readonly GitHubLocalWorkspaceService _workspaces;
+    private readonly IAgentWorktreeCatalog _workspaces;
     private readonly IProjectAwareBuildTestRunner _commands;
     private readonly ConcurrentDictionary<Guid, PendingFileChangeProposal> _pendingFileProposals = new();
     private readonly SemaphoreSlim _fileWriteGate = new(1, 1);
@@ -762,7 +762,7 @@ internal sealed class LocalWorktreeAgentToolExecutor
     }
 
     public LocalWorktreeAgentToolExecutor(
-        GitHubLocalWorkspaceService workspaces,
+        IAgentWorktreeCatalog workspaces,
         IProjectAwareBuildTestRunner commands)
     {
         _workspaces = workspaces;
@@ -778,9 +778,8 @@ internal sealed class LocalWorktreeAgentToolExecutor
     public async Task<GitHubDisposableWorktreeInfo> RequireWorktreeAsync(
         string worktreeId, CancellationToken cancellationToken)
     {
-        var items = await _workspaces.ListDisposableWorktreesAsync(cancellationToken).ConfigureAwait(false);
-        var worktree = items.FirstOrDefault(item =>
-            string.Equals(item.Id, worktreeId, StringComparison.Ordinal));
+        var worktree = await _workspaces.FindDisposableWorktreeAsync(
+            worktreeId, cancellationToken).ConfigureAwait(false);
         if (worktree is null || !worktree.IsDetached)
             throw new InvalidOperationException("Choose a registered, application-managed detached Git worktree before running the agent.");
         if (!Directory.Exists(worktree.Path))
