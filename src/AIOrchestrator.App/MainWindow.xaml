@@ -387,6 +387,37 @@
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
+                                        <TextBlock Text="ChatGPT plan · Codex CLI" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect using the official Codex CLI and your existing ChatGPT account. This is not an API-key connection: eligible Codex requests consume your ChatGPT plan allowance and remain subject to its limits. AI Orchestrator uses a separate Codex profile with OS keyring credential storage, disables Codex history/memories, and invokes Codex only in a read-only sandbox for specialist reviews."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectCodexButton"
+                                                    Content="Connect with ChatGPT"
+                                                    Click="OnConnectCodexClick" />
+                                            <Button x:Name="RefreshCodexButton"
+                                                    Content="Check connection"
+                                                    Click="OnRefreshCodexClick" />
+                                            <Button x:Name="DisconnectCodexButton"
+                                                    Content="Disconnect"
+                                                    Click="OnDisconnectCodexClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="CodexConnectionStatusText"
+                                                   Text="Codex CLI connection has not been checked."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <HyperlinkButton Content="Install Codex CLI"
+                                                            NavigateUri="https://developers.openai.com/codex/cli" />
+                                            <HyperlinkButton Content="Manage ChatGPT usage"
+                                                            NavigateUri="https://chatgpt.com/codex/settings/usage" />
+                                        </StackPanel>
+                                        <TextBlock Text="No API key is used by this connection. The app removes ambient OpenAI API-key variables from Codex child processes and will only invoke Codex when its login status confirms ChatGPT OAuth. Your ChatGPT web conversations are not imported."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
                                         <TextBlock Text="OpenAI API" FontSize="19" FontWeight="SemiBold" />
                                         <TextBlock Text="Connect a project API key. The key is stored in Windows Credential Manager and validated with read-only GET /v1/models. Optional text generation is isolated behind a one-use approval and a single Responses API request; it is not part of automatic chat routing."
                                                    TextWrapping="Wrap" Opacity="0.8" />
@@ -913,6 +944,13 @@
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
                                          Title="Local-first coding agent · changes stay in your local worktree"
                                          Message="Ollama is the tool-using controller. The app automatically chooses the smallest installed model that advertises tool-calling support. File edits and project build/test execution each require explicit authorization for the task. Cloud providers remain opt-in and limited to verified-free routes." />
+                                <CheckBox x:Name="CodexSpecialistConsentCheckBox"
+                                          Content="Allow ChatGPT / Codex to review this worktree using my ChatGPT plan (read-only)"
+                                          IsChecked="False"
+                                          Checked="OnCodexSpecialistConsentChanged"
+                                          Unchecked="OnCodexSpecialistConsentChanged" />
+                                <TextBlock Text="When connected and enabled, the coordinator can ask Codex to inspect this worktree in read-only mode after substantive changes. Reviews use your ChatGPT plan allowance, are subject to its limits, and are returned directly to the coordinator. Codex never writes files."
+                                           TextWrapping="Wrap" Opacity="0.8" />
                                 <CheckBox x:Name="OpenRouterCloudConsentBox"
                                           Content="Allow verified-free OpenRouter models as optional specialists for this session"
                                           IsChecked="False"
