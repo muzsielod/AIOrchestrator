@@ -36,6 +36,7 @@ public sealed class CodexCliSpecialistService : IDisposable
     private readonly string _codexHome;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _disposed;
+    private int _sessionConsent;
 
     public CodexCliSpecialistService(string? codexHome = null)
     {
@@ -48,6 +49,11 @@ public sealed class CodexCliSpecialistService : IDisposable
     }
 
     public string CodexHome => _codexHome;
+
+    public bool IsSessionConsentEnabled => Volatile.Read(ref _sessionConsent) == 1;
+
+    public void SetSessionConsent(bool enabled) =>
+        Volatile.Write(ref _sessionConsent, enabled ? 1 : 0);
 
     public static string? TryFindExecutable()
     {
@@ -283,6 +289,8 @@ public sealed class CodexCliSpecialistService : IDisposable
 
     public static CodexLoginClassification ClassifyLoginStatus(int exitCode, string output)
     {
+        if (exitCode != 0)
+            return CodexLoginClassification.NotLoggedIn;
         if (output.Contains("Logged in using ChatGPT", StringComparison.OrdinalIgnoreCase))
             return CodexLoginClassification.ChatGPT;
         if (output.Contains("API key configured", StringComparison.OrdinalIgnoreCase))
