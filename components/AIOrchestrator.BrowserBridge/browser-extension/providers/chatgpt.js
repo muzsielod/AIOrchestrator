@@ -4,21 +4,17 @@
 /*
  * ChatGPT adapter scaffold.
  *
- * The adapter deliberately uses visible DOM controls only. It fails closed if the page
- * structure is unfamiliar; selectors must be verified against the current website before
- * this adapter is considered supported.
+ * Uses visible DOM controls only and fails closed if the page structure is unfamiliar.
+ * Website selectors are provisional and require live compatibility testing before release.
  */
 
 function findComposer() {
   return document.querySelector("textarea#prompt-textarea")
-    || document.querySelector('[contenteditable="true"][data-testid=" რთcomposer"]')
     || document.querySelector('[contenteditable="true"][role="textbox"]');
 }
 
-function readAssistantText() {
-  const messages = document.querySelectorAll('[data-message-author-role="assistant"]');
-  const last = messages[messages.length - 1];
-  return last?.innerText?.trim() || "";
+function getAssistantMessages() {
+  return [...document.querySelectorAll('[data-message-author-role="assistant"]')];
 }
 
 function isGenerating() {
@@ -28,7 +24,7 @@ function isGenerating() {
   );
 }
 
-function waitForCompletion(timeoutMs = 180000) {
+function waitForCompletion(previousCount, previousText, timeoutMs = 180000) {
   return new Promise((resolve, reject) => {
     const started = Date.now();
     let lastText = "";
@@ -38,8 +34,12 @@ function waitForCompletion(timeoutMs = 180000) {
         reject(new Error("Timed out waiting for the ChatGPT response."));
         return;
       }
-      const text = readAssistantText();
-      if (text && text === lastText && !isGenerating()) {
+
+      const messages = getAssistantMessages();
+      const text = messages[messages.length - 1]?.innerText?.trim() || "";
+      const isNewResponse = messages.length > previousCount || (text && text !== previousText);
+
+      if (isNewResponse && text && text === lastText && !isGenerating()) {
         if (!stableSince) stableSince = Date.now();
         if (Date.now() - stableSince >= 1800) {
           resolve(text);
@@ -48,6 +48,7 @@ function waitForCompletion(timeoutMs = 180000) {
       } else {
         stableSince = 0;
       }
+
       lastText = text;
       setTimeout(poll, 350);
     };
@@ -61,6 +62,10 @@ async function submitPrompt(prompt) {
     throw new Error("ChatGPT composer was not found. The page may have changed or require sign-in.");
   }
 
+  const previousMessages = getAssistantMessages();
+  const previousCount = previousMessages.length;
+  const previousText = previousMessages[previousCount - 1]?.innerText?.trim() || "";
+
   composer.focus();
   if (composer instanceof HTMLTextAreaElement) {
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
@@ -68,7 +73,11 @@ async function submitPrompt(prompt) {
     composer.dispatchEvent(new Event("input", { bubbles: true }));
   } else {
     composer.textContent = prompt;
-    composer.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: prompt }));
+    composer.dispatchEvent(new InputEvent("input", {
+      bubbles: true,
+      inputType: "insertText",
+      data: prompt
+    }));
   }
 
   const form = composer.closest("form");
@@ -85,18 +94,13 @@ async function submitPrompt(prompt) {
     }));
   }
 
-  return await waitForCompletion();
+  return await waitForCompletion(previousCount, previousText);
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type !== "provider.execute") return false;
-  (async () => {
-    try {
-      const text = await submitPrompt(message.prompt);
-      sendResponse({ ok: true, text });
-    } catch (error) {
-      sendResponse({ ok: false, error: String(error?.message || error) });
-    }
-  })();
+  void submitPrompt(message.prompt)
+    .then(text => sendResponse({ ok: true, text }))
+    .catch(error => sendResponse({ ok: false, error: String(error?.message || error) }));
   return true;
 });
