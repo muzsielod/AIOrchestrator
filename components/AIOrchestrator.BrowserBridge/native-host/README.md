@@ -7,8 +7,10 @@ The browser launches this process through Chromium Native Messaging. It bridges 
 - Frame: 4-byte little-endian byte length followed by UTF-8 JSON
 - Maximum frame: 1 MiB
 
-The desktop application is the named-pipe server and must create the pipe with a restrictive current-user-only ACL. The host is a client and does not create a listening network socket.
+The desktop app is the named-pipe server and creates it with a current-user-only restriction. The host is a client and does not create a listening network socket.
 
-The host does not read browser cookies, credentials, profile databases, or password stores. It validates frame lengths and JSON syntax, then forwards the payload unchanged.
+The host validates frame lengths and JSON syntax, then forwards payloads unchanged. In the current transport-only build, the extension sends a `bridge.hello` handshake and no provider prompts or responses are exchanged.
 
-The Native Messaging manifest is generated/registered during the optional component installation step. Its `allowed_origins` must contain the exact ID of the installed extension; do not use a wildcard.
+The Native Messaging manifest is generated/registered during optional activation in AIOrchestrator Settings. Its `allowed_origins` contains only the pinned extension ID; no wildcard is used.
+
+The host does not read browser cookies, credentials, profile databases, or password stores.
