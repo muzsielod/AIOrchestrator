@@ -33,6 +33,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="6" Padding="0,4"
                                             HorizontalAlignment="Left">
                                     <Button Content="Connections" Tag="providers" Click="OnSettingsSectionClick" />
+                                    <Button Content="Browser Bridge" Tag="browser-bridge" Click="OnSettingsSectionClick" />
                                     <Button Content="Local Git" Tag="local-git" Click="OnSettingsSectionClick" />
                                     <Button Content="Setup" Tag="setup" Click="OnSettingsSectionClick" />
                                     <Button Content="Approvals" Tag="approvals" Click="OnSettingsSectionClick" />
@@ -44,6 +45,58 @@
                                 <TextBlock x:Name="SettingsSectionStatusText"
                                            Text="Connections · GitHub, local Git and AI providers."
                                            Opacity="0.7" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel x:Name="BrowserBridgePanel" Spacing="16" Visibility="Collapsed">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Browser Bridge" FontSize="30" FontWeight="SemiBold" />
+                                    <TextBlock Text="Optional transport for a consumer web-chat account already signed in through Chrome or Edge. It is separate from API providers and does not change the main chat layout."
+                                               TextWrapping="Wrap" Opacity="0.8" />
+                                </StackPanel>
+                                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
+                                         Title="Browser account transport"
+                                         Message="The extension uses the normal visible ChatGPT website interface and your existing browser sign-in. It does not read passwords, cookies, browser storage, or session tokens. Website limits and terms still apply; no automatic retries or paid fallback are performed." />
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="1 · Load the extension once" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Open the extension folder below. In Chrome, visit chrome://extensions; in Edge, visit edge://extensions. Turn on Developer mode, choose Load unpacked, and select this folder. The first prototype supports ChatGPT only."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock x:Name="BrowserBridgeExtensionPathText"
+                                                   Text="Extension folder is not available."
+                                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                        <Button Content="Open extension folder"
+                                                Click="OnBrowserBridgeOpenExtensionFolderClick"
+                                                HorizontalAlignment="Left" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="2 · Register the browser connection" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="After loading the unpacked extension, copy its 32-character ID from the browser extensions page and paste it here. Saving writes a per-user Native Messaging registration for Chrome and Edge; no administrator privileges are required."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBox x:Name="BrowserBridgeExtensionIdBox"
+                                                 Header="Browser extension ID"
+                                                 PlaceholderText="32 characters, a–p"
+                                                 MaxLength="32" />
+                                        <CheckBox x:Name="BrowserBridgeEnabledCheckBox"
+                                                  Content="Enable optional Browser Bridge transport"
+                                                  IsChecked="False" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button x:Name="BrowserBridgeApplyButton"
+                                                    Content="Save and enable"
+                                                    Click="OnBrowserBridgeApplyClick" />
+                                            <Button Content="Refresh connection status"
+                                                    Click="OnBrowserBridgeRefreshClick" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="BrowserBridgeStatusText"
+                                                   Text="Browser Bridge is disabled."
+                                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                    </StackPanel>
+                                </Border>
+                                <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                         Title="Prototype limitations"
+                                         Message="Only ChatGPT has an initial adapter. Website selectors and response-completion detection still require live compatibility testing. Browser chat is manually selected and never participates in automatic routing or fallback. Do not enable it on a managed work device unless your organization permits browser extensions and this automation." />
                             </StackPanel>
                             <StackPanel x:Name="LocalGitPanel" Spacing="16" Visibility="Collapsed">
                                 <StackPanel Spacing="3">
