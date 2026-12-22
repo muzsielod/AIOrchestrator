@@ -24,29 +24,69 @@
             </NavigationView.MenuItems>
             <NavigationView.Content>
                 <Grid Padding="20">
-                    <ScrollViewer x:Name="PageScrollViewer" VerticalScrollBarVisibility="Auto">
-                        <StackPanel Spacing="20">
-                            <StackPanel x:Name="SettingsPanel" Spacing="12" Visibility="Collapsed">
-                                <StackPanel Spacing="3">
-                                    <TextBlock Text="Settings" FontSize="30" FontWeight="SemiBold" />
-                                    <TextBlock Text="Repositories, model connections, approvals and local application controls."
-                                               Opacity="0.75" TextWrapping="Wrap" />
+                    <Grid x:Name="PageScrollViewer" Visibility="Collapsed" ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="236" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="14"
+                                Padding="14">
+                            <StackPanel x:Name="SettingsPanel" Spacing="7" Visibility="Collapsed">
+                                <StackPanel Spacing="3" Margin="2,2,2,14">
+                                    <TextBlock Text="Settings" FontSize="25" FontWeight="SemiBold" />
+                                    <TextBlock Text="Accounts and workspace"
+                                               FontSize="12" Opacity="0.68" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="6" Padding="0,4"
-                                            HorizontalAlignment="Left">
-                                    <Button Content="Connections" Tag="providers" Click="OnSettingsSectionClick" />
-                                    <Button Content="Local Git" Tag="local-git" Click="OnSettingsSectionClick" />
-                                    <Button Content="Setup" Tag="setup" Click="OnSettingsSectionClick" />
-                                    <Button Content="Approvals" Tag="approvals" Click="OnSettingsSectionClick" />
-                                    <Button Content="Activity queue" Tag="waits" Click="OnSettingsSectionClick" />
-                                    <Button Content="Usage" Tag="quotas" Click="OnSettingsSectionClick" />
-                                    <Button Content="Audit" Tag="audit" Click="OnSettingsSectionClick" />
-                                    <Button Content="Backup" Tag="backup" Click="OnSettingsSectionClick" />
-                                </StackPanel>
+
+                                <TextBlock Text="CONNECTIONS" FontSize="11" FontWeight="SemiBold"
+                                           Opacity="0.55" Margin="3,0,0,2" />
+                                <Button Content="GitHub & AI providers" Tag="providers"
+                                        Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+                                <Button Content="Local Git" Tag="local-git"
+                                        Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+
+                                <Border Height="1" Background="#404040" Margin="2,8" />
+                                <TextBlock Text="APPLICATION" FontSize="11" FontWeight="SemiBold"
+                                           Opacity="0.55" Margin="3,0,0,2" />
+                                <Button Content="Setup" Tag="setup" Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+                                <Button Content="Approvals" Tag="approvals" Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+                                <Button Content="Activity queue" Tag="waits" Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+                                <Button Content="Usage" Tag="quotas" Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+                                <Button Content="Audit" Tag="audit" Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+                                <Button Content="Backup" Tag="backup" Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+
+                                <Border Height="1" Background="#404040" Margin="2,8" />
                                 <TextBlock x:Name="SettingsSectionStatusText"
                                            Text="Connections · GitHub, local Git and AI providers."
-                                           Opacity="0.7" TextWrapping="Wrap" />
+                                           Opacity="0.7" TextWrapping="Wrap" FontSize="12" />
                             </StackPanel>
+                        </Border>
+
+                        <ScrollViewer Grid.Column="1"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Spacing="20">
                             <StackPanel x:Name="LocalGitPanel" Spacing="16" Visibility="Collapsed">
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="Local Git repository" FontSize="26" FontWeight="SemiBold" />
@@ -895,8 +935,9 @@
                                            TextWrapping="Wrap" />
                             </StackPanel>
 
-                        </StackPanel>
-                    </ScrollViewer>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
 <Grid x:Name="ChatPanel" Visibility="Collapsed" Background="Transparent">
     <Grid.ColumnDefinitions>
         <ColumnDefinition Width="264" />
