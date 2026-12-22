@@ -238,7 +238,7 @@ public sealed partial class MainWindow : Window
         }
         else if (tag == "settings")
         {
-            ShowSettingsSection("providers");
+            ShowSettingsSection("github");
         }
     }
 
@@ -252,7 +252,9 @@ public sealed partial class MainWindow : Window
     private void ShowSettingsSection(string section)
     {
         SetupPanel.Visibility = section == "setup" ? Visibility.Visible : Visibility.Collapsed;
-        ProvidersPanel.Visibility = section == "providers" ? Visibility.Visible : Visibility.Collapsed;
+        ProvidersPanel.Visibility = section == "github" || section == "providers" ? Visibility.Visible : Visibility.Collapsed;
+        GitHubSettingsPanel.Visibility = section == "github" ? Visibility.Visible : Visibility.Collapsed;
+        AiProvidersSettingsPanel.Visibility = section == "providers" ? Visibility.Visible : Visibility.Collapsed;
         LocalGitPanel.Visibility = section == "local-git" ? Visibility.Visible : Visibility.Collapsed;
         ApprovalsPanel.Visibility = section == "approvals" ? Visibility.Visible : Visibility.Collapsed;
         WaitsPanel.Visibility = section == "waits" ? Visibility.Visible : Visibility.Collapsed;
@@ -262,7 +264,8 @@ public sealed partial class MainWindow : Window
 
         SettingsSectionStatusText.Text = section switch
         {
-            "providers" => "Connections · connect GitHub and your supported AI providers.",
+            "github" => "GitHub · connect your account, select repositories, and manage approved remote actions.",
+            "providers" => "AI providers · connect and manage optional model accounts.",
             "local-git" => "Local Git · select a repository on this PC without connecting GitHub.",
             "setup" => "Setup · check Git, Ollama and account prerequisites.",
             "approvals" => "Approvals · review actions that need your explicit permission.",
@@ -278,6 +281,8 @@ public sealed partial class MainWindow : Window
         if (section == "waits") _ = RefreshWaitsAsync();
         if (section == "audit") _ = RefreshAuditAsync();
         if (section == "backup") RefreshBackupPanelState();
+        if (section == "github")
+            _ = RefreshGitHubAppAccountAsync();
         if (section == "providers")
         {
             _ = RefreshCodexStatusAsync();
@@ -287,7 +292,6 @@ public sealed partial class MainWindow : Window
             _ = RefreshOpenAiProviderAsync();
             _ = RefreshOpenRouterProviderAsync();
             _ = RefreshGeminiProviderAsync();
-            _ = RefreshGitHubAppAccountAsync();
             _ = RefreshGoogleCloudBillingAccountAsync();
         }
         if (section == "local-git") _ = RefreshLocalGitRepositoryStatusAsync();
@@ -314,7 +318,7 @@ public sealed partial class MainWindow : Window
         // secondary destinations now live inside Settings instead of the main nav.
         var settingsSection = tag switch
         {
-            "providers" or "local-git" or "setup" or "approvals" or
+            "github" or "providers" or "local-git" or "setup" or "approvals" or
                 "waits" or "quotas" or "audit" or "backup" => tag,
             _ => null
         };
@@ -540,7 +544,7 @@ public sealed partial class MainWindow : Window
 
     private void OnSetupOpenProvidersClick(object sender, RoutedEventArgs e)
     {
-        SelectNavigationItem("providers");
+        SelectNavigationItem("github");
         GitHubAppClientIdBox.Focus(FocusState.Programmatic);
     }
 
