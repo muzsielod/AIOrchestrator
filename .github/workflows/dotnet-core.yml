@@ -1,4 +1,5 @@
 name: .NET Core
+# Browser Workspace validation is included in this feature-branch CI run.
 
 on:
   pull_request:
