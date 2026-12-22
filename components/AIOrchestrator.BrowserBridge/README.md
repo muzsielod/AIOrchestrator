@@ -1,39 +1,40 @@
 # AIOrchestrator Browser Bridge
 
-Optional transport for consumer web-chat accounts that do not expose an approved API integration.
+Optional, separately packaged local transport between AIOrchestrator and a Chromium extension.
 
-## Status
+## Current status
 
-The desktop Settings and local transport integration are implemented on the isolated Browser Bridge branch. It is disabled by default. The ChatGPT DOM adapter remains a prototype and has not yet passed live browser compatibility or terms review.
+The Windows named-pipe server, Native Messaging host, per-user browser registration, Settings-only activation, and installer packaging are implemented. The extension currently performs only a local connection handshake. **No consumer web-chat provider adapter is enabled.** No prompt is sent to any provider website, no provider output is extracted, and no Browser Bridge model is exposed in the Chat selector.
+
+This restriction is intentional. The initial ChatGPT prototype was removed after reviewing the current provider terms. Provider-specific automation will be added only when the provider explicitly permits automated browser interaction and output extraction, or grants written permission.
 
 ## Components
 
-- `browser-extension/`: Chromium Manifest V3 extension. It owns provider tabs and interacts with the visible, authenticated website UI.
-- `native-host/`: Windows Native Messaging host launched by the browser. It validates and forwards framed messages between the extension and the desktop application's local bridge endpoint.
-- Desktop integration: an opt-in named-pipe server and a manually selected ChatGPT chat route. Configuration and enable/disable controls live only under Settings; no Browser Bridge control is added to the main workspace.
+- `browser-extension/`: Minimal Chromium Manifest V3 extension. It requests only Native Messaging and connects to the local host.
+- `native-host/`: Windows Native Messaging host. It forwards bounded, length-prefixed JSON frames between the browser and the desktop's local named pipe.
+- `src/AIOrchestrator.Infrastructure/BrowserBridge/`: Desktop named-pipe server, settings persistence, extension identity validation, and Chrome/Edge Native Messaging registration.
+- Settings UI: Optional activation lives under Settings, never in the main Chat workspace.
 
 ## Design constraints
 
-- Optional transport: no extension or browser dependency for Ollama, official APIs, or existing providers.
-- Separate component and build/package boundary.
-- No passwords, cookies, browser storage, session tokens, or credential extraction.
-- No remote relay. Message content stays on the local machine and is sent only to the selected provider website.
-- Strict provider-domain allowlist and minimal extension permissions.
-- Use ordinary user-facing website controls; do not bypass CAPTCHAs, queues, rate limits, subscription checks, or other access controls.
-- No automatic paid fallback, account upgrades, purchases, or hidden usage.
-- Each provider adapter must be independently testable and may be disabled if the website's terms or interface do not permit reliable automation.
-- New-chat and continue-chat are separate operations. Conversation IDs are local bridge IDs mapped to extension-owned tabs.
-- Website DOM changes must fail closed with a visible diagnostic; never guess a send control or silently send to a different conversation.
+- Optional transport; existing local models and official API integrations do not depend on it.
+- No passwords, cookies, browser profile data, session tokens, or credential extraction.
+- No remote relay.
+- The extension has no provider host permissions or content scripts in the current build.
+- One browser Native Messaging host client is accepted at a time.
+- No automatic provider routing, paid fallback, retries, or website actions.
+- Do not bypass CAPTCHAs, queues, rate limits, subscription checks, robots directives, or other access controls.
+- A provider adapter requires a documented terms-and-permissions review before it can be enabled.
 
-## Message flow
+## Local connection flow
 
-1. The desktop app sends a typed request to its current-user-only local named pipe.
-2. The extension receives it through the Native Messaging host.
-3. The extension opens or reuses the explicitly mapped provider tab.
-4. The provider adapter fills the visible composer and submits through the normal UI.
-5. The adapter waits for a completed assistant response and returns the extracted text plus status.
-6. The desktop app parses the existing chat response envelope for display. Browser-session output is never used to infer tool calls, file edits, approvals, or scheduled retries.
+1. The user loads the unpacked extension from the installed Browser Bridge folder.
+2. The user enables Browser Bridge in Settings.
+3. AIOrchestrator registers the pinned extension ID in the current user's Chrome and Edge Native Messaging registry locations.
+4. The extension connects to the Native Messaging host.
+5. The host connects to the desktop's current-user-only named pipe and forwards a protocol handshake.
+6. AIOrchestrator displays the local transport connection status.
 
-## Current implementation boundary
+## Provider adapter gate
 
-Current scope: Windows named-pipe transport, Native Messaging host registration for Chrome and Edge, Settings-only activation, installer packaging, and a manually selected ChatGPT model entry. The extension ID is pinned through the manifest public key and verified before native-host registration. Remaining validation: Windows CI build/installer run, live ChatGPT sign-in and selector testing, response-completion testing, and provider terms review. No automatic routing or fallback is enabled.
+See [BROWSER-BRIDGE-PROVIDER-POLICY.md](../../docs/BROWSER-BRIDGE-PROVIDER-POLICY.md). No adapter should be added until the required provider permission, usage limits, and data handling conditions have been verified.
