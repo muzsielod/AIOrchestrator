@@ -11,6 +11,7 @@ using AIOrchestrator.Application.Approvals;
 using AIOrchestrator.Infrastructure.GitHub;
 using AIOrchestrator.Infrastructure.Git;
 using AIOrchestrator.Infrastructure.Providers;
+using AIOrchestrator.Infrastructure.BrowserBridge;
 using AIOrchestrator.Infrastructure.Persistence;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Audit;
