@@ -54,12 +54,12 @@
                                 </StackPanel>
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
                                          Title="Browser account transport"
-                                         Message="The extension uses the normal visible ChatGPT website interface and your existing browser sign-in. It does not read passwords, website cookies, browser profile data, or session tokens. Its own extension storage is used only for temporary conversation-tab mapping. Website limits and terms still apply; no automatic retries or paid fallback are performed. The app cannot verify your web-account plan; enabling requires your confirmation that this is free web-chat access." />
+                                         Message="The extension connects only to the local AIOrchestrator transport. No consumer web-chat adapter is enabled because current provider terms restrict automated access or output extraction. No website messages are sent by this build." />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="1 · Load the extension once" FontSize="19" FontWeight="SemiBold" />
-                                        <TextBlock Text="Open the extension folder below. In Chrome, visit chrome://extensions; in Edge, visit edge://extensions. Turn on Developer mode, choose Load unpacked, and select this folder. The first prototype supports ChatGPT only."
+                                        <TextBlock Text="Open the extension folder below. In Chrome, visit chrome://extensions; in Edge, visit edge://extensions. Turn on Developer mode, choose Load unpacked, and select this folder. No provider adapter is currently enabled. Provider adapters will be added only when the provider explicitly permits this automation."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <TextBlock x:Name="BrowserBridgeExtensionPathText"
                                                    Text="Extension folder is not available."
@@ -83,7 +83,7 @@
                                                   Content="Enable optional Browser Bridge transport"
                                                   IsChecked="False" />
                                         <CheckBox x:Name="BrowserBridgeFreeAccountConsentCheckBox"
-                                                  Content="I confirm this is the provider's free web-chat access; I accept its usage limits and data policies."
+                                                  Content="I understand this enables only the local transport; no provider website automation is currently enabled."
                                                   IsChecked="False" />
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <Button x:Name="BrowserBridgeApplyButton"
@@ -99,7 +99,7 @@
                                 </Border>
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
                                          Title="Prototype limitations"
-                                         Message="Only ChatGPT has an initial adapter. Website selectors and response-completion detection still require live compatibility testing. Browser chat is manually selected and never participates in automatic routing or fallback. Do not enable it on a managed work device unless your organization permits browser extensions and this automation." />
+                                         Message="No consumer web-chat adapter is currently enabled. Several providers' terms expressly restrict automated access or output extraction. Do not use this transport to automate a provider unless its current terms or written permission explicitly allow it. Do not enable browser extensions on a managed work device unless your organization permits them." />
                             </StackPanel>
                             <StackPanel x:Name="LocalGitPanel" Spacing="16" Visibility="Collapsed">
                                 <StackPanel Spacing="3">
