@@ -40,7 +40,7 @@ connectButton.addEventListener("click", () => {
       showStatus(false, chrome.runtime.lastError.message);
       return;
     }
-    showStatus(Boolean(response?.connected), response?.error);
+    showStatus(Boolean(response?.connected), response?.error, Boolean(response?.connecting));
   });
 });
 
