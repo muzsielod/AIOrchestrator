@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, 'feature/**', 'feat/**']
   push:
-    branches: [main, feature/core-foundation, 'feat/**']
+    branches: [main, feature/core-foundation]
 
 permissions:
   contents: read
