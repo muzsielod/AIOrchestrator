@@ -24,6 +24,17 @@ After the user clicks **Connect** in the extension toolbar popup and Native Mess
 
 The desktop validates the protocol version and the pinned extension ID before keeping the local connection open.
 
+After validation, the desktop acknowledges the handshake:
+
+```json
+{
+  "type": "bridge.connected",
+  "protocolVersion": 1
+}
+```
+
+The extension popup reports **Connected** only after receiving this acknowledgement; merely launching the Native Messaging host is not considered a successful connection.
+
 ## Desktop to extension
 
 No provider request is currently implemented. The extension has no provider host permissions, no content scripts, and no active provider adapters. No prompt or account data is sent to any provider website.
