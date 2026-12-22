@@ -45,7 +45,7 @@
 
                                 <TextBlock Text="CONNECTIONS" FontSize="11" FontWeight="SemiBold"
                                            Opacity="0.55" Margin="3,0,0,2" />
-                                <Button Content="GitHub & AI providers" Tag="providers"
+                                <Button Content="GitHub &amp; AI providers" Tag="providers"
                                         Click="OnSettingsSectionClick"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                         Padding="12,9" />
