@@ -2,12 +2,7 @@
 "use strict";
 
 const NATIVE_HOST = "com.muzsielod.aiorchestrator_browser_bridge";
-const PROVIDERS = Object.freeze({
-  chatgpt: {
-    origin: "https://chatgpt.com",
-    startUrl: "https://chatgpt.com/"
-  }
-});
+const PROVIDERS = Object.freeze({});
 
 let nativePort = null;
 let reconnectTimer = null;
@@ -26,6 +21,11 @@ function connectNative() {
 
   try {
     nativePort = chrome.runtime.connectNative(NATIVE_HOST);
+    nativePort.postMessage({
+      type: "bridge.hello",
+      protocolVersion: 1,
+      extensionId: chrome.runtime.id
+    });
     nativePort.onMessage.addListener(handleNativeMessage);
     nativePort.onDisconnect.addListener(() => {
       const reason = chrome.runtime.lastError?.message || "Native host disconnected.";
