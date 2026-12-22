@@ -59,7 +59,7 @@ function handleNativeMessage(message) {
 }
 
 function validateRequest(message) {
-  if (message.type !== "provider.send") throw new Error("Unsupported Browser Bridge request.");
+  if (message.type !== "bridge.request") throw new Error("Unsupported Browser Bridge request.");
   if (!/^[a-zA-Z0-9_-]{8,80}$/.test(message.requestId || "")) {
     throw new Error("Invalid request identifier.");
   }
