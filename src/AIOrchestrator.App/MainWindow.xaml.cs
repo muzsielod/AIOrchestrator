@@ -40,6 +40,7 @@ public sealed partial class MainWindow : Window
     private bool _chatHistoryFollowingTail = true;
     private bool _chatHistoryScrollQueued;
     private bool _forceChatHistoryScrollQueued;
+    private bool _closeWhenAgentStops;
 
     private OrchestratorRuntime? _runtime;
     private bool _chatBusy;
@@ -79,13 +80,48 @@ public sealed partial class MainWindow : Window
         if (!_chatBusy)
             return;
 
+        // A running agent is hosted in this process, so it cannot continue after
+        // the window closes. Cancel it, let the agent persist its interrupted
+        // checkpoint, and close automatically once the run has fully unwound.
         args.Cancel = true;
-        AgentStatusText.Text =
-            "The agent is still running. Minimize AI Orchestrator to let the task continue, or use Cancel before closing.";
+        if (_closeWhenAgentStops)
+            return;
+
+        _closeWhenAgentStops = true;
+        AgentStatusText.Text = "Stopping the agent and saving its recovery checkpoint…";
         StatusBar.Severity = InfoBarSeverity.Informational;
-        StatusBar.Title = "Agent task still running";
-        StatusBar.Message = "The task has durable checkpoints but executes inside this app process. Keep the app open or minimized until it completes.";
+        StatusBar.Title = "Closing after checkpoint";
+        StatusBar.Message =
+            "The current task is being stopped. Its latest model/tool state will be saved to the protected local conversation store. " +
+            "AI Orchestrator will close automatically after saving; reopen it to resume the task. " +
+            "Potentially completed file or command operations may require confirmation before replay.";
         StatusBar.IsOpen = true;
+        _agentRunCancellation?.Cancel();
+    }
+
+    private void CompleteDeferredWindowClose()
+    {
+        if (!_closeWhenAgentStops || _chatBusy)
+            return;
+
+        _closeWhenAgentStops = false;
+        AgentStatusText.Text = "The interrupted task checkpoint is saved. Closing AI Orchestrator…";
+        StatusBar.Severity = InfoBarSeverity.Success;
+        StatusBar.Title = "Task saved for later";
+        StatusBar.Message =
+            "The latest protected conversation checkpoint is stored locally. Reopen AI Orchestrator to resume the interrupted task.";
+        StatusBar.IsOpen = true;
+
+        // Let the current async event handler finish unwinding before Window.Close
+        // triggers OnClosed and disposes the runtime.
+        if (!_dispatcherQueue.TryEnqueue(() => Close()))
+        {
+            StatusBar.Severity = InfoBarSeverity.Warning;
+            StatusBar.Title = "Task saved; close the app";
+            StatusBar.Message =
+                "The task checkpoint is saved, but Windows did not accept the queued close request. Close the window again to exit.";
+            StatusBar.IsOpen = true;
+        }
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -4098,7 +4134,6 @@ public sealed partial class MainWindow : Window
             ChatInput.IsEnabled = true;
             AgentConversationList.IsEnabled = true;
             NewAgentConversationButton.IsEnabled = true;
-            await RefreshAgentConversationListAsync();
             AgentWorktreeSelector.IsEnabled = true;
             AgentControllerModelSelector.IsEnabled = true;
             RefreshAgentWorkspaceButton.IsEnabled = true;
@@ -4107,6 +4142,14 @@ public sealed partial class MainWindow : Window
             _agentRunCancellation?.Dispose();
             _agentRunCancellation = null;
             AgentProjectCommandConsentCheckBox.IsChecked = false;
+            try
+            {
+                await RefreshAgentConversationListAsync();
+            }
+            finally
+            {
+                CompleteDeferredWindowClose();
+            }
         }
     }
 
@@ -4196,6 +4239,7 @@ public sealed partial class MainWindow : Window
             CancelAgentRunButton.IsEnabled = false;
             _agentRunCancellation?.Dispose();
             _agentRunCancellation = null;
+            CompleteDeferredWindowClose();
         }
     }
 
