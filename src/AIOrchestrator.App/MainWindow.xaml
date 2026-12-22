@@ -82,7 +82,7 @@
                                         <CheckBox x:Name="BrowserBridgeEnabledCheckBox"
                                                   Content="Enable optional Browser Bridge transport"
                                                   IsChecked="False" />
-                                        <CheckBox x:Name="BrowserBridgeFreeAccountConsentCheckBox"
+                                        <CheckBox x:Name="BrowserBridgeAutomationPolicyAcknowledgementCheckBox"
                                                   Content="I understand this enables only the local transport; no provider website automation is currently enabled."
                                                   IsChecked="False" />
                                         <StackPanel Orientation="Horizontal" Spacing="8">
