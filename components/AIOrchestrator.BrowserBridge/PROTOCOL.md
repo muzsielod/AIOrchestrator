@@ -1,58 +1,43 @@
-# Browser Bridge protocol v1
+# Browser Bridge protocol v1 — transport-only handshake
 
-All messages are UTF-8 JSON objects framed as a 4-byte little-endian signed length followed by exactly that many bytes. Frames are limited to 1 MiB. The desktop app owns a current-user-only named-pipe server named `AIOrchestrator.BrowserBridge`. The Native Messaging host forwards frames without modifying their JSON payload.
+The current release implements connection establishment only. It does not send prompts to provider websites or extract provider responses.
 
-## Desktop to extension
+## Framing
 
-```json
-{
-  "type": "bridge.request",
-  "requestId": "unique-id-8-or-more",
-  "providerId": "chatgpt",
-  "conversationMode": "new",
-  "conversationId": null,
-  "prompt": "Question text"
-}
-```
+All messages are UTF-8 JSON objects framed as a 4-byte little-endian signed length followed by exactly that many bytes. Frames are limited to 1 MiB.
 
-- `conversationMode` is `new` or `continue`.
-- A new conversation returns an opaque extension-owned `conversationId`.
-- Continue requests must use the same provider and a live tab previously created by this extension.
-- The extension rejects provider IDs outside its compiled allowlist.
+The Windows desktop app owns a named-pipe server named `AIOrchestrator.BrowserBridge`. It creates the pipe with `PipeOptions.CurrentUserOnly` and accepts one Native Messaging host client at a time.
+
+The Native Messaging host forwards the browser's standard-input frames to the named pipe and named-pipe frames to standard output without changing JSON payloads.
 
 ## Extension to desktop
 
-Success:
+After Native Messaging connects, the extension sends:
 
 ```json
 {
-  "type": "bridge.response",
-  "requestId": "unique-id-8-or-more",
-  "ok": true,
-  "providerId": "chatgpt",
-  "conversationId": "opaque-id",
-  "text": "Assistant response",
-  "completedAt": "2026-12-21T20:00:00.000Z"
+  "type": "bridge.hello",
+  "protocolVersion": 1,
+  "extensionId": "mefnkjjppelkhmcpopjpmimnijopgndc"
 }
 ```
 
-Failure:
+The desktop validates the protocol version and the pinned extension ID before keeping the local connection open.
 
-```json
-{
-  "type": "bridge.response",
-  "requestId": "unique-id-8-or-more",
-  "ok": false,
-  "error": "A concise diagnostic"
-}
-```
+## Desktop to extension
 
-The desktop matches responses to the exact outstanding request ID, ignores unknown/late responses, applies a three-minute request timeout, and never retries a request after it may have been submitted to the website. A lost connection after dispatch is an unknown outcome, not proof that the request was not sent.
+No provider request is currently implemented. The extension has no provider host permissions, no content scripts, and no active provider adapters. No prompt or account data is sent to any provider website.
+
+The extension recognizes a reserved `bridge.ping` message and can answer with `bridge.pong`; the current desktop app does not send pings.
+
+## Future protocol changes
+
+Provider request/response messages must not be added until a provider-specific adapter has passed the eligibility checklist in [BROWSER-BRIDGE-PROVIDER-POLICY.md](../../docs/BROWSER-BRIDGE-PROVIDER-POLICY.md). Any future protocol must validate request IDs, provider IDs, conversation IDs, prompt and response sizes, finite timeouts, and unknown outcomes after disconnect. It must never automatically retry a request that may already have reached a provider website.
 
 ## Security
 
-- The desktop pipe server uses the current-user-only pipe option and permits one Native Messaging host client at a time.
-- Validate message type, request ID, provider ID, conversation mode, prompt length, and response size at both ends.
-- Do not accept arbitrary URLs, JavaScript, selectors, or provider origins from desktop messages.
-- Do not log prompts or full responses by default.
-- Do not persist website credentials or cookies.
+- The Native Messaging manifest allows only the pinned Browser Bridge extension ID.
+- The extension currently requests only the `nativeMessaging` permission.
+- The desktop pipe is restricted to the current Windows user; this is a same-user boundary, not a process-identity boundary.
+- No arbitrary provider URLs, scripts, selectors, or origins are accepted.
+- No prompts, responses, cookies, credentials, or browser profile data are logged or persisted by this transport.
