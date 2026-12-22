@@ -73,7 +73,7 @@
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="2 · Register the browser connection" FontSize="19" FontWeight="SemiBold" />
-                                        <TextBlock Text="The extension has a pinned public identity so Chrome and Edge use the same ID. Verify that the ID shown by the browser matches the value below. Saving writes a per-user Native Messaging registration for Chrome and Edge; no administrator privileges are required."
+                                        <TextBlock Text="The extension has a pinned public identity so Chrome and Edge use the same ID. Verify that the ID shown by the browser matches the value below. Saving writes a per-user Native Messaging registration for Chrome and Edge; no administrator privileges are required. The extension does not connect automatically: open its toolbar popup and click Connect after enabling."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <TextBox x:Name="BrowserBridgeExtensionIdBox"
                                                  Header="Pinned Browser Bridge extension ID"
