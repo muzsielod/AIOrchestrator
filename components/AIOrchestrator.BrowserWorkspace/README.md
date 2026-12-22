@@ -34,6 +34,8 @@ It does not request tabs, clipboardRead, nativeMessaging, host permissions, or c
 
 ## Install
 
+Before installing, remove any earlier "AIOrchestrator Browser Bridge" unpacked extension from chrome://extensions or edge://extensions. The new Browser Workspace no longer uses Native Messaging. The updated desktop installer cleans up the old local BrowserBridge folder and stale Native Messaging registry entries, but it does not remove browser extensions from your browser profile.
+
 1. Open Chrome and visit chrome://extensions, or open Edge and visit edge://extensions.
 2. Enable Developer mode.
 3. Choose Load unpacked.
