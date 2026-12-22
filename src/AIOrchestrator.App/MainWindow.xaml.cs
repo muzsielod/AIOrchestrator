@@ -48,6 +48,7 @@ public sealed partial class MainWindow : Window
     private CancellationTokenSource? _githubWorkspaceCancellation;
     private CancellationTokenSource? _githubTestCancellation;
     private bool _isClosing;
+    private string _selectedSettingsSection = "github";
     private GitHubAppRepository? _selectedGitHubRepository;
     private string _githubCurrentPath = string.Empty;
     private bool _loadingGitHubDirectory;
@@ -238,7 +239,7 @@ public sealed partial class MainWindow : Window
         }
         else if (tag == "settings")
         {
-            ShowSettingsSection("github");
+            ShowSettingsSection(_selectedSettingsSection);
         }
     }
 
@@ -251,6 +252,7 @@ public sealed partial class MainWindow : Window
 
     private void ShowSettingsSection(string section)
     {
+        _selectedSettingsSection = section;
         SetupPanel.Visibility = section == "setup" ? Visibility.Visible : Visibility.Collapsed;
         ProvidersPanel.Visibility = section == "github" || section == "providers" ? Visibility.Visible : Visibility.Collapsed;
         GitHubSettingsPanel.Visibility = section == "github" ? Visibility.Visible : Visibility.Collapsed;
