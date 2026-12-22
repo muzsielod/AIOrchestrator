@@ -88,10 +88,6 @@ public sealed class OrchestratorRuntime : IDisposable
         OperationalLogger = operationalLogger;
         LocalTasks = localTasks;
         ChatTasks = chatTasks;
-        var collaborativeLocalTasks = new LocalTaskExecutionService(
-            localCatalog, Router, InvocationCoordinator, operationalLogger);
-        CollaborativeAgents = new CollaborativeAgentService(
-            new LocalCollaborativeAgentModelExecutor(localCatalog, collaborativeLocalTasks));
         GeminiDeveloperApiConnection = geminiDeveloperApiConnection;
         GeminiInference = new GeminiApprovedInferenceService(geminiDeveloperApiConnection, approvals);
         OpenAiInference = new OpenAiApprovedInferenceService(openAiApiConnection, approvals);
@@ -181,7 +177,6 @@ public sealed class OrchestratorRuntime : IDisposable
     public GitHubApprovedWorkflowDispatchService GitHubWorkflowDispatches { get; }
     public LocalTaskExecutionService LocalTasks { get; }
     public ChatTaskService ChatTasks { get; }
-    public CollaborativeAgentService CollaborativeAgents { get; }
     public GeminiDeveloperApiConnectionService GeminiDeveloperApiConnection { get; }
     public GeminiApprovedInferenceService GeminiInference { get; }
     public OpenAiApprovedInferenceService OpenAiInference { get; }

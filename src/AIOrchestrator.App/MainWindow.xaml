@@ -194,9 +194,6 @@
                                     <TextBlock Text="Review consequential actions before they are allowed to proceed."
                                                FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                         Title="Approval and application are separate steps"
-                                         Message="Approving a workspace-edit proposal only records consent for its exact fingerprint. Files change only after you separately choose Apply approved edits and confirm. Applying does not stage, commit, push, create a pull request, run tests, or execute commands." />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="12" Padding="16">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="Request a paid or uncertain-cost call" FontSize="18" FontWeight="SemiBold" />
@@ -217,13 +214,6 @@
                                     <TextBlock x:Name="ApprovalCountText" VerticalAlignment="Center" Opacity="0.7" />
                                 </StackPanel>
                                 <StackPanel x:Name="ApprovalItems" Spacing="12" />
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="Approved workspace edits · ready for explicit application"
-                                               FontSize="18" FontWeight="SemiBold" />
-                                    <TextBlock Text="These proposals have been approved but have not changed any files. Applying one consumes its approval exactly once and performs a fresh workspace preflight."
-                                               Opacity="0.75" TextWrapping="Wrap" />
-                                    <StackPanel x:Name="ApprovedWorkspaceEditItems" Spacing="12" />
-                                </StackPanel>
                             </StackPanel>
 
                             <StackPanel x:Name="WaitsPanel" Spacing="16" Visibility="Collapsed">
@@ -452,22 +442,6 @@
                                                          TextWrapping="NoWrap"
                                                          IsTextSelectionEnabled="True" />
                                           </ScrollViewer>
-                                          <TextBlock Text="Read-only coding context" FontSize="17" FontWeight="SemiBold" />
-                                          <TextBlock Text="Enter only the relative file paths you want to share with the local collaborative roles, one per line. The app reads no other files. Sensitive paths, binary files, reparse points, and oversized content are excluded. Contents stay in this session's shared-context box and are sent only when you run the local FreeOnly roles."
-                                                     TextWrapping="Wrap" Opacity="0.8" />
-                                          <TextBox x:Name="GitHubWorktreeContextPathsBox"
-                                                   Header="Explicit worktree file paths (maximum 8)"
-                                                   AcceptsReturn="True" TextWrapping="Wrap"
-                                                   MinHeight="64" MaxHeight="120"
-                                                   PlaceholderText="src/Feature.cs&#x0a;tests/FeatureTests.cs" />
-                                          <Button x:Name="LoadGitHubWorktreeContextButton"
-                                                  Content="Load selected files into shared context"
-                                                  Click="OnLoadGitHubWorktreeContextClick"
-                                                  HorizontalAlignment="Left"
-                                                  IsEnabled="False" />
-                                          <TextBlock x:Name="GitHubWorktreeContextStatusText"
-                                                     Text="Select a detached worktree to load explicit file context."
-                                                     TextWrapping="Wrap" Opacity="0.8" />
                                           <TextBlock Text="Approval-controlled pull request" FontSize="17" FontWeight="SemiBold" />
                                           <TextBlock Text="The source branch must already exist on GitHub. Preparing the request does not write remotely. Approving it in the Approval center sends one POST to GitHub to create the pull request. Approval expires after 15 minutes and is consumed before the single attempt." TextWrapping="Wrap" Opacity="0.8" />
                                           <TextBox x:Name="GitHubPullRequestHeadBox"
@@ -1065,41 +1039,7 @@
                                     </StackPanel>
                                 </Border>
                                 <TextBlock x:Name="ChatAvailabilityText" Opacity="0.7" TextWrapping="Wrap" />
-<Border Visibility="Collapsed"
-                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="16">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="Collaborative local roles" FontSize="20" FontWeight="SemiBold" />
-                                        <TextBlock Text="Run Planner → Implementer → Reviewer → Tester in sequence using installed local Ollama models. Auto mode prefers lighter models for Planner and Tester, stronger models for Implementer and Reviewer, and a different Reviewer model when available. Model ranking uses Ollama-reported sizing metadata, not benchmark scores. The Implementer returns a strict, bounded JSON file-edit proposal; the app validates and displays it but does not apply it. Roles cannot edit files, run commands/tests, use tools, push, or trigger workflows. Results stay in memory only." TextWrapping="Wrap" Opacity="0.8" />
-                                        <CheckBox x:Name="AutoSelectCollaborativeModelsCheckBox"
-                                                  Content="Automatically select an installed model for each role"
-                                                  IsChecked="True" />
-                                        <TextBlock Text="Auto mode uses only installed Ollama models. The selected Chat model is a fallback only when model sizing metadata is insufficient; uncheck this option to use that one model for all four roles." TextWrapping="Wrap" Opacity="0.7" />
-                                        <TextBox x:Name="CollaborativeAgentTaskBox"
-                                                 Header="Task for the four roles"
-                                                 AcceptsReturn="True" TextWrapping="Wrap"
-                                                 MinHeight="90" MaxHeight="180"
-                                                 PlaceholderText="Describe the feature, problem, or code change to plan and review..." />
-                                        <TextBox x:Name="CollaborativeAgentContextBox"
-                                                 Header="Shared project context (optional · up to 4,000 characters)"
-                                                 AcceptsReturn="True" TextWrapping="Wrap"
-                                                 MinHeight="70" MaxHeight="140"
-                                                 PlaceholderText="Paste relevant architecture, constraints, file excerpts, or project conventions. Do not include secrets." />
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Button x:Name="RunCollaborativeAgentsButton"
-                                                    Content="Run four roles"
-                                                    Click="OnRunCollaborativeAgentsClick" />
-                                            <Button x:Name="CancelCollaborativeAgentsButton"
-                                                    Content="Cancel"
-                                                    Click="OnCancelCollaborativeAgentsClick"
-                                                    IsEnabled="False" />
-                                            <TextBlock x:Name="CollaborativeAgentStatusText"
-                                                       Text="Ready · local FreeOnly execution"
-                                                       VerticalAlignment="Center" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                        <StackPanel x:Name="CollaborativeAgentResults" Spacing="8" />
-                                    </StackPanel>
-                                </Border>
+
                                     </StackPanel>
                                 </ScrollViewer>
 <Grid Grid.Row="1" ColumnSpacing="12">
