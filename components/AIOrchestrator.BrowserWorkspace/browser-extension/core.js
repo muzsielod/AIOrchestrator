@@ -10,14 +10,14 @@
   const BUILTIN_PROVIDERS = [
     { id: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com/", enabled: true },
     { id: "gemini", name: "Gemini", url: "https://gemini.google.com/", enabled: true },
-    { id: "perplexity", name: "Perplexity", url: "https://www.perplexity.ai/", enabled: true },
+    { id: "zai", name: "Z.ai", url: "https://chat.z.ai/", enabled: true },
     { id: "copilot", name: "Microsoft Copilot", url: "https://copilot.microsoft.com/", enabled: true },
+    { id: "perplexity", name: "Perplexity", url: "https://www.perplexity.ai/", enabled: true },
     { id: "mistral", name: "Mistral Le Chat", url: "https://chat.mistral.ai/", enabled: true },
     { id: "qwen", name: "Qwen Chat", url: "https://chat.qwen.ai/", enabled: true },
-    { id: "claude", name: "Claude", url: "https://claude.ai/new", enabled: false },
     { id: "kimi", name: "Kimi", url: "https://kimi.ai/", enabled: true },
-    { id: "zai", name: "Z.ai", url: "https://chat.z.ai/", enabled: true },
     { id: "meta-ai", name: "Meta AI", url: "https://www.meta.ai/", enabled: true },
+    { id: "claude", name: "Claude", url: "https://claude.ai/new", enabled: false },
     { id: "duck-ai", name: "Duck.ai", url: "https://duck.ai/", enabled: false }
   ];
 
