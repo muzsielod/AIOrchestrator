@@ -1274,6 +1274,412 @@ public sealed partial class MainWindow : Window
     private async void OnPreviewGitHubWorktreeDiffClick(object sender, RoutedEventArgs e) =>
         await PreviewGitHubWorktreeDiffAsync();
 
+    private async void OnGitHubRepositoryBrowserUpClick(object sender, RoutedEventArgs e)
+    {
+        var separator = _githubCurrentPath.LastIndexOf('/');
+        await LoadGitHubRepositoryDirectoryAsync(separator < 0 ? string.Empty : _githubCurrentPath[..separator]);
+    }
+
+    private async void OnPrepareGitHubPullRequestClick(object sender, RoutedEventArgs e) =>
+        await PrepareGitHubPullRequestAsync();
+
+    private async void OnPrepareGitHubPushClick(object sender, RoutedEventArgs e) =>
+        await PrepareGitHubPushAsync();
+
+    private async void OnPrepareGitHubWorkflowDispatchClick(object sender, RoutedEventArgs e) =>
+        await PrepareGitHubWorkflowDispatchAsync();
+
+    private async void OnGitHubRepositoryContentsSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingGitHubDirectory ||
+            (GitHubRepositoryContentsList.SelectedItem as ListViewItem)?.Tag is not GitHubRepositoryContentEntry entry)
+            return;
+        if (entry.Type == "dir")
+            await LoadGitHubRepositoryDirectoryAsync(entry.Path);
+        else if (entry.Type == "file")
+            await ReadGitHubRepositoryFileAsync(entry.Path);
+    }
+
+    private async void OnRunGitHubWorktreeTestsClick(object sender, RoutedEventArgs e) =>
+        await RunGitHubWorktreeTestsAsync();
+
+    private void OnCancelGitHubWorktreeTestsClick(object sender, RoutedEventArgs e) =>
+        _githubTestCancellation?.Cancel();
+
+    private async Task PrepareGitHubPullRequestAsync()
+    {
+        if (_runtime is null || _selectedGitHubRepository is null)
+        {
+            GitHubPullRequestStatusText.Text = "Select a GitHub repository first.";
+            return;
+        }
+
+        PrepareGitHubPullRequestButton.IsEnabled = false;
+        GitHubPullRequestStatusText.Text = "Validating the proposal and saving an exact-action approval request…";
+        try
+        {
+            var approval = await _runtime.GitHubPullRequests.RequestApprovalAsync(
+                GitHubPullRequestTitleBox.Text,
+                GitHubPullRequestHeadBox.Text,
+                GitHubPullRequestBaseBox.Text,
+                CancellationToken.None);
+            GitHubPullRequestStatusText.Text =
+                $"Approval request {approval.ActionId:D} created for {_selectedGitHubRepository.FullName}. " +
+                "Open Approval center and approve the exact pull request details to create it.";
+            await RefreshApprovalsAsync();
+            SelectNavigationItem("approvals");
+        }
+        catch (Exception exception)
+        {
+            GitHubPullRequestStatusText.Text = "No GitHub write request was sent. The proposal could not be saved.";
+            ShowError("Could not prepare pull request approval", exception.Message);
+        }
+        finally
+        {
+            PrepareGitHubPullRequestButton.IsEnabled = _selectedGitHubRepository is not null;
+            PrepareGitHubWorkflowDispatchButton.IsEnabled = _selectedGitHubRepository is not null;
+        }
+    }
+
+    private async Task PrepareGitHubWorkflowDispatchAsync()
+    {
+        if (_runtime is null || _selectedGitHubRepository is null)
+        {
+            GitHubWorkflowDispatchStatusText.Text = "Select a GitHub repository first.";
+            return;
+        }
+
+        PrepareGitHubWorkflowDispatchButton.IsEnabled = false;
+        GitHubWorkflowDispatchStatusText.Text = "Validating workflow file and ref, then saving an exact one-use approval…";
+        try
+        {
+            var approval = await _runtime.GitHubWorkflowDispatches.RequestApprovalAsync(
+                GitHubWorkflowFileBox.Text, GitHubWorkflowRefBox.Text, CancellationToken.None);
+            GitHubWorkflowDispatchStatusText.Text =
+                $"Workflow dispatch approval {approval.ActionId:D} created for {_selectedGitHubRepository.FullName}. " +
+                "No workflow has been started. Review the target and cost warning in Approval center.";
+            await RefreshApprovalsAsync();
+            SelectNavigationItem("approvals");
+        }
+        catch (Exception exception)
+        {
+            GitHubWorkflowDispatchStatusText.Text = "No workflow dispatch was sent. The approval proposal could not be prepared.";
+            ShowError("Could not prepare workflow dispatch approval", exception.Message);
+        }
+        finally
+        {
+            PrepareGitHubWorkflowDispatchButton.IsEnabled = _selectedGitHubRepository is not null;
+        }
+    }
+
+    private async Task PrepareGitHubPushAsync()
+    {
+        if (_runtime is null || _selectedGitHubRepository is null ||
+            (GitHubLocalWorktreesList.SelectedItem as ListViewItem)?.Tag is not GitHubDisposableWorktreeInfo worktree ||
+            !worktree.IsDetached || worktree.IsDirty)
+        {
+            GitHubPushStatusText.Text = "Select a clean detached worktree and a connected GitHub repository first.";
+            return;
+        }
+
+        PrepareGitHubPushButton.IsEnabled = false;
+        GitHubPushStatusText.Text = "Validating the local commit and remote branch, then saving a one-use approval request…";
+        try
+        {
+            var approval = await _runtime.GitHubPushes.RequestApprovalAsync(
+                worktree.Id, GitHubPushBranchBox.Text, CancellationToken.None);
+            GitHubPushStatusText.Text =
+                $"Push approval {approval.ActionId:D} created for {_selectedGitHubRepository.FullName}. " +
+                "Review the exact commit and target branch in Approval center; no push has been sent yet.";
+            await RefreshApprovalsAsync();
+            SelectNavigationItem("approvals");
+        }
+        catch (Exception exception)
+        {
+            GitHubPushStatusText.Text = "No GitHub push was sent. The approval proposal could not be prepared.";
+            ShowError("Could not prepare commit push approval", exception.Message);
+        }
+        finally
+        {
+            UpdateGitHubLocalWorktreeButtons();
+        }
+    }
+
+    private async Task SaveGitHubRepositorySelectionAsync()
+    {
+        if (_runtime is null ||
+            (GitHubInstallationPicker.SelectedItem as ComboBoxItem)?.Tag is not GitHubAppInstallation installation ||
+            (GitHubRepositoryPicker.SelectedItem as ComboBoxItem)?.Tag is not GitHubAppRepository repository)
+            return;
+
+        SelectGitHubRepositoryButton.IsEnabled = false;
+        GitHubRepositoryDiscoveryStatus.Text = "Revalidating GitHub access and saving the selected repository…";
+        try
+        {
+            var selection = await _runtime.GitHubRepositories.SelectRepositoryAsync(
+                installation.Id, repository, CancellationToken.None);
+            var repositoryChanged = _selectedGitHubRepository?.Id != repository.Id;
+            _selectedGitHubRepository = repository;
+            if (repositoryChanged || string.IsNullOrWhiteSpace(GitHubPullRequestBaseBox.Text))
+                GitHubPullRequestBaseBox.Text = selection.DefaultBranch ?? string.Empty;
+            if (repositoryChanged || string.IsNullOrWhiteSpace(GitHubPushBranchBox.Text))
+                GitHubPushBranchBox.Text = selection.DefaultBranch ?? string.Empty;
+            PrepareGitHubPullRequestButton.IsEnabled = true;
+            PrepareGitHubWorkflowDispatchButton.IsEnabled = true;
+            _githubCurrentPath = string.Empty;
+            GitHubRepositoryContentsList.Items.Clear();
+            GitHubRepositoryFilePreview.Text = string.Empty;
+            GitHubRepositoryBrowserPath.Text = "Repository browser is closed.";
+            GitHubRepositoryBrowserUpButton.IsEnabled = false;
+            GitHubRepositoryFileStatus.Text = "Open the selected repository to browse its files.";
+            GitHubRepositoryDiscoveryStatus.Text =
+                $"Saved selection: {selection.FullName} · {(selection.IsPrivate ? "Private" : "Public")}. " +
+                "Only repository metadata is stored locally; no source files have been read.";
+            OpenGitHubRepositoryBrowserButton.IsEnabled = true;
+            ClearGitHubRepositorySelectionButton.IsEnabled = true;
+            await RefreshGitHubLocalWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            GitHubRepositoryDiscoveryStatus.Text = "Repository selection was not saved.";
+            ShowError("Could not select GitHub repository", exception.Message);
+        }
+        finally
+        {
+            SelectGitHubRepositoryButton.IsEnabled = GitHubRepositoryPicker.SelectedItem is ComboBoxItem;
+        }
+    }
+
+    private async Task RefreshGitHubRepositorySelectionAsync()
+    {
+        if (_runtime is null) return;
+        try
+        {
+            var selection = await _runtime.GitHubRepositories.GetSelectedRepositoryAsync(CancellationToken.None);
+            if (selection is null)
+            {
+                _selectedGitHubRepository = null;
+                PrepareGitHubPullRequestButton.IsEnabled = false;
+                PrepareGitHubWorkflowDispatchButton.IsEnabled = false;
+                PrepareGitHubPushButton.IsEnabled = false;
+                GitHubPullRequestStatusText.Text = "Select a connected GitHub repository to prepare a pull request.";
+                GitHubRepositoryDiscoveryStatus.Text = "No repository selected.";
+                OpenGitHubRepositoryBrowserButton.IsEnabled = false;
+                ClearGitHubRepositorySelectionButton.IsEnabled = false;
+                await RefreshGitHubLocalWorkspaceAsync();
+                return;
+            }
+
+            _selectedGitHubRepository = new GitHubAppRepository(
+                selection.RepositoryId,
+                selection.FullName.Split('/').Last(),
+                selection.FullName,
+                selection.IsPrivate,
+                null,
+                selection.DefaultBranch);
+            if (string.IsNullOrWhiteSpace(GitHubPushBranchBox.Text))
+                GitHubPushBranchBox.Text = selection.DefaultBranch ?? string.Empty;
+            GitHubRepositoryDiscoveryStatus.Text =
+                $"Saved repository: {selection.FullName} · {(selection.IsPrivate ? "Private" : "Public")} " +
+                $"(selected {selection.SelectedAt.LocalDateTime:g}).";
+            var account = await _runtime.GitHubAppConnection.GetConnectedAccountAsync(CancellationToken.None);
+            var canBrowse = account?.ConnectionState == ProviderConnectionState.Connected;
+            OpenGitHubRepositoryBrowserButton.IsEnabled = canBrowse;
+            PrepareGitHubPullRequestButton.IsEnabled = canBrowse;
+            if (string.IsNullOrWhiteSpace(GitHubPullRequestBaseBox.Text))
+                GitHubPullRequestBaseBox.Text = selection.DefaultBranch ?? string.Empty;
+            ClearGitHubRepositorySelectionButton.IsEnabled = true;
+            await RefreshGitHubLocalWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            GitHubRepositoryDiscoveryStatus.Text = "Could not load the saved repository selection.";
+            OpenGitHubRepositoryBrowserButton.IsEnabled = false;
+            ShowError("Could not load selected GitHub repository", exception.Message);
+        }
+    }
+
+    private async Task ClearGitHubRepositorySelectionAsync()
+    {
+        if (_runtime is null) return;
+        try
+        {
+            await _runtime.GitHubRepositories.ClearSelectedRepositoryAsync(CancellationToken.None);
+            _selectedGitHubRepository = null;
+            PrepareGitHubPullRequestButton.IsEnabled = false;
+            PrepareGitHubPushButton.IsEnabled = false;
+            _githubCurrentPath = string.Empty;
+            GitHubRepositoryContentsList.Items.Clear();
+            GitHubRepositoryFilePreview.Text = string.Empty;
+            GitHubRepositoryBrowserPath.Text = "Repository browser is closed.";
+            GitHubRepositoryFileStatus.Text = "No repository selected.";
+            GitHubRepositoryDiscoveryStatus.Text = "Saved repository selection cleared.";
+            OpenGitHubRepositoryBrowserButton.IsEnabled = false;
+            ClearGitHubRepositorySelectionButton.IsEnabled = false;
+            GitHubRepositoryBrowserUpButton.IsEnabled = false;
+            await RefreshGitHubLocalWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not clear repository selection", exception.Message);
+        }
+    }
+
+    private async Task RefreshGitHubLocalWorkspaceAsync()
+    {
+        if (_runtime is null) return;
+
+        try
+        {
+            var selection = await _runtime.GitHubRepositories.GetSelectedRepositoryAsync(CancellationToken.None);
+            if (selection is null)
+            {
+                GitHubLocalWorkspaceStatusText.Text =
+                    "No repository selected. Clearing a selection does not delete any existing local clone or worktrees.";
+                GitHubLocalWorktreesList.Items.Clear();
+                GitHubWorktreeDiffPreviewText.Text = string.Empty;
+                GitHubWorktreeTestOutputText.Text = string.Empty;
+                GitHubWorktreeReviewStatusText.Text = "Select a detached worktree to inspect changes or run its tests.";
+                CloneGitHubRepositoryButton.IsEnabled = false;
+                CreateGitHubWorktreeButton.IsEnabled = false;
+                RefreshGitHubWorktreesButton.IsEnabled = false;
+                RemoveGitHubWorktreeButton.IsEnabled = false;
+                PreviewGitHubWorktreeDiffButton.IsEnabled = false;
+                RunGitHubWorktreeTestsButton.IsEnabled = false;
+                PrepareGitHubPushButton.IsEnabled = false;
+                CancelGitHubWorktreeTestsButton.IsEnabled = false;
+                return;
+            }
+
+            var workspace = await _runtime.GitHubLocalWorkspaces.GetSelectedWorkspaceAsync(CancellationToken.None);
+            var account = await _runtime.GitHubAppConnection.GetConnectedAccountAsync(CancellationToken.None);
+            var canClone = account?.ConnectionState == ProviderConnectionState.Connected;
+
+            if (workspace is null)
+            {
+                GitHubLocalWorkspaceStatusText.Text = canClone
+                    ? $"'{selection.FullName}' has not been cloned locally. Git for Windows is required."
+                    : $"'{selection.FullName}' has not been cloned locally. Reconnect the GitHub App account to clone it.";
+                GitHubLocalWorktreesList.Items.Clear();
+                GitHubWorktreeDiffPreviewText.Text = string.Empty;
+                GitHubWorktreeTestOutputText.Text = string.Empty;
+                GitHubWorktreeReviewStatusText.Text = "Clone the selected repository and create a detached worktree to review it.";
+                CloneGitHubRepositoryButton.IsEnabled = canClone;
+                CreateGitHubWorktreeButton.IsEnabled = false;
+                RefreshGitHubWorktreesButton.IsEnabled = false;
+                RemoveGitHubWorktreeButton.IsEnabled = false;
+                PreviewGitHubWorktreeDiffButton.IsEnabled = false;
+                RunGitHubWorktreeTestsButton.IsEnabled = false;
+                CancelGitHubWorktreeTestsButton.IsEnabled = false;
+                return;
+            }
+
+            GitHubLocalWorkspaceStatusText.Text =
+                $"Local bare clone: {workspace.BareRepositoryPath}\n" +
+                $"HEAD: {workspace.HeadCommit ?? "empty repository"} · Remote access is not needed to use existing local worktrees.";
+            CloneGitHubRepositoryButton.IsEnabled = false;
+            CreateGitHubWorktreeButton.IsEnabled = !string.IsNullOrWhiteSpace(workspace.HeadCommit);
+            RefreshGitHubWorktreesButton.IsEnabled = true;
+            await PopulateGitHubLocalWorktreesAsync();
+        }
+        catch (FileNotFoundException)
+        {
+            GitHubLocalWorkspaceStatusText.Text =
+                "Git was not found. Install Git for Windows, restart AI Orchestrator, then refresh this section.";
+            CloneGitHubRepositoryButton.IsEnabled = false;
+            CreateGitHubWorktreeButton.IsEnabled = false;
+            RefreshGitHubWorktreesButton.IsEnabled = false;
+            RemoveGitHubWorktreeButton.IsEnabled = false;
+            PreviewGitHubWorktreeDiffButton.IsEnabled = false;
+            RunGitHubWorktreeTestsButton.IsEnabled = false;
+            PrepareGitHubPushButton.IsEnabled = false;
+        }
+        catch (Exception exception)
+        {
+            GitHubLocalWorkspaceStatusText.Text = "The local Git workspace could not be inspected.";
+            CloneGitHubRepositoryButton.IsEnabled = false;
+            CreateGitHubWorktreeButton.IsEnabled = false;
+            RefreshGitHubWorktreesButton.IsEnabled = false;
+            RemoveGitHubWorktreeButton.IsEnabled = false;
+            PreviewGitHubWorktreeDiffButton.IsEnabled = false;
+            RunGitHubWorktreeTestsButton.IsEnabled = false;
+            PrepareGitHubPushButton.IsEnabled = false;
+            ShowError("Could not inspect local Git workspace", exception.Message);
+        }
+    }
+
+    private async Task PopulateGitHubLocalWorktreesAsync()
+    {
+        if (_runtime is null) return;
+        var worktrees = await _runtime.GitHubLocalWorkspaces.ListDisposableWorktreesAsync(CancellationToken.None);
+        GitHubLocalWorktreesList.Items.Clear();
+        GitHubWorktreeDiffPreviewText.Text = string.Empty;
+        GitHubWorktreeTestOutputText.Text = string.Empty;
+        GitHubWorktreeReviewStatusText.Text = "Select a detached worktree to inspect changes or run its tests.";
+        PreviewGitHubWorktreeDiffButton.IsEnabled = false;
+        RunGitHubWorktreeTestsButton.IsEnabled = false;
+        CancelGitHubWorktreeTestsButton.IsEnabled = false;
+        foreach (var worktree in worktrees)
+        {
+            var shortCommit = worktree.CommitSha.Length > 12
+                ? worktree.CommitSha[..12]
+                : worktree.CommitSha;
+            var state = !worktree.IsDetached
+                ? "attached to branch · removal blocked"
+                : worktree.IsDirty ? "modified / untracked / ignored" : "clean";
+            GitHubLocalWorktreesList.Items.Add(new ListViewItem
+            {
+                Content = $"{worktree.Id} · {shortCommit} · {state}\n{worktree.Path}",
+                Tag = worktree
+            });
+        }
+        if (worktrees.Count == 0)
+            GitHubLocalWorkspaceStatusText.Text += "\nNo disposable worktrees yet.";
+        else
+            GitHubLocalWorkspaceStatusText.Text += $"\n{worktrees.Count} disposable worktree(s).";
+        UpdateGitHubLocalWorktreeButtons();
+    }
+
+    private async Task PreviewGitHubWorktreeDiffAsync()
+    {
+        if (_runtime is null ||
+            (GitHubLocalWorktreesList.SelectedItem as ListViewItem)?.Tag is not GitHubDisposableWorktreeInfo worktree)
+            return;
+
+        PreviewGitHubWorktreeDiffButton.IsEnabled = false;
+        GitHubWorktreeReviewStatusText.Text = "Collecting bounded local Git diff…";
+        GitHubWorktreeDiffPreviewText.Text = string.Empty;
+        try
+        {
+            var preview = await _runtime.GitHubLocalWorkspaces.PreviewWorktreeDiffAsync(
+                worktree.Id, CancellationToken.None);
+            GitHubWorktreeDiffPreviewText.Text = string.IsNullOrEmpty(preview.PatchText)
+                ? "No tracked or supported untracked text changes were found."
+                : preview.PatchText;
+            GitHubWorktreeReviewStatusText.Text =
+                $"Changed files: {preview.ChangedFileCount} · +{preview.AddedLines} / -{preview.DeletedLines} lines" +
+                (preview.IsTruncated ? " · preview truncated" : string.Empty) +
+                (preview.SkippedFiles.Count > 0
+                    ? $" · {preview.SkippedFiles.Count} binary, oversized, or unsafe files omitted"
+                    : string.Empty);
+            if (preview.SkippedFiles.Count > 0)
+                GitHubWorktreeReviewStatusText.Text += Environment.NewLine +
+                    "Omitted: " + string.Join(", ", preview.SkippedFiles.Take(8));
+        }
+        catch (Exception exception)
+        {
+            GitHubWorktreeReviewStatusText.Text = "Local diff preview failed; the worktree was not changed.";
+            ShowError("Could not preview local diff", exception.Message);
+        }
+        finally
+        {
+            PreviewGitHubWorktreeDiffButton.IsEnabled =
+                GitHubLocalWorktreesList.SelectedItem is ListViewItem selected &&
+                selected.Tag is GitHubDisposableWorktreeInfo current && current.IsDetached;
+        }
+    }
+
+
     private async Task RunGitHubWorktreeTestsAsync()
     {
         if (_runtime is null ||
@@ -4182,6 +4588,27 @@ public sealed partial class MainWindow : Window
             if (result is not null)
                 CryptographicOperations.ZeroMemory(result);
         }
+    }
+
+    private async Task CancelWaitAsync(Guid waitId)
+    {
+        if (_runtime is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootNavigation.XamlRoot,
+            Title = "Cancel this scheduled wait?",
+            Content = "The orchestrator will not automatically retry this wait. The original task and checkpoint are not deleted.",
+            PrimaryButtonText = "Cancel wait",
+            CloseButtonText = "Keep waiting",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        try
+        {
+            await _runtime.WaitingTasks.CancelAsync(waitId, CancellationToken.None);
+            await RefreshWaitsAsync();
+        }
+        catch (Exception exception) { ShowError("Could not cancel wait", exception.Message); }
     }
 
     private async Task RefreshApprovalsAsync()
