@@ -36,14 +36,19 @@ WizardStyle=modern
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
 
-[InstallDelete]
-; Remove the obsolete Browser Bridge binaries when upgrading to Browser Workspace.
-Type: filesandordirs; Name: "{app}\BrowserBridge"
-
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[InstallDelete]
+; Remove the obsolete Browser Bridge binaries when upgrading to Browser Workspace.
+Type: filesandordirs; Name: "{app}\BrowserBridge"
+
+
+[Icons]
+Name: "{autoprograms}\AI Orchestrator"; Filename: "{app}\AIOrchestrator.App.exe"
+Name: "{autodesktop}\AI Orchestrator"; Filename: "{app}\AIOrchestrator.App.exe"; Tasks: desktopicon
 
 [Code]
 procedure RemoveLegacyBrowserBridgeRegistration;
@@ -66,6 +71,3 @@ begin
     RemoveLegacyBrowserBridgeRegistration;
 end;
 
-[Icons]
-Name: "{autoprograms}\AI Orchestrator"; Filename: "{app}\AIOrchestrator.App.exe"
-Name: "{autodesktop}\AI Orchestrator"; Filename: "{app}\AIOrchestrator.App.exe"; Tasks: desktopicon
