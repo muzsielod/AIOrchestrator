@@ -45,7 +45,11 @@
 
                                 <TextBlock Text="CONNECTIONS" FontSize="11" FontWeight="SemiBold"
                                            Opacity="0.55" Margin="3,0,0,2" />
-                                <Button Content="GitHub &amp; AI providers" Tag="providers"
+                                <Button Content="GitHub" Tag="github"
+                                        Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+                                <Button Content="AI providers" Tag="providers"
                                         Click="OnSettingsSectionClick"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                         Padding="12,9" />
@@ -307,9 +311,13 @@
                             </StackPanel>
 
                             <StackPanel x:Name="ProvidersPanel" Spacing="16" Visibility="Collapsed">
-                                <TextBlock Text="Settings" FontSize="30" FontWeight="SemiBold" />
-                                <TextBlock Text="Manage local and cloud provider connections. Chat inference is local-first; OpenRouter Free-tier cloud inference is optional and requires session consent."
-                                           TextWrapping="Wrap" Opacity="0.8" />
+
+<StackPanel x:Name="GitHubSettingsPanel" Spacing="16" Visibility="Collapsed">
+    <StackPanel Spacing="3">
+        <TextBlock Text="GitHub account &amp; repositories" FontSize="26" FontWeight="SemiBold" />
+        <TextBlock Text="Connect your GitHub account, select an accessible repository, and manage isolated worktrees and separately approved remote actions."
+                   TextWrapping="Wrap" Opacity="0.8" />
+    </StackPanel>
 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
@@ -524,6 +532,14 @@
                                           <TextBlock x:Name="GitHubWorkflowDispatchStatusText" Text="Select a connected GitHub repository to prepare a workflow dispatch approval." TextWrapping="Wrap" />
 </StackPanel>
                                 </Border>
+                                </StackPanel>
+
+                                <StackPanel x:Name="AiProvidersSettingsPanel" Spacing="16" Visibility="Collapsed">
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="AI provider accounts" FontSize="26" FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect optional AI services here. Credentials are stored in Windows Credential Manager; cloud requests remain subject to each provider’s consent, pricing, quota, and approval rules."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                    </StackPanel>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
@@ -873,6 +889,7 @@
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
+                            </StackPanel>
 
                             <StackPanel x:Name="AuditPanel" Spacing="16" Visibility="Collapsed">
                                 <StackPanel Spacing="4">
@@ -1058,7 +1075,7 @@
                             <ScrollViewer MaxHeight="680"
                                           HorizontalScrollBarVisibility="Disabled"
                                           VerticalScrollBarVisibility="Auto">
-                                <StackPanel Width="460" Spacing="12" Padding="4">
+                                <StackPanel Width="360" Spacing="12" Padding="4">
                                     <StackPanel Spacing="3">
                                         <TextBlock Text="Conversation workspace"
                                                    FontSize="20" FontWeight="SemiBold" />
