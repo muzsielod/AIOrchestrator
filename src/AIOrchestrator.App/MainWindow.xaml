@@ -73,11 +73,11 @@
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="2 · Register the browser connection" FontSize="19" FontWeight="SemiBold" />
-                                        <TextBlock Text="After loading the unpacked extension, copy its 32-character ID from the browser extensions page and paste it here. Saving writes a per-user Native Messaging registration for Chrome and Edge; no administrator privileges are required."
+                                        <TextBlock Text="The extension has a pinned public identity so Chrome and Edge use the same ID. Verify that the ID shown by the browser matches the value below. Saving writes a per-user Native Messaging registration for Chrome and Edge; no administrator privileges are required."
                                                    TextWrapping="Wrap" Opacity="0.8" />
                                         <TextBox x:Name="BrowserBridgeExtensionIdBox"
-                                                 Header="Browser extension ID"
-                                                 PlaceholderText="32 characters, a–p"
+                                                 Header="Pinned Browser Bridge extension ID"
+                                                 IsReadOnly="True"
                                                  MaxLength="32" />
                                         <CheckBox x:Name="BrowserBridgeEnabledCheckBox"
                                                   Content="Enable optional Browser Bridge transport"
