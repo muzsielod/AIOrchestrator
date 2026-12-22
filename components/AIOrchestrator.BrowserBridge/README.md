@@ -4,13 +4,13 @@ Optional transport for consumer web-chat accounts that do not expose an approved
 
 ## Status
 
-Scaffold / protocol design. This component is deliberately isolated from the desktop chat UI while the redesign in PR #68 is in progress. It is not enabled by default and is not yet a production-ready provider.
+The desktop Settings and local transport integration are implemented on the isolated Browser Bridge branch. It is disabled by default. The ChatGPT DOM adapter remains a prototype and has not yet passed live browser compatibility or terms review.
 
 ## Components
 
 - `browser-extension/`: Chromium Manifest V3 extension. It owns provider tabs and interacts with the visible, authenticated website UI.
 - `native-host/`: Windows Native Messaging host launched by the browser. It validates and forwards framed messages between the extension and the desktop application's local bridge endpoint.
-- Desktop integration (follow-up): an opt-in transport registered with the existing provider pipeline. Its configuration and enable/disable control belong in Settings, never in the main Chat workspace.
+- Desktop integration: an opt-in named-pipe server and a manually selected ChatGPT chat route. Configuration and enable/disable controls live only under Settings; no Browser Bridge control is added to the main workspace.
 
 ## Design constraints
 
@@ -27,13 +27,13 @@ Scaffold / protocol design. This component is deliberately isolated from the des
 
 ## Message flow
 
-1. The desktop app sends a typed request to its local bridge endpoint.
+1. The desktop app sends a typed request to its current-user-only local named pipe.
 2. The extension receives it through the Native Messaging host.
 3. The extension opens or reuses the explicitly mapped provider tab.
 4. The provider adapter fills the visible composer and submits through the normal UI.
 5. The adapter waits for a completed assistant response and returns the extracted text plus status.
-6. The desktop app routes the response through its normal provider response path.
+6. The desktop app parses the existing chat response envelope for display. Browser-session output is never used to infer tool calls, file edits, approvals, or scheduled retries.
 
 ## Current implementation boundary
 
-This initial commit defines the component boundary and extension protocol scaffold only. Desktop provider registration, Settings UI, named-pipe transport, provider-specific DOM adapters, packaging, and end-to-end tests are intentionally separate milestones so this work cannot destabilize the redesign.
+Current scope: Windows named-pipe transport, Native Messaging host registration for Chrome and Edge, Settings-only activation, installer packaging, and a manually selected ChatGPT model entry. The extension ID is pinned through the manifest public key and verified before native-host registration. Remaining validation: Windows CI build/installer run, live ChatGPT sign-in and selector testing, response-completion testing, and provider terms review. No automatic routing or fallback is enabled.
