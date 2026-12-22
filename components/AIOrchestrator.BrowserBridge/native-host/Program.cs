@@ -27,7 +27,7 @@ internal static class Program
                 PipeName,
                 PipeDirection.InOut,
                 PipeOptions.Asynchronous);
-            await pipe.ConnectAsync(15_000, cancellation.Token);
+            await pipe.ConnectAsync(5_000, cancellation.Token);
 
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
             var browserToDesktop = CopyFramesAsync(
