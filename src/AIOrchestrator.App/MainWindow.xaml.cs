@@ -145,6 +145,10 @@ public sealed partial class MainWindow : Window
         NavigationViewSelectionChangedEventArgs args)
     {
         var tag = (args.SelectedItem as NavigationViewItem)?.Tag?.ToString();
+        // The Settings scroll surface and Chat surface are siblings in the same grid.
+        // Hide the entire inactive surface so the last-opened settings subsection cannot
+        // remain visible underneath the conversation UI when navigating back to Chats.
+        PageScrollViewer.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
         ChatPanel.Visibility = tag == "chat" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPanel.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
 
