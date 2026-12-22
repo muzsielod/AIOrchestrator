@@ -140,6 +140,9 @@ async function handleRequest(message) {
   if (!latestTab.url || !latestTab.url.startsWith(PROVIDERS[message.providerId].origin + "/")) {
     throw new Error("Provider tab navigated away before the response could be confirmed.");
   }
+  if (message.conversationMode === "continue" && tab.url !== latestTab.url) {
+    throw new Error("The provider conversation changed while the request was running. The response was not attached to the AI Orchestrator conversation.");
+  }
   const stored = await chrome.storage.session.get("conversations");
   const conversations = stored.conversations || {};
   if (!conversations[conversationId]) {
