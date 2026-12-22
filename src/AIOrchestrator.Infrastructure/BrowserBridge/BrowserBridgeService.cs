@@ -101,7 +101,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
         catch (Exception exception)
         {
             _lastError = exception.Message;
-            _settings = new BrowserBridgeSettings(false, ExpectedExtensionId);
+            _settings = new BrowserBridgeSettings(false, ExpectedExtensionId, false);
         }
     }
 
@@ -276,7 +276,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
     {
         if (!File.Exists(_settingsPath))
         {
-            _settings = new BrowserBridgeSettings(false, ExpectedExtensionId);
+            _settings = new BrowserBridgeSettings(false, ExpectedExtensionId, false);
             return;
         }
 
@@ -284,9 +284,9 @@ public sealed class BrowserBridgeService : IAsyncDisposable
             FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
         var settings = await JsonSerializer.DeserializeAsync<BrowserBridgeSettings>(
             stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        _settings = settings is { Enabled: true } && IsValidExtensionId(settings.ExtensionId)
+        _settings = settings is { Enabled: true, FreeWebAccessConfirmed: true } && IsValidExtensionId(settings.ExtensionId)
             ? settings
-            : new BrowserBridgeSettings(false, ExpectedExtensionId);
+            : new BrowserBridgeSettings(false, ExpectedExtensionId, false);
     }
 
     private async Task SaveSettingsAsync(CancellationToken cancellationToken)
