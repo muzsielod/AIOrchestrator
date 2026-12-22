@@ -427,8 +427,10 @@ public sealed class BrowserBridgeService : IAsyncDisposable
             using var document = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 16 });
             var root = document.RootElement;
             if (!root.TryGetProperty("type", out var type) ||
+                type.ValueKind != JsonValueKind.String ||
                 type.GetString() != "bridge.response" ||
-                !root.TryGetProperty("requestId", out var requestIdElement))
+                !root.TryGetProperty("requestId", out var requestIdElement) ||
+                requestIdElement.ValueKind != JsonValueKind.String)
                 continue;
 
             var requestId = requestIdElement.GetString();
@@ -445,6 +447,21 @@ public sealed class BrowserBridgeService : IAsyncDisposable
             var error = root.TryGetProperty("error", out var errorElement) &&
                 errorElement.ValueKind == JsonValueKind.String
                 ? errorElement.GetString() : null;
+
+            if (success)
+            {
+                var providerId = root.TryGetProperty("providerId", out var providerElement) &&
+                    providerElement.ValueKind == JsonValueKind.String
+                    ? providerElement.GetString() : null;
+                if (!string.Equals(providerId, "chatgpt", StringComparison.Ordinal) ||
+                    string.IsNullOrWhiteSpace(text) || text.Length > 256 * 1024 ||
+                    !Guid.TryParse(conversationId, out _))
+                {
+                    completion.TrySetResult(new BrowserBridgeResponse(
+                        false, null, null, "The browser extension returned an invalid provider response."));
+                    continue;
+                }
+            }
 
             completion.TrySetResult(new BrowserBridgeResponse(success, text, conversationId, error));
         }
