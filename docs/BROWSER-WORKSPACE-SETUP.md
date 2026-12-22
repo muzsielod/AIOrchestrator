@@ -20,7 +20,7 @@ The extension does not require the AIOrchestrator desktop application to be runn
 
 ## Open and arrange provider windows
 
-Click the extension icon to open its composer window. Choose Open / Arrange to open every enabled provider in a normal browser window and tile the windows above the composer. The initial enabled providers are ChatGPT, Gemini, Perplexity, Microsoft Copilot, Mistral Le Chat, and Qwen Chat. More providers are available in Settings.
+Click the extension icon to open its composer window. Choose Open / Arrange to open every enabled provider in a normal browser window and tile the windows above the composer. The initial enabled providers are ChatGPT, Gemini, Perplexity, Microsoft Copilot, Mistral Le Chat, Qwen Chat, Kimi, Z.ai, and Meta AI. Claude and Duck.ai are available in Settings.
 
 Choose one provider in Send prompt to. Select Direct, Technical, or Thorough response style, write the request, and click Copy & focus chat. The extension copies the completed prompt and focuses the selected provider window. Paste the text into the provider's own input box and submit it yourself.
 

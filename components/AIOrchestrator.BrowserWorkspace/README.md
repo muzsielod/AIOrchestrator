@@ -53,7 +53,7 @@ The extension is optional and can be removed from the browser's extension settin
 5. Use the actual provider website to read, copy, and continue the response.
 6. Click the extension toolbar button to bring the composer back. Use Maximize selected to focus on one provider, or Restore grid to return the provider windows to their tiled positions.
 
-The default enabled providers are ChatGPT, Gemini, Perplexity, Microsoft Copilot, Mistral Le Chat, and Qwen Chat. Claude, Kimi, Z.ai, Meta AI, and Duck.ai are available to enable in Settings. Provider addresses can be edited, and custom HTTPS websites can be added.
+The nine default enabled providers are ChatGPT, Gemini, Perplexity, Microsoft Copilot, Mistral Le Chat, Qwen Chat, Kimi, Z.ai, and Meta AI. Claude and Duck.ai are available to enable in Settings. Provider addresses can be edited, and custom HTTPS websites can be added.
 
 ## Prompt styles
 
@@ -65,7 +65,7 @@ These are prompt instructions, not a guarantee. A provider's own system instruct
 
 ## Layout notes
 
-The extension uses the display on which the composer window is currently open. Three columns are the default for six enabled providers. On smaller displays, use fewer columns in Settings. The extension cannot guarantee that every provider website remains equally usable at very small window sizes. Maximizing a provider covers the composer; click the extension toolbar button to return to it.
+The extension uses the display on which the composer window is currently open. Three columns are the default for nine enabled providers. On smaller displays, use fewer columns in Settings. The extension cannot guarantee that every provider website remains equally usable at very small window sizes. Maximizing a provider covers the composer; click the extension toolbar button to return to it.
 
 Provider windows are created and managed by the extension. Closing a provider window removes its saved window association; the next arrange action will open it again. Closing the composer does not close provider windows.
 

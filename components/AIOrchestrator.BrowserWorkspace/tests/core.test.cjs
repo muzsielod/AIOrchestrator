@@ -4,9 +4,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const Core = require("../browser-extension/core.js");
 
-test("default settings enable the six providers used by the initial grid", () => {
+test("default settings enable the nine providers used by the initial grid", () => {
   const settings = Core.createDefaultSettings();
-  assert.equal(settings.providers.filter((provider) => provider.enabled).length, 6);
+  assert.equal(settings.providers.filter((provider) => provider.enabled).length, 9);
   assert.equal(settings.columns, 3);
   assert.ok(settings.providers.some((provider) => provider.id === "chatgpt"));
   assert.ok(settings.providers.some((provider) => provider.id === "gemini"));
