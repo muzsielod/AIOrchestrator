@@ -3727,7 +3727,7 @@ public sealed partial class MainWindow : Window
             var settings = await _runtime.BrowserBridge.GetSettingsAsync();
             BrowserBridgeExtensionIdBox.Text = settings.ExtensionId;
             BrowserBridgeEnabledCheckBox.IsChecked = settings.Enabled;
-            BrowserBridgeFreeAccountConsentCheckBox.IsChecked = settings.FreeWebAccessConfirmed;
+            BrowserBridgeAutomationPolicyAcknowledgementCheckBox.IsChecked = settings.AutomationPolicyAcknowledged;
             BrowserBridgeExtensionPathText.Text = _runtime.BrowserBridge.ExtensionDirectory;
             BrowserBridgeStatusText.Text = _runtime.BrowserBridge.StatusDescription;
             BrowserBridgeApplyButton.Content = settings.Enabled ? "Save and apply" : "Save and enable";
@@ -3752,7 +3752,7 @@ public sealed partial class MainWindow : Window
             await _runtime.BrowserBridge.ConfigureAsync(
                 BrowserBridgeEnabledCheckBox.IsChecked == true,
                 BrowserBridgeExtensionIdBox.Text,
-                BrowserBridgeFreeAccountConsentCheckBox.IsChecked == true,
+                BrowserBridgeAutomationPolicyAcknowledgementCheckBox.IsChecked == true,
                 CancellationToken.None);
             await RefreshBrowserBridgePanelAsync();
             await RefreshChatModelsAsync();
