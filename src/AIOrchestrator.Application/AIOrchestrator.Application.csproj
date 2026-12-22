@@ -8,4 +8,7 @@
     <ProjectReference Include="../AIOrchestrator.Core/AIOrchestrator.Core.csproj" />
     <ProjectReference Include="../AIOrchestrator.Infrastructure/AIOrchestrator.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="AIOrchestrator.Core.Tests" />
+  </ItemGroup>
 </Project>

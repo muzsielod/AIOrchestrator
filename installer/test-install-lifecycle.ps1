@@ -22,8 +22,8 @@ $credentialCanarySecret = 'installer-validation-' + [Guid]::NewGuid().ToString('
 $credentialCanaryCreated = $false
 $userDataSnapshotAfterLaunch = $null
 $uninstallRoot = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
-$baseInstaller = Join-Path $installerDirectory 'AIOrchestrator-Setup-0.1.0.exe'
-$upgradeInstaller = Join-Path $installerDirectory 'AIOrchestrator-Setup-0.1.1.exe'
+$baseInstaller = Join-Path $installerDirectory 'AIOrchestrator-Setup-0.1.1.exe'
+$upgradeInstaller = Join-Path $installerDirectory 'AIOrchestrator-Setup-0.1.2.exe'
 $installerScript = Join-Path $PSScriptRoot 'AIOrchestrator.iss'
 $installedByTest = $false
 $uninstalledByTest = $false
@@ -340,7 +340,7 @@ try {
     [AIOrchestratorInstallerCredentialCanary]::Write($credentialCanaryTarget, $credentialCanarySecret)
     $credentialCanaryCreated = $true
 
-    Write-Host 'Installing version 0.1.0 per-user...'
+    Write-Host 'Installing version 0.1.1 per-user...'
     $installedByTest = $true
     Invoke-Installer -Path $baseInstaller -Arguments @(
         '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/TASKS=desktopicon'
@@ -356,24 +356,24 @@ try {
     }
     Assert-Exists $startMenuShortcut 'Start Menu shortcut'
     Assert-Exists $desktopShortcut 'Optional desktop shortcut'
-    Assert-RegisteredVersion '0.1.0'
+    Assert-RegisteredVersion '0.1.1'
     Assert-CredentialCanary 'initial installation'
     Assert-Exists $setupDismissedMarkerPath 'Persisted setup-completion marker'
     Test-InstalledApplicationLaunch (Join-Path $installDirectory 'AIOrchestrator.App.exe')
     Assert-Exists $databasePath 'SQLite application database after first launch'
     $userDataSnapshotAfterLaunch = Get-UserDataSnapshot
 
-    Write-Host 'Compiling version 0.1.1 for the in-place upgrade check...'
-    & $compiler '/DAppVersion=0.1.1' "/DPublishDir=$publishDirectory" $installerScript
+    Write-Host 'Compiling version 0.1.2 for the in-place upgrade check...'
+    & $compiler '/DAppVersion=0.1.2' "/DPublishDir=$publishDirectory" $installerScript
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup upgrade compile failed with exit code $LASTEXITCODE." }
     Assert-Exists $upgradeInstaller 'Upgrade installer'
 
-    Write-Host 'Upgrading in place to version 0.1.1...'
+    Write-Host 'Upgrading in place to version 0.1.2...'
     Invoke-Installer -Path $upgradeInstaller -Arguments @(
         '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'
     )
     Assert-Exists (Join-Path $installDirectory 'AIOrchestrator.App.exe') 'Upgraded executable'
-    Assert-RegisteredVersion '0.1.1'
+    Assert-RegisteredVersion '0.1.2'
     Assert-Exists $canaryPath 'User data canary after in-place upgrade'
     Assert-Exists $databasePath 'SQLite application database after in-place upgrade'
     Assert-Exists $setupDismissedMarkerPath 'Persisted setup-completion marker after in-place upgrade'
@@ -403,14 +403,14 @@ try {
     Assert-UserDataSnapshot -ExpectedSnapshot $userDataSnapshotAfterLaunch -Stage 'uninstall'
     Assert-CredentialCanary 'uninstall'
 
-    Write-Host 'Reinstalling version 0.1.1 over the preserved user profile...'
+    Write-Host 'Reinstalling version 0.1.2 over the preserved user profile...'
     Invoke-Installer -Path $upgradeInstaller -Arguments @(
         '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'
     )
     $installedByTest = $true
     $uninstalledByTest = $false
     Assert-Exists (Join-Path $installDirectory 'AIOrchestrator.App.exe') 'Reinstalled executable'
-    Assert-RegisteredVersion '0.1.1'
+    Assert-RegisteredVersion '0.1.2'
     Assert-Exists $databasePath 'SQLite application database after reinstall'
     Assert-Exists $setupDismissedMarkerPath 'Persisted setup-completion marker after reinstall'
     Assert-UserDataSnapshot -ExpectedSnapshot $userDataSnapshotAfterLaunch -Stage 'reinstall'

@@ -24,7 +24,8 @@ public sealed class SqlitePersistenceTests
             await using (var command = connection.CreateCommand())
             {
                 command.CommandText = "PRAGMA user_version;";
-                Assert.Equal(5L, (long)(await command.ExecuteScalarAsync())!);
+                Assert.Equal((long)SqliteOrchestratorDatabase.CurrentSchemaVersion,
+                    (long)(await command.ExecuteScalarAsync())!);
             }
 
             var futurePath = NewDatabasePath();
@@ -215,7 +216,7 @@ public sealed class SqlitePersistenceTests
         {
             var database = new SqliteOrchestratorDatabase(path);
             var approvals = new SqliteApprovalService(database);
-            var inbox = new AIOrchestrator.Application.Approvals.ApprovalInboxService(approvals);
+            
             var expires = DateTimeOffset.UtcNow.AddMinutes(10);
             const string target = "github:12345/octo/example;worktree=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;commit=0123456789abcdef0123456789abcdef01234567;checkpoint=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
             const string summary = "Workspace edit proposal: Add a file.";
@@ -224,16 +225,16 @@ public sealed class SqlitePersistenceTests
                 Guid.NewGuid(), kind, target, summary,
                 ActionFingerprint.Create(kind, target, summary, expires), expires);
             await approvals.RequestApprovalAsync(action, CancellationToken.None);
-            await inbox.ApproveAsync(action.Id, CancellationToken.None);
+            await approvals.DecideAsync(action.Id, ApprovalState.Approved, CancellationToken.None);
 
-            var approved = Assert.Single(await inbox.GetApprovedWorkspaceEditsAsync(CancellationToken.None));
+            var approved = Assert.Single(await approvals.GetApprovedAsync(kind, CancellationToken.None));
             Assert.Equal(action.Id, approved.ActionId);
             Assert.Equal(ApprovalState.Approved, approved.State);
 
             Assert.True(await approvals.TryConsumeApprovedAsync(
                 action.Id, action.ActionHash, CancellationToken.None));
-            Assert.Empty(await inbox.GetApprovedWorkspaceEditsAsync(CancellationToken.None));
-            var terminal = Assert.Single(await inbox.GetTerminalWorkspaceEditsAsync(CancellationToken.None));
+            Assert.Empty(await approvals.GetApprovedAsync(kind, CancellationToken.None));
+            var terminal = Assert.Single(await approvals.GetTerminalAsync(kind, CancellationToken.None));
             Assert.Equal(ApprovalState.Executed, terminal.State);
         }
         finally { DeleteDatabase(path); }
@@ -248,7 +249,7 @@ public sealed class SqlitePersistenceTests
             var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 3, 8, 0, 0, TimeSpan.Zero));
             var database = new SqliteOrchestratorDatabase(path);
             var approvals = new SqliteApprovalService(database, clock);
-            var inbox = new AIOrchestrator.Application.Approvals.ApprovalInboxService(approvals);
+            
             var expires = clock.GetUtcNow().AddMinutes(1);
             const string target = "github:12345/octo/example;worktree=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;commit=0123456789abcdef0123456789abcdef01234567;checkpoint=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
             const string summary = "Workspace edit proposal: Add a file.";
@@ -257,11 +258,11 @@ public sealed class SqlitePersistenceTests
                 Guid.NewGuid(), kind, target, summary,
                 ActionFingerprint.Create(kind, target, summary, expires), expires);
             await approvals.RequestApprovalAsync(action, CancellationToken.None);
-            await inbox.ApproveAsync(action.Id, CancellationToken.None);
+            await approvals.DecideAsync(action.Id, ApprovalState.Approved, CancellationToken.None);
             clock.Advance(TimeSpan.FromMinutes(2));
 
-            Assert.Empty(await inbox.GetApprovedWorkspaceEditsAsync(CancellationToken.None));
-            var expired = Assert.Single(await inbox.GetTerminalWorkspaceEditsAsync(CancellationToken.None));
+            Assert.Empty(await approvals.GetApprovedAsync(kind, CancellationToken.None));
+            var expired = Assert.Single(await approvals.GetTerminalAsync(kind, CancellationToken.None));
             Assert.Equal(ApprovalState.Expired, expired.State);
         }
         finally { DeleteDatabase(path); }

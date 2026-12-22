@@ -816,15 +816,34 @@ public sealed class LocalDataBackupService : IDisposable
             DefaultTimeout = 10
         }.ToString();
 
+        // SQLite can report BUSY/LOCKED while a short-lived application transaction
+        // is completing. Retry only these pre-snapshot lock errors, with fresh handles;
+        // never retry validation, I/O, corruption, or cancellation failures.
+        const int maximumAttempts = 5;
+        for (var attempt = 0; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await using var source = new SqliteConnection(sourceString);
+                await using var destination = new SqliteConnection(destinationString);
+                await source.OpenAsync(cancellationToken).ConfigureAwait(false);
+                await destination.OpenAsync(cancellationToken).ConfigureAwait(false);
+                source.BackupDatabase(destination);
+                break;
+            }
+            catch (SqliteException exception) when (
+                (exception.SqliteErrorCode is 5 or 6) && attempt < maximumAttempts - 1)
+            {
+                TryDeleteFile(destinationPath);
+                DeleteSqliteSidecars(destinationPath);
+                var delayMilliseconds = Math.Min(1000, 100 * (1 << attempt));
+                await Task.Delay(TimeSpan.FromMilliseconds(delayMilliseconds), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
-        await using var source = new SqliteConnection(sourceString);
-        await using var destination = new SqliteConnection(destinationString);
-        await source.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await destination.OpenAsync(cancellationToken).ConfigureAwait(false);
-        source.BackupDatabase(destination);
-        cancellationToken.ThrowIfCancellationRequested();
-        await destination.CloseAsync().ConfigureAwait(false);
-        await source.CloseAsync().ConfigureAwait(false);
 
         // A SQLite online backup can preserve WAL mode from the source database. Normalize
         // the snapshot to a standalone DELETE-journal database before archiving it so

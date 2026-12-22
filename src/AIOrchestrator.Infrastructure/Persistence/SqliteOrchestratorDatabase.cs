@@ -6,7 +6,7 @@ namespace AIOrchestrator.Infrastructure.Persistence;
 /// <summary>Owns the local SQLite database and applies ordered, transactional schema migrations.</summary>
 public sealed class SqliteOrchestratorDatabase
 {
-    public const int CurrentSchemaVersion = 5;
+    public const int CurrentSchemaVersion = 8;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _connectionString;
     private readonly string _databasePath;
@@ -218,6 +218,68 @@ public sealed class SqliteOrchestratorDatabase
                         INSERT OR IGNORE INTO schema_migrations(version, applied_at)
                             VALUES (5, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
                         PRAGMA user_version = 5;
+                        """, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (version < 6)
+                {
+                    await ExecuteAsync(connection, """
+                        CREATE TABLE IF NOT EXISTS agent_conversation_state (
+                            state_id INTEGER PRIMARY KEY CHECK(state_id = 1),
+                            checkpoint_reference_id TEXT NOT NULL,
+                            updated_at TEXT NOT NULL
+                        );
+                        INSERT OR IGNORE INTO schema_migrations(version, applied_at)
+                            VALUES (6, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                        PRAGMA user_version = 6;
+                        """, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (version < 7)
+                {
+                    await ExecuteAsync(connection, """
+                        CREATE TABLE IF NOT EXISTS agent_conversations (
+                            conversation_id TEXT PRIMARY KEY NOT NULL,
+                            title TEXT NOT NULL,
+                            created_at TEXT NOT NULL,
+                            updated_at TEXT NOT NULL,
+                            checkpoint_reference_id TEXT NOT NULL UNIQUE,
+                            has_active_run INTEGER NOT NULL DEFAULT 0 CHECK(has_active_run IN (0, 1))
+                        );
+                        CREATE INDEX IF NOT EXISTS ix_agent_conversations_updated
+                            ON agent_conversations(updated_at DESC);
+
+                        INSERT OR IGNORE INTO agent_conversations(
+                            conversation_id, title, created_at, updated_at, checkpoint_reference_id, has_active_run)
+                        SELECT
+                            '00000000000000000000000000000001',
+                            'Recovered conversation',
+                            updated_at,
+                            updated_at,
+                            checkpoint_reference_id,
+                            0
+                        FROM agent_conversation_state
+                        WHERE state_id = 1;
+
+                        DROP TABLE IF EXISTS agent_conversation_state;
+                        INSERT OR IGNORE INTO schema_migrations(version, applied_at)
+                            VALUES (7, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                        PRAGMA user_version = 7;
+                        """, cancellationToken).ConfigureAwait(false);
+                }
+
+
+                if (version < 8)
+                {
+                    await ExecuteAsync(connection, """
+                        CREATE TABLE IF NOT EXISTS local_git_repository_selection (
+                            selection_id INTEGER PRIMARY KEY CHECK(selection_id = 1),
+                            repository_root TEXT NOT NULL,
+                            selected_at TEXT NOT NULL
+                        );
+                        INSERT OR IGNORE INTO schema_migrations(version, applied_at)
+                            VALUES (8, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+                        PRAGMA user_version = 8;
                         """, cancellationToken).ConfigureAwait(false);
                 }
 

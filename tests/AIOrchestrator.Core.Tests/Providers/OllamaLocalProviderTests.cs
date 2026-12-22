@@ -275,7 +275,8 @@ public sealed class OllamaLocalProviderTests
             await foreach (var _ in provider.StreamAsync(request, CancellationToken.None)) { }
         });
 
-        Assert.Contains("reasoning tokens but no final content", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("reasoning tokens", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("disable thinking (think=false)", exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("internal reasoning", exception.Message, StringComparison.Ordinal);
     }
 
@@ -330,6 +331,120 @@ public sealed class OllamaLocalProviderTests
         {
             await foreach (var _ in provider.StreamAsync(request, CancellationToken.None)) { }
         });
+    }
+
+
+    [Fact]
+    public async Task DiscoversToolCallingCapabilityFromOllamaModelDetails()
+    {
+        var handler = new StubHandler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/api/tags", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"models":[{"name":"qwen3:4b","size":3000000000}]}""")
+                };
+            if (path.EndsWith("/api/ps", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"models":[]}""")
+                };
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    {"capabilities":["completion","tools"],"model_info":{"general.parameter_count":4000000000}}
+                    """)
+            };
+        });
+        using var provider = new OllamaLocalProvider(handler);
+
+        var model = Assert.Single(await provider.GetModelsAsync(CancellationToken.None));
+
+        Assert.True(model.Capabilities.ToolCalling);
+        var fastest = await provider.GetFastestToolCallingModelAsync(CancellationToken.None);
+        Assert.Equal("qwen3:4b", fastest?.ModelId);
+    }
+
+    [Fact]
+    public async Task ExecutesNonStreamingToolCallAndDisablesThinkingForFastAgentTurns()
+    {
+        string? body = null;
+        var handler = new StubHandler(request =>
+        {
+            body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    {
+                      "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                          {
+                            "type": "function",
+                            "function": {
+                              "name": "read_file",
+                              "arguments": {"path":"README.md"}
+                            }
+                          }
+                        ]
+                      },
+                      "done": true,
+                      "done_reason": "stop",
+                      "prompt_eval_count": 123,
+                      "eval_count": 5
+                    }
+                    """)
+            };
+        });
+        using var provider = new OllamaLocalProvider(handler);
+        using var parameters = System.Text.Json.JsonDocument.Parse("""
+            {"type":"object","required":["path"],"properties":{"path":{"type":"string"}}}
+            """);
+        var tools = new[]
+        {
+            new OllamaAgentToolDefinition("read_file", "Read a safe project file.", parameters.RootElement.Clone())
+        };
+        var messages = new[]
+        {
+            new OllamaAgentChatMessage("system", "You are a coding agent."),
+            new OllamaAgentChatMessage("user", "Read README.md.")
+        };
+
+        var response = await provider.ChatWithToolsAsync(
+            "qwen3:4b", messages, tools, 1024, CancellationToken.None);
+
+        Assert.Single(response.Message.ToolCalls!);
+        Assert.Equal("read_file", response.Message.ToolCalls![0].Name);
+        Assert.Equal("README.md", response.Message.ToolCalls[0].Arguments.GetProperty("path").GetString());
+        Assert.Equal(123, response.PromptTokens);
+        Assert.Equal(5, response.CompletionTokens);
+        Assert.Contains("\"think\":false", body, StringComparison.Ordinal);
+        Assert.Contains("\"stream\":false", body, StringComparison.Ordinal);
+        Assert.Contains("\"name\":\"read_file\"", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RejectsMalformedOllamaToolCalls()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""
+                {"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"read_file","arguments":"not-an-object"}}]},"done":true}
+                """)
+        });
+        using var provider = new OllamaLocalProvider(handler);
+        using var parameters = System.Text.Json.JsonDocument.Parse("""{"type":"object"}""");
+        var tools = new[]
+        {
+            new OllamaAgentToolDefinition("read_file", "Read a safe project file.", parameters.RootElement.Clone())
+        };
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => provider.ChatWithToolsAsync(
+            "qwen3:4b",
+            [new OllamaAgentChatMessage("user", "read")],
+            tools, 1024, CancellationToken.None));
     }
 
     private sealed class RecordingProgress : IProgress<string>

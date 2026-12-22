@@ -8,43 +8,142 @@
             x:Name="RootNavigation"
             Loaded="OnLoaded"
             PaneDisplayMode="Left"
+            OpenPaneLength="184"
+            CompactPaneLength="48"
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="False"
             SelectionChanged="OnNavigationSelectionChanged"
             RequestedTheme="Dark">
             <NavigationView.MenuItems>
-                <NavigationViewItem Content="Overview" Tag="overview">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="Home" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Setup" Tag="setup">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="Setting" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Chat &amp; tasks" Tag="chat">
+                <NavigationViewItem Content="Chats" Tag="chat">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Message" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Approvals" Tag="approvals">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="Accept" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Wait queue" Tag="waits">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="Clock" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Usage &amp; quotas" Tag="quotas">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="View" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Providers" Tag="providers">
+                <NavigationViewItem Content="Settings" Tag="settings">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Setting" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Audit history" Tag="audit">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="Document" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Backup &amp; restore" Tag="backup">
-                    <NavigationViewItem.Icon><SymbolIcon Symbol="Save" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.Content>
-                <Grid Padding="32">
-                    <ScrollViewer>
-                        <StackPanel Spacing="20">
+                <Grid Padding="20">
+                    <Grid x:Name="PageScrollViewer" Visibility="Collapsed" ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="236" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="14"
+                                Padding="14">
+                            <StackPanel x:Name="SettingsPanel" Spacing="7" Visibility="Collapsed">
+                                <StackPanel Spacing="3" Margin="2,2,2,14">
+                                    <TextBlock Text="Settings" FontSize="25" FontWeight="SemiBold" />
+                                    <TextBlock Text="Accounts and workspace"
+                                               FontSize="12" Opacity="0.68" />
+                                </StackPanel>
+
+                                <TextBlock Text="CONNECTIONS" FontSize="11" FontWeight="SemiBold"
+                                           Opacity="0.55" Margin="3,0,0,2" />
+                                <Button Content="GitHub" Tag="github"
+                                        Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+                                <Button Content="AI providers" Tag="providers"
+                                        Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+                                <Button Content="Local Git" Tag="local-git"
+                                        Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+
+                                <Border Height="1" Background="#404040" Margin="2,8" />
+                                <TextBlock Text="APPLICATION" FontSize="11" FontWeight="SemiBold"
+                                           Opacity="0.55" Margin="3,0,0,2" />
+                                <Button Content="Setup" Tag="setup" Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+                                <Button Content="Approvals" Tag="approvals" Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+                                <Button Content="Activity queue" Tag="waits" Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+                                <Button Content="Usage" Tag="quotas" Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+                                <Button Content="Audit" Tag="audit" Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+                                <Button Content="Backup" Tag="backup" Click="OnSettingsSectionClick"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Padding="12,9" />
+
+                                <Border Height="1" Background="#404040" Margin="2,8" />
+                                <TextBlock x:Name="SettingsSectionStatusText"
+                                           Text="Connections · GitHub, local Git and AI providers."
+                                           Opacity="0.7" TextWrapping="Wrap" FontSize="12" />
+                            </StackPanel>
+                        </Border>
+
+                        <ScrollViewer Grid.Column="1"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Spacing="20">
+                            <StackPanel x:Name="LocalGitPanel" Spacing="16" Visibility="Collapsed">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Local Git repository" FontSize="26" FontWeight="SemiBold" />
+                                    <TextBlock Text="Use a repository already on this PC. AI Orchestrator creates a separate detached worktree under its own LocalAppData workspace; it does not edit your original checkout."
+                                               TextWrapping="Wrap" Opacity="0.8" />
+                                </StackPanel>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="18">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="Selected local repository" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="LocalGitRepositoryStatusText"
+                                                   Text="No local Git repository selected."
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock x:Name="LocalGitRepositoryPathText"
+                                                   Text="Choose the root folder of an existing Git working tree."
+                                                   TextWrapping="Wrap" Opacity="0.75"
+                                                   IsTextSelectionEnabled="True" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button x:Name="ChooseLocalGitRepositoryButton"
+                                                    Content="Choose local repository…"
+                                                    Click="OnChooseLocalGitRepositoryClick" />
+                                            <Button x:Name="ClearLocalGitRepositoryButton"
+                                                    Content="Clear selection"
+                                                    Click="OnClearLocalGitRepositoryClick"
+                                                    IsEnabled="False" />
+                                            <Button x:Name="RefreshLocalGitRepositoryButton"
+                                                    Content="Refresh"
+                                                    Click="OnRefreshLocalGitRepositoryClick" />
+                                        </StackPanel>
+                                        <TextBlock Text="The chosen original checkout is read-only to the agent. Work happens in a detached worktree created by Git. Removing a worktree is allowed only after its changes have been reviewed or moved."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
+                                        <Border Height="1" Background="#404040" />
+                                        <TextBlock Text="Application-managed local worktrees" FontSize="17" FontWeight="SemiBold" />
+                                        <TextBlock Text="The agent works only in these detached copies, never in the original repository folder. Only clean worktrees can be removed."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
+                                        <ListView x:Name="LocalGitWorktreeList" Height="180"
+                                                  SelectionMode="Single"
+                                                  SelectionChanged="OnLocalGitWorktreeSelectionChanged" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button x:Name="RefreshLocalGitWorktreesButton"
+                                                    Content="Refresh worktrees"
+                                                    Click="OnRefreshLocalGitWorktreesClick" />
+                                            <Button x:Name="RemoveLocalGitWorktreeButton"
+                                                    Content="Remove selected clean worktree"
+                                                    Click="OnRemoveLocalGitWorktreeClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="LocalGitWorktreeStatusText"
+                                                   Text="No worktree list loaded."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
                             <StackPanel x:Name="SetupPanel" Spacing="16" Visibility="Collapsed">
                                 <StackPanel Spacing="4">
                                     <TextBlock Text="First-run setup" FontSize="30" FontWeight="SemiBold" />
@@ -131,137 +230,9 @@
                                 </Border>
                             </StackPanel>
 
-                            <StackPanel x:Name="OverviewPanel" Spacing="16">
-                                <TextBlock Text="AI Orchestrator" FontSize="30" FontWeight="SemiBold" />
-                                <TextBlock Text="A local-first control center for your AI providers and development workflows."
-                                           FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
-                                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
-                                         Title="Protected by default"
-                                         Message="Chat is local-first through Ollama. OpenRouter Free-tier cloud inference is optional, requires explicit session consent and a deliberate model selection, and is restricted to verified zero-priced :free models. Gemini and OpenAI API generation still require separate one-use approvals and may incur charges." />
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="20">
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Text="Local runtime" FontSize="18" FontWeight="SemiBold" />
-                                        <TextBlock Text="Application state is stored in a versioned local SQLite database. Install and start Ollama separately to use local models."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <Button Content="Open chat &amp; tasks" Click="OnOpenChatClick"
-                                                HorizontalAlignment="Left" />
-                                    </StackPanel>
-                                </Border>
-                                <Button Content="Open approval center" Click="OnOpenApprovalsClick"
-                                        HorizontalAlignment="Left" />
-                            </StackPanel>
+                            
 
-                            <StackPanel x:Name="ChatPanel" Spacing="16" Visibility="Collapsed">
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="Chat &amp; tasks" FontSize="30" FontWeight="SemiBold" />
-                                    <TextBlock Text="A local-first chat surface with optional, explicitly enabled OpenRouter Free-tier models. Conversation history stays in memory for this app session."
-                                               FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
-                                         Title="Local by default · cloud requires session consent"
-                                         Message="Ollama remains available locally. OpenRouter :free models are listed only while you explicitly enable cloud use below and the account flag, model price map and daily allowance pass live checks. You must select a cloud model deliberately. No paid model substitution is permitted." />
-                                <CheckBox x:Name="OpenRouterCloudConsentBox"
-                                          Content="Allow OpenRouter Free-tier routing for this session"
-                                          IsChecked="False"
-                                          Checked="OnOpenRouterCloudConsentChanged"
-                                          Unchecked="OnOpenRouterCloudConsentChanged" />
-                                <TextBlock Text="Cloud privacy notice: when you select an OpenRouter model or enable the separate fallback option below, the selected chat prompt, conversation history and attached-file contents may be sent to OpenRouter and its selected upstream provider. Review both providers' data handling before enabling. Consent resets when the app closes and is rechecked before dispatch; disabling it blocks subsequent cloud dispatches, but cannot recall a request already sent upstream."
-                                           TextWrapping="Wrap" Opacity="0.8" />
-                                <Grid ColumnSpacing="10">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <ComboBox x:Name="ChatModelSelector" Grid.Column="0"
-                                              PlaceholderText="Select an eligible local or OpenRouter Free model"
-                                              SelectionChanged="OnChatModelSelectionChanged" />
-                                    <Button x:Name="RefreshChatModelsButton" Grid.Column="1"
-                                            Content="Refresh models" Click="OnRefreshChatModelsClick" />
-                                </Grid>
-                                <StackPanel Spacing="6">
-                                    <CheckBox x:Name="OpenRouterFallbackConsentBox"
-                                              Content="Allow this exact OpenRouter Free model as a fallback if the selected local model cannot be dispatched"
-                                              IsChecked="False"
-                                              IsEnabled="False"
-                                              Checked="OnOpenRouterFallbackConsentChanged"
-                                              Unchecked="OnOpenRouterFallbackConsentChanged" />
-                                    <ComboBox x:Name="OpenRouterFallbackModelSelector"
-                                              PlaceholderText="Select the exact OpenRouter :free fallback model"
-                                              IsEnabled="False" />
-                                    <TextBlock Text="Fallback is limited to this model, and only after a proven pre-dispatch transient failure with no output. HTTP 429 never triggers provider switching; cloud rate limits require a manual retry."
-                                               TextWrapping="Wrap" Opacity="0.7" />
-                                </StackPanel>
-                                <TextBlock x:Name="ChatAvailabilityText" Opacity="0.7" TextWrapping="Wrap" />
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="14">
-                                    <ScrollViewer x:Name="ChatHistoryScroll" Height="360"
-                                                  VerticalScrollBarVisibility="Auto">
-                                        <StackPanel x:Name="ChatMessages" Spacing="10">
-                                            <TextBlock Text="Select an eligible model and send a message to begin."
-                                                       Opacity="0.7" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </ScrollViewer>
-                                </Border>
-                                <StackPanel x:Name="ChatAttachmentPanel" Spacing="8">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <Button x:Name="ChatAttachFilesButton" Content="Attach text files"
-                                                Click="OnAttachFilesClick" />
-                                        <TextBlock x:Name="ChatAttachmentCountText"
-                                                   Text="No attachments · up to 5 files, 256 KiB each, 512 KiB total"
-                                                   VerticalAlignment="Center" Opacity="0.7"
-                                                   TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <StackPanel x:Name="ChatAttachmentItems" Spacing="6" />
-                                </StackPanel>
-                                <Grid ColumnSpacing="10">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="ChatInput" Grid.Column="0"
-                                             AcceptsReturn="True" TextWrapping="Wrap"
-                                             MinHeight="84" MaxHeight="180"
-                                             PlaceholderText="Ask a question or describe a text-only coding task..." />
-                                    <Button x:Name="ChatSendButton" Grid.Column="1"
-                                            Content="Send" Click="OnChatSendClick"
-                                            VerticalAlignment="Bottom" />
-                                </Grid>
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="16">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="Collaborative local roles" FontSize="20" FontWeight="SemiBold" />
-                                        <TextBlock Text="Run Planner → Implementer → Reviewer → Tester in sequence using installed local Ollama models. Auto mode prefers lighter models for Planner and Tester, stronger models for Implementer and Reviewer, and a different Reviewer model when available. Model ranking uses Ollama-reported sizing metadata, not benchmark scores. The Implementer returns a strict, bounded JSON file-edit proposal; the app validates and displays it but does not apply it. Roles cannot edit files, run commands/tests, use tools, push, or trigger workflows. Results stay in memory only." TextWrapping="Wrap" Opacity="0.8" />
-                                        <CheckBox x:Name="AutoSelectCollaborativeModelsCheckBox"
-                                                  Content="Automatically select an installed model for each role"
-                                                  IsChecked="True" />
-                                        <TextBlock Text="Auto mode uses only installed Ollama models. The selected Chat model is a fallback only when model sizing metadata is insufficient; uncheck this option to use that one model for all four roles." TextWrapping="Wrap" Opacity="0.7" />
-                                        <TextBox x:Name="CollaborativeAgentTaskBox"
-                                                 Header="Task for the four roles"
-                                                 AcceptsReturn="True" TextWrapping="Wrap"
-                                                 MinHeight="90" MaxHeight="180"
-                                                 PlaceholderText="Describe the feature, problem, or code change to plan and review..." />
-                                        <TextBox x:Name="CollaborativeAgentContextBox"
-                                                 Header="Shared project context (optional · up to 4,000 characters)"
-                                                 AcceptsReturn="True" TextWrapping="Wrap"
-                                                 MinHeight="70" MaxHeight="140"
-                                                 PlaceholderText="Paste relevant architecture, constraints, file excerpts, or project conventions. Do not include secrets." />
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Button x:Name="RunCollaborativeAgentsButton"
-                                                    Content="Run four roles"
-                                                    Click="OnRunCollaborativeAgentsClick" />
-                                            <Button x:Name="CancelCollaborativeAgentsButton"
-                                                    Content="Cancel"
-                                                    Click="OnCancelCollaborativeAgentsClick"
-                                                    IsEnabled="False" />
-                                            <TextBlock x:Name="CollaborativeAgentStatusText"
-                                                       Text="Ready · local FreeOnly execution"
-                                                       VerticalAlignment="Center" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                        <StackPanel x:Name="CollaborativeAgentResults" Spacing="8" />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
+
 
                             <StackPanel x:Name="ApprovalsPanel" Spacing="16" Visibility="Collapsed">
                                 <StackPanel Spacing="4">
@@ -269,9 +240,6 @@
                                     <TextBlock Text="Review consequential actions before they are allowed to proceed."
                                                FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                         Title="Approval and application are separate steps"
-                                         Message="Approving a workspace-edit proposal only records consent for its exact fingerprint. Files change only after you separately choose Apply approved edits and confirm. Applying does not stage, commit, push, create a pull request, run tests, or execute commands." />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="12" Padding="16">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="Request a paid or uncertain-cost call" FontSize="18" FontWeight="SemiBold" />
@@ -292,13 +260,6 @@
                                     <TextBlock x:Name="ApprovalCountText" VerticalAlignment="Center" Opacity="0.7" />
                                 </StackPanel>
                                 <StackPanel x:Name="ApprovalItems" Spacing="12" />
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="Approved workspace edits · ready for explicit application"
-                                               FontSize="18" FontWeight="SemiBold" />
-                                    <TextBlock Text="These proposals have been approved but have not changed any files. Applying one consumes its approval exactly once and performs a fresh workspace preflight."
-                                               Opacity="0.75" TextWrapping="Wrap" />
-                                    <StackPanel x:Name="ApprovedWorkspaceEditItems" Spacing="12" />
-                                </StackPanel>
                             </StackPanel>
 
                             <StackPanel x:Name="WaitsPanel" Spacing="16" Visibility="Collapsed">
@@ -350,226 +311,14 @@
                             </StackPanel>
 
                             <StackPanel x:Name="ProvidersPanel" Spacing="16" Visibility="Collapsed">
-                                <TextBlock Text="Providers" FontSize="30" FontWeight="SemiBold" />
-                                <TextBlock Text="Manage local and cloud provider connections. Chat inference is local-first; OpenRouter Free-tier cloud inference is optional and requires session consent."
-                                           TextWrapping="Wrap" Opacity="0.8" />
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="20">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="Google Gemini Developer API" FontSize="19"
-                                                   FontWeight="SemiBold" />
-                                        <TextBlock Text="Connect an API key from Google AI Studio. The key is stored in Windows Credential Manager and validated using a read-only model-list request."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                                 Title="Inference requires one-use approval"
-                                                 Message="A valid key does not prove free-tier entitlement, billing state, or remaining quota. Model costs remain Unknown. Each text request requires explicit one-use approval and may incur charges. Google may use Free-tier content to improve its products; do not send private source code unless that data-use policy is acceptable." />
-                                        <HyperlinkButton Content="Create or manage a Gemini API key"
-                                                        NavigateUri="https://aistudio.google.com/apikey"
-                                                        HorizontalAlignment="Left" />
-                                        <PasswordBox x:Name="GeminiApiKeyBox"
-                                                     PlaceholderText="Paste your Gemini API key"
-                                                     MaxLength="2048" />
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <Button x:Name="ConnectGeminiButton"
-                                                    Content="Connect and validate key"
-                                                    Click="OnGeminiConnectClick" />
-                                            <Button x:Name="DisconnectGeminiButton"
-                                                    Content="Disconnect"
-                                                    Click="OnGeminiDisconnectClick"
-                                                    IsEnabled="False" />
-                                        </StackPanel>
-                                        <TextBlock x:Name="GeminiConnectionStatus"
-                                                   Text="Not connected"
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <TextBlock Text="Discovered text-generation models"
-                                                   FontWeight="SemiBold" />
-                                        <StackPanel x:Name="GeminiModelItems" Spacing="6" />
-                                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
-                                        <TextBlock Text="One-use approved text generation" FontWeight="SemiBold" />
-                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                                 Title="This request may incur Google API charges"
-                                                 Message="Entitlement, billing state, and free quota remain Unknown. Each request requires a separate approval. Check Google AI Studio billing and data-use terms before sending any prompt. No automatic retry or provider failover is performed." />
-                                        <ComboBox x:Name="GeminiInferenceModelPicker"
-                                                  PlaceholderText="Select a Gemini model" />
-                                        <TextBox x:Name="GeminiInferencePromptBox"
-                                                 PlaceholderText="Enter a prompt to send only after approval"
-                                                 AcceptsReturn="True" TextWrapping="Wrap"
-                                                 MinHeight="100" MaxLength="65536" />
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <Button x:Name="PrepareGeminiInferenceButton"
-                                                    Content="Prepare one-use approval"
-                                                    Click="OnPrepareGeminiInferenceClick"
-                                                    IsEnabled="False" />
-                                            <Button Content="Open approval center"
-                                                    Click="OnOpenApprovalsClick" />
-                                        </StackPanel>
-                                        <TextBlock x:Name="GeminiInferenceStatusText" TextWrapping="Wrap" Opacity="0.8" />
-                                        <TextBlock x:Name="GeminiInferenceOutputText" TextWrapping="Wrap"
-                                                   IsTextSelectionEnabled="True" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="20">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="OpenAI API" FontSize="19" FontWeight="SemiBold" />
-                                        <TextBlock Text="Connect a project API key. The key is stored in Windows Credential Manager and validated with read-only GET /v1/models. Optional text generation is isolated behind a one-use approval and a single Responses API request; it is not part of automatic chat routing."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                                 Title="API billing is separate from ChatGPT"
-                                                 Message="ChatGPT and API billing are separate. API entitlement, billing, credits, and quota remain Unknown. Generation is never automatic: each request requires a one-use approval and may incur charges. The app does not add credits, configure billing, or enable automatic recharge. Model availability does not prove free access, text capability, or price." />
-                                        <HyperlinkButton Content="Create or manage an OpenAI project API key"
-                                                        NavigateUri="https://platform.openai.com/api-keys"
-                                                        HorizontalAlignment="Left" />
-                                        <PasswordBox x:Name="OpenAiApiKeyBox"
-                                                     PlaceholderText="Paste your OpenAI project API key"
-                                                     MaxLength="2048" />
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <Button x:Name="ConnectOpenAiButton"
-                                                    Content="Connect and list models"
-                                                    Click="OnOpenAiConnectClick" />
-                                            <Button x:Name="DisconnectOpenAiButton"
-                                                    Content="Disconnect"
-                                                    Click="OnOpenAiDisconnectClick"
-                                                    IsEnabled="False" />
-                                        </StackPanel>
-                                        <TextBlock x:Name="OpenAiConnectionStatus"
-                                                   Text="Not connected"
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <TextBlock Text="Read-only model catalog" FontWeight="SemiBold" />
-                                        <StackPanel x:Name="OpenAiModelItems" Spacing="6" />
-                                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
-                                        <TextBlock Text="One-use approved text generation" FontWeight="SemiBold" />
-                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                                 Title="This OpenAI API request may incur charges"
-                                                 Message="ChatGPT subscription billing is separate from API billing. Entitlement, billing, credits, and quota remain Unknown. Model-list metadata does not prove text capability or price. Each request sends one Responses API call only after a separate approval; there is no retry or automatic failover." />
-                                        <ComboBox x:Name="OpenAiInferenceModelPicker"
-                                                  PlaceholderText="Select an OpenAI model" />
-                                        <TextBox x:Name="OpenAiInferencePromptBox"
-                                                 PlaceholderText="Enter a prompt to send only after approval"
-                                                 AcceptsReturn="True" TextWrapping="Wrap"
-                                                 MinHeight="100" MaxLength="65536" />
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <Button x:Name="PrepareOpenAiInferenceButton"
-                                                    Content="Prepare one-use approval"
-                                                    Click="OnPrepareOpenAiInferenceClick"
-                                                    IsEnabled="False" />
-                                            <Button Content="Open approval center"
-                                                    Click="OnOpenApprovalsClick" />
-                                        </StackPanel>
-                                        <TextBlock x:Name="OpenAiInferenceStatusText" TextWrapping="Wrap" Opacity="0.8" />
-                                        <TextBlock x:Name="OpenAiInferenceOutputText" TextWrapping="Wrap"
-                                                   IsTextSelectionEnabled="True" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="20">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="OpenRouter Free-tier inference" FontSize="19" FontWeight="SemiBold" />
-                                        <TextBlock Text="Connect an OpenRouter API key. The key is stored in Windows Credential Manager and validated with read-only key and model-catalog metadata requests."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                                 Title="Strict FreeOnly eligibility"
-                                                 Message="Automatic routing requires is_free_tier=true, a positive free-model daily allowance, an exact :free model ID, and a complete zero-priced model catalogue entry. OpenRouter documents :free variants as unbilled. The app never uses the dynamic openrouter/free alias. Unknown, stale or nonzero pricing or exhausted quota blocks the request." />
-                                        <HyperlinkButton Content="Create or manage an OpenRouter API key"
-                                                        NavigateUri="https://openrouter.ai/settings/keys"
-                                                        HorizontalAlignment="Left" />
-                                        <PasswordBox x:Name="OpenRouterApiKeyBox"
-                                                     PlaceholderText="Paste your OpenRouter API key"
-                                                     MaxLength="2048" />
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <Button x:Name="ConnectOpenRouterButton"
-                                                    Content="Connect and verify Free-tier eligibility"
-                                                    Click="OnOpenRouterConnectClick" />
-                                            <Button x:Name="DisconnectOpenRouterButton"
-                                                    Content="Disconnect"
-                                                    Click="OnOpenRouterDisconnectClick"
-                                                    IsEnabled="False" />
-                                        </StackPanel>
-                                        <TextBlock x:Name="OpenRouterConnectionStatus"
-                                                   Text="Not connected"
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <TextBlock Text="Verified zero-priced :free text models with supported chat parameters"
-                                                   FontWeight="SemiBold" />
-                                        <StackPanel x:Name="OpenRouterModelItems" Spacing="6" />
-                                        <TextBlock Text="The free-model daily allowance is account-wide (shared across free models). The quota observation is refreshed during routing and again immediately before dispatch. HTTP 429 is displayed as manual-retry guidance; cloud wait/resume is not enabled yet. Ambiguous failures are never retried. OpenRouter selects the upstream host for the exact :free variant; review OpenRouter's and that host's data policies before sending prompts."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="20">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="Anthropic API" FontSize="19" FontWeight="SemiBold" />
-                                        <TextBlock Text="Connect a workspace-scoped Developer API key. The key is stored in Windows Credential Manager and validated only with read-only, cursor-paginated GET /v1/models requests. No Messages API or inference request is made."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                                 Title="API credits and billing are not verified here"
-                                                 Message="Claude app subscriptions and API usage are distinct. Some eligible paid plans may provide monthly API credits when linked to a Console organization; standard API use also draws on Console credits or invoiced usage. This connection cannot verify credit eligibility, balance, billing settings, free access, or model price. It does not purchase credits, enable recharge, or generate text." />
-                                        <HyperlinkButton Content="Create or manage a Claude Developer API key"
-                                                        NavigateUri="https://platform.claude.com/settings/keys"
-                                                        HorizontalAlignment="Left" />
-                                        <PasswordBox x:Name="AnthropicApiKeyBox"
-                                                     PlaceholderText="Paste a workspace-scoped Anthropic API key"
-                                                     MaxLength="2048" />
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <Button x:Name="ConnectAnthropicButton"
-                                                    Content="Connect and list models"
-                                                    Click="OnAnthropicConnectClick" />
-                                            <Button x:Name="DisconnectAnthropicButton"
-                                                    Content="Disconnect"
-                                                    Click="OnAnthropicDisconnectClick"
-                                                    IsEnabled="False" />
-                                        </StackPanel>
-                                        <TextBlock x:Name="AnthropicConnectionStatus"
-                                                   Text="Not connected"
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <TextBlock Text="Read-only model catalog" FontWeight="SemiBold" />
-                                        <StackPanel x:Name="AnthropicModelItems" Spacing="6" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="20">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="DeepSeek API" FontSize="19" FontWeight="SemiBold" />
-                                        <TextBlock Text="Connect a Developer API key. The key is stored in Windows Credential Manager and validated only with read-only GET /models. The separate balance diagnostic is user-triggered and uses read-only GET /user/balance."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                                 Title="Balance is not proof of free API usage"
-                                                 Message="The balance endpoint reports sufficiency and separates granted from topped-up funds. Total balance includes both. A positive or sufficient balance can include paid top-ups; granted balance does not prove a free entitlement. The app does not infer billing, disable recharge, or authorize inference from these values. No inference request is made." />
-                                        <HyperlinkButton Content="Create or manage a DeepSeek API key"
-                                                        NavigateUri="https://platform.deepseek.com/api_keys"
-                                                        HorizontalAlignment="Left" />
-                                        <PasswordBox x:Name="DeepSeekApiKeyBox"
-                                                     PlaceholderText="Paste your DeepSeek API key"
-                                                     MaxLength="2048" />
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <Button x:Name="ConnectDeepSeekButton"
-                                                    Content="Connect and list models"
-                                                    Click="OnDeepSeekConnectClick" />
-                                            <Button x:Name="DisconnectDeepSeekButton"
-                                                    Content="Disconnect"
-                                                    Click="OnDeepSeekDisconnectClick"
-                                                    IsEnabled="False" />
-                                        </StackPanel>
-                                        <TextBlock x:Name="DeepSeekConnectionStatus"
-                                                   Text="Not connected"
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <TextBlock Text="Read-only model catalog" FontWeight="SemiBold" />
-                                        <StackPanel x:Name="DeepSeekModelItems" Spacing="6" />
-                                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
-                                        <TextBlock Text="API balance diagnostic (read-only)" FontWeight="SemiBold" />
-                                        <Button x:Name="RefreshDeepSeekBalanceButton"
-                                                Content="Refresh API balance"
-                                                Click="OnDeepSeekRefreshBalanceClick"
-                                                IsEnabled="False"
-                                                HorizontalAlignment="Left" />
-                                        <TextBlock x:Name="DeepSeekBalanceStatusText"
-                                                   Text="Balance not checked."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <TextBlock x:Name="DeepSeekBalanceDetailsText"
-                                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+
+<StackPanel x:Name="GitHubSettingsPanel" Spacing="16" Visibility="Collapsed">
+    <StackPanel Spacing="3">
+        <TextBlock Text="GitHub account &amp; repositories" FontSize="26" FontWeight="SemiBold" />
+        <TextBlock Text="Connect your GitHub account, select an accessible repository, and manage isolated worktrees and separately approved remote actions."
+                   TextWrapping="Wrap" Opacity="0.8" />
+    </StackPanel>
+<Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="GitHub App account" FontSize="19"
@@ -743,22 +492,6 @@
                                                          TextWrapping="NoWrap"
                                                          IsTextSelectionEnabled="True" />
                                           </ScrollViewer>
-                                          <TextBlock Text="Read-only coding context" FontSize="17" FontWeight="SemiBold" />
-                                          <TextBlock Text="Enter only the relative file paths you want to share with the local collaborative roles, one per line. The app reads no other files. Sensitive paths, binary files, reparse points, and oversized content are excluded. Contents stay in this session's shared-context box and are sent only when you run the local FreeOnly roles."
-                                                     TextWrapping="Wrap" Opacity="0.8" />
-                                          <TextBox x:Name="GitHubWorktreeContextPathsBox"
-                                                   Header="Explicit worktree file paths (maximum 8)"
-                                                   AcceptsReturn="True" TextWrapping="Wrap"
-                                                   MinHeight="64" MaxHeight="120"
-                                                   PlaceholderText="src/Feature.cs&#x0a;tests/FeatureTests.cs" />
-                                          <Button x:Name="LoadGitHubWorktreeContextButton"
-                                                  Content="Load selected files into shared context"
-                                                  Click="OnLoadGitHubWorktreeContextClick"
-                                                  HorizontalAlignment="Left"
-                                                  IsEnabled="False" />
-                                          <TextBlock x:Name="GitHubWorktreeContextStatusText"
-                                                     Text="Select a detached worktree to load explicit file context."
-                                                     TextWrapping="Wrap" Opacity="0.8" />
                                           <TextBlock Text="Approval-controlled pull request" FontSize="17" FontWeight="SemiBold" />
                                           <TextBlock Text="The source branch must already exist on GitHub. Preparing the request does not write remotely. Approving it in the Approval center sends one POST to GitHub to create the pull request. Approval expires after 15 minutes and is consumed before the single attempt." TextWrapping="Wrap" Opacity="0.8" />
                                           <TextBox x:Name="GitHubPullRequestHeadBox"
@@ -799,6 +532,309 @@
                                           <TextBlock x:Name="GitHubWorkflowDispatchStatusText" Text="Select a connected GitHub repository to prepare a workflow dispatch approval." TextWrapping="Wrap" />
 </StackPanel>
                                 </Border>
+                                </StackPanel>
+
+                                <StackPanel x:Name="AiProvidersSettingsPanel" Spacing="16" Visibility="Collapsed">
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="AI provider accounts" FontSize="26" FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect optional AI services here. Credentials are stored in Windows Credential Manager; cloud requests remain subject to each provider’s consent, pricing, quota, and approval rules."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                    </StackPanel>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="Google Gemini Developer API" FontSize="19"
+                                                   FontWeight="SemiBold" />
+                                        <TextBlock Text="Use a Google AI Studio Gemini Developer API key. Consumer Google-account sign-in for Gemini CLI / Gemini Code Assist ended on June 18, 2026; the separate Google Cloud OAuth connection below is read-only project and billing diagnostics, not Gemini inference authentication."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="No supported Gemini consumer OAuth route"
+                                                 Message="Google ended the Gemini Code Assist consumer Login-with-Google route for Gemini CLI and prohibits third-party tools from reusing that consumer OAuth. Use the supported Gemini Developer API key route here, or a separately configured Vertex AI integration. A valid API key still does not prove free-tier eligibility or remaining quota; every Gemini request requires one-use approval." />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="Inference requires one-use approval"
+                                                 Message="A valid key does not prove free-tier entitlement, billing state, or remaining quota. Model costs remain Unknown. Each text request requires explicit one-use approval and may incur charges. Google may use Free-tier content to improve its products; do not send private source code unless that data-use policy is acceptable." />
+                                        <HyperlinkButton Content="Create or manage a Gemini API key"
+                                                        NavigateUri="https://aistudio.google.com/apikey"
+                                                        HorizontalAlignment="Left" />
+                                        <PasswordBox x:Name="GeminiApiKeyBox"
+                                                     PlaceholderText="Paste your Gemini API key"
+                                                     MaxLength="2048" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectGeminiButton"
+                                                    Content="Connect and validate key"
+                                                    Click="OnGeminiConnectClick" />
+                                            <Button x:Name="DisconnectGeminiButton"
+                                                    Content="Disconnect"
+                                                    Click="OnGeminiDisconnectClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="GeminiConnectionStatus"
+                                                   Text="Not connected"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Discovered text-generation models"
+                                                   FontWeight="SemiBold" />
+                                        <StackPanel x:Name="GeminiModelItems" Spacing="6" />
+                                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+                                        <TextBlock Text="One-use approved text generation" FontWeight="SemiBold" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="This request may incur Google API charges"
+                                                 Message="Entitlement, billing state, and free quota remain Unknown. Each request requires a separate approval. Check Google AI Studio billing and data-use terms before sending any prompt. No automatic retry or provider failover is performed." />
+                                        <ComboBox x:Name="GeminiInferenceModelPicker"
+                                                  PlaceholderText="Select a Gemini model" />
+                                        <TextBox x:Name="GeminiInferencePromptBox"
+                                                 PlaceholderText="Enter a prompt to send only after approval"
+                                                 AcceptsReturn="True" TextWrapping="Wrap"
+                                                 MinHeight="100" MaxLength="65536" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="PrepareGeminiInferenceButton"
+                                                    Content="Prepare one-use approval"
+                                                    Click="OnPrepareGeminiInferenceClick"
+                                                    IsEnabled="False" />
+                                            <Button Content="Open approval center"
+                                                    Click="OnOpenApprovalsClick" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="GeminiInferenceStatusText" TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock x:Name="GeminiInferenceOutputText" TextWrapping="Wrap"
+                                                   IsTextSelectionEnabled="True" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="ChatGPT plan · Codex CLI" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect using the official Codex CLI and your existing ChatGPT account. This is not an API-key connection: eligible Codex requests consume your ChatGPT plan allowance and remain subject to its limits. AI Orchestrator uses a separate Codex profile with OS keyring credential storage and invokes Codex only in a read-only sandbox for specialist reviews. Files Codex reads are sent to OpenAI under your ChatGPT account; Codex may keep its own local session artifacts, which are not imported into your AI Orchestrator chat history."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectCodexButton"
+                                                    Content="Connect with ChatGPT"
+                                                    Click="OnConnectCodexClick" />
+                                            <Button x:Name="RefreshCodexButton"
+                                                    Content="Check connection"
+                                                    Click="OnRefreshCodexClick" />
+                                            <Button x:Name="DisconnectCodexButton"
+                                                    Content="Disconnect"
+                                                    Click="OnDisconnectCodexClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="CodexConnectionStatusText"
+                                                   Text="Codex CLI connection has not been checked."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <HyperlinkButton Content="Install Codex CLI"
+                                                            NavigateUri="https://developers.openai.com/codex/cli" />
+                                            <HyperlinkButton Content="Manage ChatGPT usage"
+                                                            NavigateUri="https://chatgpt.com/codex/settings/usage" />
+                                        </StackPanel>
+                                        <TextBlock Text="No API key is used by this connection. The app removes ambient OpenAI API-key variables from Codex child processes and forces ChatGPT OAuth for this isolated profile. Only a verified ChatGPT OAuth login is eligible. Your ChatGPT web conversations are not imported."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="GitHub Copilot account · read-only specialist" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect with GitHub's official Copilot CLI browser OAuth. The CLI keeps its OAuth credential in Windows Credential Manager; AI Orchestrator stores only non-secret connection metadata. Copilot is an optional read-only specialist. It receives only the bounded assignment question, has no repository, file, shell, build or test tools, and cannot apply changes."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectCopilotButton"
+                                                    Content="Connect with GitHub Copilot"
+                                                    Click="OnConnectCopilotClick" />
+                                            <Button x:Name="RefreshCopilotButton"
+                                                    Content="Check connection and allowance"
+                                                    Click="OnRefreshCopilotClick" />
+                                            <Button x:Name="ForgetCopilotButton"
+                                                    Content="Forget in AI Orchestrator"
+                                                    Click="OnForgetCopilotClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="CopilotConnectionStatusText"
+                                                   Text="Copilot CLI connection has not been checked."
+                                                   TextWrapping="Wrap" Opacity="0.85" />
+                                        <TextBlock x:Name="CopilotQuotaText"
+                                                   Text="No Copilot chat-quota observation yet."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <CheckBox x:Name="CopilotFreePlanAttestationCheckBox"
+                                                  Content="I confirm this is a Copilot Free account and additional paid usage is disabled / set to $0"
+                                                  IsChecked="False"
+                                                  IsEnabled="False"
+                                                  Checked="OnCopilotFreePlanAttestationChanged"
+                                                  Unchecked="OnCopilotFreePlanAttestationChanged" />
+                                        <TextBlock Text="Copilot's quota response does not reveal the account plan or its additional-usage budget. This is a session-only user attestation, not provider verification. A positive chat allowance, this attestation, and a separate Chat session consent are all required before a specialist request can be sent."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <HyperlinkButton Content="Install Copilot CLI"
+                                                            NavigateUri="https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli" />
+                                            <HyperlinkButton Content="Copilot usage and billing"
+                                                            NavigateUri="https://github.com/settings/billing" />
+                                            <HyperlinkButton Content="Authentication and sign-out guide"
+                                                            NavigateUri="https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli" />
+                                        </StackPanel>
+                                        <TextBlock Text="For sign-out, open the Copilot CLI and use /logout. Forgetting the account here disables Orchestrator use but intentionally does not delete the CLI's Windows Credential Manager credential or revoke the OAuth grant on GitHub."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="OpenAI API" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect a project API key. The key is stored in Windows Credential Manager and validated with read-only GET /v1/models. Optional text generation is isolated behind a one-use approval and a single Responses API request; it is not part of automatic chat routing."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="API billing is separate from ChatGPT"
+                                                 Message="ChatGPT and API billing are separate. API entitlement, billing, credits, and quota remain Unknown. Generation is never automatic: each request requires a one-use approval and may incur charges. The app does not add credits, configure billing, or enable automatic recharge. Model availability does not prove free access, text capability, or price." />
+                                        <HyperlinkButton Content="Create or manage an OpenAI project API key"
+                                                        NavigateUri="https://platform.openai.com/api-keys"
+                                                        HorizontalAlignment="Left" />
+                                        <PasswordBox x:Name="OpenAiApiKeyBox"
+                                                     PlaceholderText="Paste your OpenAI project API key"
+                                                     MaxLength="2048" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectOpenAiButton"
+                                                    Content="Connect and list models"
+                                                    Click="OnOpenAiConnectClick" />
+                                            <Button x:Name="DisconnectOpenAiButton"
+                                                    Content="Disconnect"
+                                                    Click="OnOpenAiDisconnectClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="OpenAiConnectionStatus"
+                                                   Text="Not connected"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Read-only model catalog" FontWeight="SemiBold" />
+                                        <StackPanel x:Name="OpenAiModelItems" Spacing="6" />
+                                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+                                        <TextBlock Text="One-use approved text generation" FontWeight="SemiBold" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="This OpenAI API request may incur charges"
+                                                 Message="ChatGPT subscription billing is separate from API billing. Entitlement, billing, credits, and quota remain Unknown. Model-list metadata does not prove text capability or price. Each request sends one Responses API call only after a separate approval; there is no retry or automatic failover." />
+                                        <ComboBox x:Name="OpenAiInferenceModelPicker"
+                                                  PlaceholderText="Select an OpenAI model" />
+                                        <TextBox x:Name="OpenAiInferencePromptBox"
+                                                 PlaceholderText="Enter a prompt to send only after approval"
+                                                 AcceptsReturn="True" TextWrapping="Wrap"
+                                                 MinHeight="100" MaxLength="65536" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="PrepareOpenAiInferenceButton"
+                                                    Content="Prepare one-use approval"
+                                                    Click="OnPrepareOpenAiInferenceClick"
+                                                    IsEnabled="False" />
+                                            <Button Content="Open approval center"
+                                                    Click="OnOpenApprovalsClick" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="OpenAiInferenceStatusText" TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock x:Name="OpenAiInferenceOutputText" TextWrapping="Wrap"
+                                                   IsTextSelectionEnabled="True" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="OpenRouter Free-tier inference" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect an OpenRouter API key. The key is stored in Windows Credential Manager and validated with read-only key and model-catalog metadata requests."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="Strict FreeOnly eligibility"
+                                                 Message="Automatic routing requires is_free_tier=true, a positive free-model daily allowance, an exact :free model ID, and a complete zero-priced model catalogue entry. OpenRouter documents :free variants as unbilled. The app never uses the dynamic openrouter/free alias. Unknown, stale or nonzero pricing or exhausted quota blocks the request." />
+                                        <HyperlinkButton Content="Create or manage an OpenRouter API key"
+                                                        NavigateUri="https://openrouter.ai/settings/keys"
+                                                        HorizontalAlignment="Left" />
+                                        <PasswordBox x:Name="OpenRouterApiKeyBox"
+                                                     PlaceholderText="Paste your OpenRouter API key"
+                                                     MaxLength="2048" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectOpenRouterButton"
+                                                    Content="Connect and verify Free-tier eligibility"
+                                                    Click="OnOpenRouterConnectClick" />
+                                            <Button x:Name="DisconnectOpenRouterButton"
+                                                    Content="Disconnect"
+                                                    Click="OnOpenRouterDisconnectClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="OpenRouterConnectionStatus"
+                                                   Text="Not connected"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Verified zero-priced :free text models with supported chat parameters"
+                                                   FontWeight="SemiBold" />
+                                        <StackPanel x:Name="OpenRouterModelItems" Spacing="6" />
+                                        <TextBlock Text="The free-model daily allowance is account-wide (shared across free models). The quota observation is refreshed during routing and again immediately before dispatch. HTTP 429 is displayed as manual-retry guidance; cloud wait/resume is not enabled yet. Ambiguous failures are never retried. OpenRouter selects the upstream host for the exact :free variant; review OpenRouter's and that host's data policies before sending prompts."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="Anthropic API" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect a workspace-scoped Developer API key. The key is stored in Windows Credential Manager and validated only with read-only, cursor-paginated GET /v1/models requests. No Messages API or inference request is made."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="API credits and billing are not verified here"
+                                                 Message="Claude app subscriptions and API usage are distinct. Some eligible paid plans may provide monthly API credits when linked to a Console organization; standard API use also draws on Console credits or invoiced usage. This connection cannot verify credit eligibility, balance, billing settings, free access, or model price. It does not purchase credits, enable recharge, or generate text." />
+                                        <HyperlinkButton Content="Create or manage a Claude Developer API key"
+                                                        NavigateUri="https://platform.claude.com/settings/keys"
+                                                        HorizontalAlignment="Left" />
+                                        <PasswordBox x:Name="AnthropicApiKeyBox"
+                                                     PlaceholderText="Paste a workspace-scoped Anthropic API key"
+                                                     MaxLength="2048" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectAnthropicButton"
+                                                    Content="Connect and list models"
+                                                    Click="OnAnthropicConnectClick" />
+                                            <Button x:Name="DisconnectAnthropicButton"
+                                                    Content="Disconnect"
+                                                    Click="OnAnthropicDisconnectClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="AnthropicConnectionStatus"
+                                                   Text="Not connected"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Read-only model catalog" FontWeight="SemiBold" />
+                                        <StackPanel x:Name="AnthropicModelItems" Spacing="6" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="DeepSeek API" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect a Developer API key. The key is stored in Windows Credential Manager and validated only with read-only GET /models. The separate balance diagnostic is user-triggered and uses read-only GET /user/balance."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="Balance is not proof of free API usage"
+                                                 Message="The balance endpoint reports sufficiency and separates granted from topped-up funds. Total balance includes both. A positive or sufficient balance can include paid top-ups; granted balance does not prove a free entitlement. The app does not infer billing, disable recharge, or authorize inference from these values. No inference request is made." />
+                                        <HyperlinkButton Content="Create or manage a DeepSeek API key"
+                                                        NavigateUri="https://platform.deepseek.com/api_keys"
+                                                        HorizontalAlignment="Left" />
+                                        <PasswordBox x:Name="DeepSeekApiKeyBox"
+                                                     PlaceholderText="Paste your DeepSeek API key"
+                                                     MaxLength="2048" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectDeepSeekButton"
+                                                    Content="Connect and list models"
+                                                    Click="OnDeepSeekConnectClick" />
+                                            <Button x:Name="DisconnectDeepSeekButton"
+                                                    Content="Disconnect"
+                                                    Click="OnDeepSeekDisconnectClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="DeepSeekConnectionStatus"
+                                                   Text="Not connected"
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock Text="Read-only model catalog" FontWeight="SemiBold" />
+                                        <StackPanel x:Name="DeepSeekModelItems" Spacing="6" />
+                                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+                                        <TextBlock Text="API balance diagnostic (read-only)" FontWeight="SemiBold" />
+                                        <Button x:Name="RefreshDeepSeekBalanceButton"
+                                                Content="Refresh API balance"
+                                                Click="OnDeepSeekRefreshBalanceClick"
+                                                IsEnabled="False"
+                                                HorizontalAlignment="Left" />
+                                        <TextBlock x:Name="DeepSeekBalanceStatusText"
+                                                   Text="Balance not checked."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <TextBlock x:Name="DeepSeekBalanceDetailsText"
+                                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                    </StackPanel>
+                                </Border>
+                                
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
@@ -852,6 +888,7 @@
                                                  Message="The connected Gemini API key is resolved to its owning Google Cloud project using the official API Keys lookup API. This billing diagnostic is read-only. Billing state does not establish Gemini Free-tier entitlement, exact model price, or remaining model-specific quota; Gemini inference remains blocked." />
                                     </StackPanel>
                                 </Border>
+                            </StackPanel>
                             </StackPanel>
 
                             <StackPanel x:Name="AuditPanel" Spacing="16" Visibility="Collapsed">
@@ -915,10 +952,332 @@
                                            TextWrapping="Wrap" />
                             </StackPanel>
 
-                            <InfoBar x:Name="StatusBar" IsOpen="False" IsClosable="True"
-                                     Severity="Error" />
-                        </StackPanel>
-                    </ScrollViewer>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+<Grid x:Name="ChatPanel" Visibility="Collapsed" Background="Transparent">
+    <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="264" />
+        <ColumnDefinition Width="14" />
+        <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <!-- Persistent conversation sidebar -->
+    <Border Grid.Column="0"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="14"
+            Padding="14">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Spacing="3" Margin="2,2,2,14">
+                <TextBlock Text="Your workspace" FontSize="13" FontWeight="SemiBold"
+                           Opacity="0.65" />
+                <TextBlock Text="Chats" FontSize="25" FontWeight="SemiBold" />
+            </StackPanel>
+
+            <Button x:Name="NewAgentConversationButton"
+                    Grid.Row="1"
+                    Content="＋  New chat"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left"
+                    Padding="12,10"
+                    Click="OnNewAgentConversationClick"
+                    Margin="0,0,0,10" />
+
+            <Grid Grid.Row="2" ColumnSpacing="8" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="RenameAgentConversationButton"
+                        Grid.Column="0"
+                        Content="Rename"
+                        Click="OnRenameAgentConversationClick"
+                        IsEnabled="False" />
+                <Button x:Name="DeleteAgentConversationButton"
+                        Grid.Column="1"
+                        Content="Delete"
+                        Click="OnDeleteAgentConversationClick"
+                        IsEnabled="False" />
+            </Grid>
+
+            <ListView x:Name="AgentConversationList"
+                      Grid.Row="3"
+                      SelectionMode="Single"
+                      SelectionChanged="OnAgentConversationSelectionChanged"
+                      Background="Transparent"
+                      BorderThickness="0" />
+
+            <StackPanel Grid.Row="4" Spacing="6" Margin="2,12,2,2">
+                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                <TextBlock x:Name="AgentConversationListStatusText"
+                           Text="Conversations are stored locally and protected with Windows DPAPI."
+                           TextWrapping="Wrap"
+                           Opacity="0.65"
+                           FontSize="11" />
+            </StackPanel>
+        </Grid>
+    </Border>
+
+    <!-- Main conversation surface -->
+    <Grid Grid.Column="2">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="14"
+                Padding="18,14"
+                Margin="0,0,0,10">
+            <Grid ColumnSpacing="14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Text="AI Orchestrator" FontSize="23" FontWeight="SemiBold" />
+                    <TextBlock Text="A local-first coding workspace, coordinated by Ollama."
+                               Opacity="0.68" TextWrapping="Wrap" />
+                    <TextBlock x:Name="AgentStatusText"
+                               Text="Ready · local agent idle"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Opacity="0.82"
+                               TextWrapping="Wrap"
+                               Margin="0,5,0,0" />
+                    <TextBlock x:Name="ChatAvailabilityText"
+                               Opacity="0.72"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Button Grid.Column="1"
+                        Content="Workspace  ▾"
+                        VerticalAlignment="Center"
+                        Padding="14,10">
+                    <Button.Flyout>
+                        <Flyout Placement="Bottom">
+                            <ScrollViewer MaxHeight="680"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          VerticalScrollBarVisibility="Auto">
+                                <StackPanel Width="360" Spacing="12" Padding="4">
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="Conversation workspace"
+                                                   FontSize="20" FontWeight="SemiBold" />
+                                        <TextBlock Text="Choose the isolated Git worktree and local model for this chat. Each conversation remembers its own worktree."
+                                                   TextWrapping="Wrap" Opacity="0.72" />
+                                    </StackPanel>
+
+                                    <TextBlock Text="Repository source" FontWeight="SemiBold" />
+                                    <ComboBox x:Name="AgentWorkspaceSourceSelector"
+                                              SelectedIndex="0"
+                                              SelectionChanged="OnAgentWorkspaceSourceSelectionChanged">
+                                        <ComboBoxItem Content="GitHub repository" Tag="github" />
+                                        <ComboBoxItem Content="Local Git repository" Tag="local-git" />
+                                    </ComboBox>
+
+                                    <TextBlock Text="Detached worktree" FontWeight="SemiBold" />
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="AgentWorktreeSelector"
+                                                  Grid.Column="0"
+                                                  PlaceholderText="Select a local detached Git worktree"
+                                                  SelectionChanged="OnAgentWorktreeSelectionChanged" />
+                                        <Button x:Name="RefreshAgentWorkspaceButton"
+                                                Grid.Column="1"
+                                                Content="Refresh"
+                                                Click="OnRefreshAgentWorkspaceClick" />
+                                    </Grid>
+                                    <Button x:Name="PrepareAgentWorkspaceButton"
+                                            Content="Prepare worktree"
+                                            HorizontalAlignment="Left"
+                                            Click="OnPrepareAgentWorkspaceClick" />
+                                    <TextBlock x:Name="AgentWorkspaceStatusText"
+                                               Text="Connect GitHub, select a repository in Settings, then prepare a local worktree."
+                                               TextWrapping="Wrap" Opacity="0.78" />
+
+                                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,4" />
+                                    <TextBlock Text="Controller model" FontWeight="SemiBold" />
+                                    <ComboBox x:Name="AgentControllerModelSelector"
+                                              PlaceholderText="Auto · lightest installed tool-capable Ollama model" />
+                                    <TextBlock x:Name="AgentControllerModelStatusText"
+                                               Text="Finding an installed Ollama model with function calling…"
+                                               TextWrapping="Wrap" Opacity="0.75" />
+
+                                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,4" />
+                                    <TextBlock Text="Task permissions" FontWeight="SemiBold" />
+                                    <CheckBox x:Name="AgentEditConsentCheckBox"
+                                              Content="Allow this agent to create and modify files in this worktree"
+                                              IsChecked="False" />
+                                    <CheckBox x:Name="AgentProjectCommandConsentCheckBox"
+                                              Content="Allow detected build and test commands for this task"
+                                              IsChecked="False" />
+                                    <TextBlock Text="File-edit authorization is confirmed once per worktree for this app session. Build/test authorization is separate for each task because project commands execute repository code and may access the network. The agent cannot run arbitrary shell commands or access files outside the selected worktree."
+                                               TextWrapping="Wrap" Opacity="0.72" FontSize="12" />
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button x:Name="ResumeAgentRunButton"
+                                                Content="Resume"
+                                                Click="OnResumeAgentRunClick"
+                                                IsEnabled="False" />
+                                        <Button x:Name="DiscardAgentRunButton"
+                                                Content="Discard"
+                                                Click="OnDiscardAgentRunClick"
+                                                IsEnabled="False" />
+                                        <Button x:Name="CancelAgentRunButton"
+                                                Content="Cancel run"
+                                                Click="OnCancelAgentRunClick"
+                                                IsEnabled="False" />
+                                    </StackPanel>
+
+                                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,4" />
+                                    <TextBlock Text="Optional read-only specialists" FontWeight="SemiBold" />
+                                    <CheckBox x:Name="CodexSpecialistConsentCheckBox"
+                                              Content="Allow ChatGPT / Codex to review this worktree using my ChatGPT plan"
+                                              IsChecked="False"
+                                              Checked="OnCodexSpecialistConsentChanged"
+                                              Unchecked="OnCodexSpecialistConsentChanged" />
+                                    <TextBlock Text="Codex can provide read-only review using your ChatGPT plan allowance. It never writes files."
+                                               TextWrapping="Wrap" Opacity="0.72" FontSize="12" />
+                                    <CheckBox x:Name="CopilotSpecialistConsentCheckBox"
+                                              Content="Allow GitHub Copilot as a read-only specialist for this session"
+                                              IsChecked="False"
+                                              IsEnabled="False"
+                                              Checked="OnCopilotSpecialistConsentChanged"
+                                              Unchecked="OnCopilotSpecialistConsentChanged" />
+                                    <TextBlock Text="Copilot requires a positive chat allowance and the Free-plan / $0-overage attestation in Settings. No source tree or files are attached automatically."
+                                               TextWrapping="Wrap" Opacity="0.72" FontSize="12" />
+                                    <CheckBox x:Name="OpenRouterCloudConsentBox"
+                                              Content="Allow verified-free OpenRouter models as optional specialists"
+                                              IsChecked="False"
+                                              Checked="OnOpenRouterCloudConsentChanged"
+                                              Unchecked="OnOpenRouterCloudConsentChanged" />
+                                    <TextBlock Text="Only exact free pricing, account status and live quota are eligible. A bounded review question may be sent to the upstream provider. No source files are attached automatically; consent resets when the app closes."
+                                               TextWrapping="Wrap" Opacity="0.72" FontSize="12" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+        </Border>
+
+        <Expander Grid.Row="1"
+                  Header="Live agent activity"
+                  IsExpanded="False"
+                  Margin="0,0,0,8">
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    CornerRadius="10"
+                    Padding="10">
+                <ScrollViewer MaxHeight="116"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <TextBlock x:Name="AgentActivityText"
+                               FontFamily="Consolas"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               IsTextSelectionEnabled="True"
+                               Text="No agent activity in this session." />
+                </ScrollViewer>
+            </Border>
+        </Expander>
+
+        <Border Grid.Row="2"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="14"
+                Padding="22"
+                Margin="0,0,0,10">
+            <ScrollViewer x:Name="ChatHistoryScroll"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto"
+                          ViewChanged="OnChatHistoryViewChanged">
+                <StackPanel x:Name="ChatMessages" Spacing="12">
+                    <TextBlock Text="What would you like to work on?"
+                               FontSize="22" FontWeight="SemiBold"
+                               Opacity="0.86"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="Ask a question, describe a change, or give the coordinator a multi-step task. Ollama handles the tools; optional specialists can review when enabled."
+                               Opacity="0.68"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <Border Grid.Row="3"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="14"
+                Padding="14">
+            <StackPanel x:Name="ChatComposerPanel" Spacing="10">
+                <StackPanel x:Name="ChatAttachmentPanel" Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button x:Name="ChatAttachFilesButton"
+                                Content="Attach text files"
+                                Click="OnAttachFilesClick" />
+                        <TextBlock x:Name="ChatAttachmentCountText"
+                                   Text="No attachments · up to 5 files, 256 KiB each, 512 KiB total"
+                                   VerticalAlignment="Center"
+                                   Opacity="0.68"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel x:Name="ChatAttachmentItems" Spacing="6" />
+                </StackPanel>
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="ChatInput"
+                             Grid.Column="0"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             MinHeight="76"
+                             MaxHeight="150"
+                             PlaceholderText="Message AI Orchestrator…" />
+                    <Button x:Name="ChatSendButton"
+                            Grid.Column="1"
+                            Content="Send"
+                            MinWidth="84"
+                            MinHeight="76"
+                            Click="OnRunAgentClick"
+                            VerticalAlignment="Bottom" />
+                </Grid>
+                <TextBlock Text="Local-first by default · File edits and build/test commands require separate authorization."
+                           Opacity="0.62" FontSize="11"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Grid>
+                    <InfoBar x:Name="StatusBar"
+                             IsOpen="False"
+                             IsClosable="True"
+                             Severity="Error"
+                             MaxWidth="760"
+                             HorizontalAlignment="Right"
+                             VerticalAlignment="Bottom"
+                             Margin="12" />
                 </Grid>
             </NavigationView.Content>
         </NavigationView>

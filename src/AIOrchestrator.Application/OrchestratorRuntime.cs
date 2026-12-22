@@ -88,10 +88,6 @@ public sealed class OrchestratorRuntime : IDisposable
         OperationalLogger = operationalLogger;
         LocalTasks = localTasks;
         ChatTasks = chatTasks;
-        var collaborativeLocalTasks = new LocalTaskExecutionService(
-            localCatalog, Router, InvocationCoordinator, operationalLogger);
-        CollaborativeAgents = new CollaborativeAgentService(
-            new LocalCollaborativeAgentModelExecutor(localCatalog, collaborativeLocalTasks));
         GeminiDeveloperApiConnection = geminiDeveloperApiConnection;
         GeminiInference = new GeminiApprovedInferenceService(geminiDeveloperApiConnection, approvals);
         OpenAiInference = new OpenAiApprovedInferenceService(openAiApiConnection, approvals);
@@ -111,16 +107,25 @@ public sealed class OrchestratorRuntime : IDisposable
         GitHubAppConnection = githubAppConnection;
         _githubAppDeviceFlow = githubAppDeviceFlow;
         _githubAppTokens = new GitHubAppTokenLifecycleService(accounts, secrets, githubAppDeviceFlow);
+        GitHubTokenRefreshWorker = new GitHubAppTokenRefreshWorker(_githubAppTokens);
         _githubAppRepositoryClient = githubAppRepositoryClient;
         GitHubRepositories = new GitHubAppRepositoryDiscoveryService(
             accounts, secrets, _githubAppTokens, _githubAppRepositoryClient, githubRepositorySelectionStore);
         GitHubLocalWorkspaces = new GitHubLocalWorkspaceService(
             GitHubRepositories, gitCommandRunner, githubWorkspaceRoot, dotnetTestRunner);
-        WorkspaceEditApprovals = new WorkspaceEditApprovalService(
-            GitHubLocalWorkspaces, checkpoints, approvals);
-        WorkspaceEditConsumption = new WorkspaceEditApprovalConsumptionService(
-            GitHubLocalWorkspaces, checkpoints, approvals);
-        WorkspaceEditApplication = new WorkspaceEditApplicationService(GitHubLocalWorkspaces);
+        var workspacesParent = Path.GetDirectoryName(Path.GetFullPath(githubWorkspaceRoot))
+            ?? throw new InvalidOperationException("The GitHub workspace root has no parent directory.");
+        LocalGitWorkspaces = new LocalGitWorkspaceService(
+            new SqliteLocalGitRepositorySelectionStore(database),
+            gitCommandRunner,
+            Path.Combine(workspacesParent, "LocalGit"));
+        AgentWorktreeCatalog = new CompositeAgentWorktreeCatalog(
+            GitHubLocalWorkspaces, LocalGitWorkspaces);
+        ProjectBuildTests = new ProjectAwareBuildTestRunner();
+        AgentConversationState = new SqliteAgentConversationStateStore(database, checkpoints);
+        OllamaAgent = new OllamaToolAgentService(
+            ollama, AgentWorktreeCatalog, ProjectBuildTests, AgentConversationState,
+            ChatTasks, CodexSpecialist, CopilotSpecialist);
         GitHubPullRequests = new GitHubApprovedPullRequestService(GitHubRepositories, githubAppRepositoryClient, approvals);
         GitHubPushes = new GitHubApprovedPushService(GitHubRepositories, GitHubLocalWorkspaces, approvals);
         GitHubWorkflowDispatches = new GitHubApprovedWorkflowDispatchService(GitHubRepositories, _githubAppRepositoryClient, approvals);
@@ -131,9 +136,6 @@ public sealed class OrchestratorRuntime : IDisposable
     public IApprovalService Approvals { get; }
     public ApprovalInboxService ApprovalInbox { get; }
     public PaidCallApprovalService PaidCallApprovals { get; }
-    public WorkspaceEditApprovalService WorkspaceEditApprovals { get; }
-    public WorkspaceEditApprovalConsumptionService WorkspaceEditConsumption { get; }
-    public WorkspaceEditApplicationService WorkspaceEditApplication { get; }
     public IAuditEventStore AuditEvents { get; }
     public SqliteOrchestratorDatabase Database { get; }
     public LocalDataBackupService LocalDataBackups { get; }
@@ -153,14 +155,20 @@ public sealed class OrchestratorRuntime : IDisposable
     public ProviderAccountConnectionService? GitHubCopilotAccountConnection { get; }
     public GitHubAppConnectionService GitHubAppConnection { get; }
     public GitHubAppTokenLifecycleService GitHubAppTokens => _githubAppTokens;
+    public GitHubAppTokenRefreshWorker GitHubTokenRefreshWorker { get; }
     public GitHubAppRepositoryDiscoveryService GitHubRepositories { get; }
     public GitHubLocalWorkspaceService GitHubLocalWorkspaces { get; }
+    public LocalGitWorkspaceService LocalGitWorkspaces { get; }
+    public IAgentWorktreeCatalog AgentWorktreeCatalog { get; }
+    public ProjectAwareBuildTestRunner ProjectBuildTests { get; }
+    public IAgentConversationCollectionStore AgentConversationState { get; }
+    public OllamaToolAgentService OllamaAgent { get; }
+    public CodexCliSpecialistService CodexSpecialist { get; } = new();
     public GitHubApprovedPullRequestService GitHubPullRequests { get; }
     public GitHubApprovedPushService GitHubPushes { get; }
     public GitHubApprovedWorkflowDispatchService GitHubWorkflowDispatches { get; }
     public LocalTaskExecutionService LocalTasks { get; }
     public ChatTaskService ChatTasks { get; }
-    public CollaborativeAgentService CollaborativeAgents { get; }
     public GeminiDeveloperApiConnectionService GeminiDeveloperApiConnection { get; }
     public GeminiApprovedInferenceService GeminiInference { get; }
     public OpenAiApprovedInferenceService OpenAiInference { get; }
@@ -174,6 +182,7 @@ public sealed class OrchestratorRuntime : IDisposable
     public GoogleCloudGeminiProjectVerificationService GeminiProjectVerification { get; }
     public IOperationalLogger OperationalLogger { get; }
     public GitHubCopilotQuotaReader CopilotQuota { get; } = new();
+    public GitHubCopilotSpecialistService CopilotSpecialist { get; } = new();
 
     public static OrchestratorRuntime CreateForCurrentUser(
         string? dataDirectory = null, Uri? ollamaEndpoint = null,
@@ -296,10 +305,13 @@ public sealed class OrchestratorRuntime : IDisposable
                     operationalLogger, waitWorkerInterval, waitWorkerBatchSize);
             }
     
-            var copilotConnection = string.IsNullOrWhiteSpace(copilotCliExecutablePath)
+            var resolvedCopilotCliPath = string.IsNullOrWhiteSpace(copilotCliExecutablePath)
+                ? GitHubCopilotCliAuthenticator.TryFindExecutable()
+                : copilotCliExecutablePath;
+            var copilotConnection = string.IsNullOrWhiteSpace(resolvedCopilotCliPath)
                 ? null
                 : new ProviderAccountConnectionService(accounts,
-                    new GitHubCopilotCliAuthenticator(copilotCliExecutablePath));
+                    new GitHubCopilotCliAuthenticator(resolvedCopilotCliPath));
             var runtime = new OrchestratorRuntime(accounts, secrets, approvals,
                 new SqliteAuditEventStore(database), database, localDataBackups, waitingTasks, checkpoints, resumeExecutions,
                 resumeResults, waitResumeWorker, providers, ollama, localCatalog, localTasks, chatTasks,
@@ -336,6 +348,9 @@ public sealed class OrchestratorRuntime : IDisposable
         {
             if (WaitResumeWorker is not null)
                 await WaitResumeWorker.DisposeAsync().ConfigureAwait(false);
+            await GitHubTokenRefreshWorker.DisposeAsync().ConfigureAwait(false);
+            await CopilotSpecialist.DisposeAsync().ConfigureAwait(false);
+            CodexSpecialist.Dispose();
             Ollama.Dispose();
             OpenRouterProvider.Dispose();
             _googleCloudOAuth.Dispose();
