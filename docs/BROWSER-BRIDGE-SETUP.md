@@ -8,6 +8,7 @@ Browser Bridge is an optional transport for a consumer web-chat account already 
 - Chrome and Edge Native Messaging registration is written per-user under `HKCU`.
 - One browser extension connection is accepted at a time.
 - The model appears in the main Chat model selector only after Browser Bridge is enabled in Settings.
+- Enabling requires an explicit user confirmation that the signed-in account is using the provider's free web-chat access. The app cannot independently verify the account plan.
 - The Browser Bridge model is manually selected. It is never used for automatic routing, automatic fallback, task workers, or scheduled retries.
 
 The ChatGPT adapter uses visible page controls and reads the rendered assistant response. Its selectors and response-completion detection still require live compatibility testing against the current ChatGPT website. Do not treat this prototype as production-ready until that testing and a provider-terms review have been completed.
