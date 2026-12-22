@@ -45,6 +45,44 @@ if (-not (Test-Path -LiteralPath $applicationExecutable -PathType Leaf)) {
     throw "Published application executable was not found: $applicationExecutable"
 }
 
+# Publish the optional Browser Bridge native host beside the desktop app. The extension
+# remains a separate unpacked Chromium component and is copied without browser credentials.
+$bridgePublishDirectory = Join-Path $publishDirectory 'BrowserBridge'
+$nativeHostPublishDirectory = Join-Path $bridgePublishDirectory 'NativeHost'
+$nativeHostProject = Join-Path $repositoryRoot 'components\AIOrchestrator.BrowserBridge\native-host\AIOrchestrator.BrowserBridge.NativeHost.csproj'
+$extensionSourceDirectory = Join-Path $repositoryRoot 'components\AIOrchestrator.BrowserBridge\browser-extension'
+$extensionPublishDirectory = Join-Path $bridgePublishDirectory 'Extension'
+
+if (-not (Test-Path -LiteralPath $nativeHostProject -PathType Leaf)) {
+    throw "Browser Bridge native host project not found: $nativeHostProject"
+}
+if (-not (Test-Path -LiteralPath (Join-Path $extensionSourceDirectory 'manifest.json') -PathType Leaf)) {
+    throw "Browser Bridge extension manifest not found: $extensionSourceDirectory"
+}
+
+New-Item -ItemType Directory -Path $nativeHostPublishDirectory -Force | Out-Null
+$nativeHostArguments = @(
+    'publish', $nativeHostProject,
+    '--configuration', 'Release',
+    '--runtime', 'win-x64',
+    '--self-contained', 'true',
+    '--output', $nativeHostPublishDirectory
+)
+$nativeHostExitCode = & $retryScript -Arguments $nativeHostArguments
+if ($nativeHostExitCode -ne 0) {
+    throw "Browser Bridge native host publish failed with exit code $nativeHostExitCode."
+}
+$nativeHostExecutable = Join-Path $nativeHostPublishDirectory 'AIOrchestrator.BrowserBridge.NativeHost.exe'
+if (-not (Test-Path -LiteralPath $nativeHostExecutable -PathType Leaf)) {
+    throw "Browser Bridge native host executable was not published: $nativeHostExecutable"
+}
+
+if (Test-Path -LiteralPath $extensionPublishDirectory) {
+    Remove-Item -LiteralPath $extensionPublishDirectory -Recurse -Force
+}
+Copy-Item -LiteralPath $extensionSourceDirectory -Destination $extensionPublishDirectory -Recurse
+Write-Host "Browser Bridge native host and extension copied to $bridgePublishDirectory"
+
 # WinUI's compiled XAML needs the PRI resource index beside the unpackaged executable.
 $publishedPriFiles = @(Get-ChildItem -LiteralPath $publishDirectory -File -Filter '*.pri')
 if ($publishedPriFiles.Count -eq 0) {
