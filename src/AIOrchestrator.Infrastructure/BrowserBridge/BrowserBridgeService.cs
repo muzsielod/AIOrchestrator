@@ -351,7 +351,8 @@ public sealed class BrowserBridgeService : IAsyncDisposable
             return;
         _serverCancellation?.Dispose();
         _serverCancellation = new CancellationTokenSource();
-        _serverTask = Task.Run(() => ListenForNativeHostAsync(_serverCancellation.Token));
+        var cancellationToken = _serverCancellation.Token;
+        _serverTask = Task.Run(() => ListenForNativeHostAsync(cancellationToken));
     }
 
     private async Task ListenForNativeHostAsync(CancellationToken cancellationToken)
