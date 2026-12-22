@@ -11,7 +11,6 @@ using AIOrchestrator.Application.Approvals;
 using AIOrchestrator.Infrastructure.GitHub;
 using AIOrchestrator.Infrastructure.Git;
 using AIOrchestrator.Infrastructure.Providers;
-using AIOrchestrator.Infrastructure.BrowserBridge;
 using AIOrchestrator.Infrastructure.Persistence;
 using AIOrchestrator.Core.Approvals;
 using AIOrchestrator.Core.Audit;
@@ -3816,16 +3815,6 @@ public sealed partial class MainWindow : Window
                     Name = model.ProviderId
                 });
             }
-            if (_runtime.BrowserBridge.IsEnabled)
-            {
-                ChatModelSelector.Items.Add(new ComboBoxItem
-                {
-                    Content = "ChatGPT · browser session",
-                    Tag = BrowserBridgeService.ModelId,
-                    Name = BrowserBridgeService.ProviderId
-                });
-            }
-
             var preferred = ChatModelSelector.Items.OfType<ComboBoxItem>()
                 .FirstOrDefault(item =>
                     string.Equals(item.Tag?.ToString(), selectedModel, StringComparison.Ordinal) &&
@@ -5206,35 +5195,9 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            ChatTaskResponse response;
-            if (string.Equals(primaryProviderId, BrowserBridgeService.ProviderId, StringComparison.Ordinal))
-            {
-                var rawBrowserResponse = await _runtime.BrowserBridge.SendChatTurnAsync(
-                    _currentAgentConversationId,
-                    request.SystemPrompt,
-                    request.UserPrompt,
-                    CancellationToken.None);
-                var parsedBrowserResponse = ChatTaskProtocol.ParseResponse(rawBrowserResponse);
-                response = parsedBrowserResponse.WaitSuggestion is not null
-                    ? new ChatTaskResponse(
-                        $"The browser provider suggested waiting {parsedBrowserResponse.WaitSuggestion.SuggestedDelay:g}. " +
-                        "Browser-session wait scheduling is not enabled; retry manually after checking the provider website.",
-                        null,
-                        IsStructured: false,
-                        ProviderId: BrowserBridgeService.ProviderId,
-                        ModelId: modelId)
-                    : parsedBrowserResponse with
-                    {
-                        ProviderId = BrowserBridgeService.ProviderId,
-                        ModelId = modelId
-                    };
-            }
-            else
-            {
-                response = await _runtime.ChatTasks.ExecuteAsync(
-                    request, CancellationToken.None, primaryProviderId,
-                    automaticFallbackProviderId, automaticFallbackModelId);
-            }
+            var response = await _runtime.ChatTasks.ExecuteAsync(
+                request, CancellationToken.None, primaryProviderId,
+                automaticFallbackProviderId, automaticFallbackModelId);
             if (response.WaitSuggestion is not null)
             {
                 var suggestion = response.WaitSuggestion;
