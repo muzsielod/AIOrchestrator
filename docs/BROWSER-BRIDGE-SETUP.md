@@ -5,7 +5,7 @@ Browser Bridge is an optional local transport between AIOrchestrator and a Chrom
 ## Current support
 
 - Chrome and Edge Native Messaging registration is written per-user under `HKCU`.
-- The extension performs a local protocol handshake only.
+- The extension performs a local protocol handshake only, after the user clicks Connect in its popup. One browser connection is accepted at a time.
 - **No consumer web-chat provider adapter is enabled.** No prompts are sent to ChatGPT, Claude, Gemini, Copilot, Perplexity, or any other provider website.
 - No Browser Bridge model appears in the main Chat model selector.
 - Existing Ollama and official API integrations are unaffected.
@@ -22,7 +22,8 @@ Provider-specific automation is gated on current terms and explicit permission. 
 6. Select the extension folder opened from AI Orchestrator.
 7. Confirm that the browser displays the pinned extension ID shown in AI Orchestrator Settings.
 8. Select **Enable optional Browser Bridge transport**, acknowledge that this enables only the local transport, then choose **Save and enable**.
-9. Refresh the connection status. The extension should report a local connection when AIOrchestrator is running.
+9. Open the extension's toolbar popup and click **Connect to AIOrchestrator**.
+10. Refresh the connection status in AIOrchestrator. The extension connects only after this explicit user action. If the desktop app restarts or the connection is lost, click Connect again.
 
 The extension's public manifest key pins its ID so Chrome and Edge use the same Native Messaging origin. The application rejects a different extension ID.
 
