@@ -12,7 +12,7 @@ The Native Messaging host forwards the browser's standard-input frames to the na
 
 ## Extension to desktop
 
-After Native Messaging connects, the extension sends:
+After the user clicks **Connect** in the extension toolbar popup and Native Messaging connects, the extension sends:
 
 ```json
 {
