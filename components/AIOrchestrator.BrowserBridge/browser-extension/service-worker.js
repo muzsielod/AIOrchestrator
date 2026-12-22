@@ -31,7 +31,7 @@ function connectNative() {
       const reason = chrome.runtime.lastError?.message || "Native host disconnected.";
       nativePort = null;
       console.warn("AIOrchestrator Browser Bridge:", reason);
-      reconnectTimer = setTimeout(connectNative, 3000);
+      reconnectTimer = setTimeout(connectNative, 10000);
     });
   } catch (error) {
     nativePort = null;
