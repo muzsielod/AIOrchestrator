@@ -88,12 +88,15 @@ async function getOrCreateTab(message) {
     if (!tab.url || !tab.url.startsWith(provider.origin + "/")) {
       throw new Error("Conversation tab no longer points to the expected provider.");
     }
+    if (existing.url && tab.url !== existing.url) {
+      throw new Error("The mapped provider tab was navigated to a different conversation. Start a new AI Orchestrator chat to avoid sending into the wrong thread.");
+    }
     return { tab, conversationId: message.conversationId };
   }
 
   const tab = await chrome.tabs.create({ url: provider.startUrl, active: false });
   const conversationId = crypto.randomUUID();
-  conversations[conversationId] = { providerId: message.providerId, tabId: tab.id };
+  conversations[conversationId] = { providerId: message.providerId, tabId: tab.id, url: null };
   await chrome.storage.session.set({ conversations });
   return { tab, conversationId };
 }
@@ -132,6 +135,18 @@ async function handleRequest(message) {
   if (!response || response.ok !== true || typeof response.text !== "string") {
     throw new Error(response?.error || "Provider adapter did not return a completed response.");
   }
+
+  const latestTab = await chrome.tabs.get(tab.id);
+  if (!latestTab.url || !latestTab.url.startsWith(PROVIDERS[message.providerId].origin + "/")) {
+    throw new Error("Provider tab navigated away before the response could be confirmed.");
+  }
+  const stored = await chrome.storage.session.get("conversations");
+  const conversations = stored.conversations || {};
+  if (!conversations[conversationId]) {
+    throw new Error("The browser conversation mapping disappeared before completion.");
+  }
+  conversations[conversationId].url = latestTab.url;
+  await chrome.storage.session.set({ conversations });
 
   sendNative({
     type: "bridge.response",
