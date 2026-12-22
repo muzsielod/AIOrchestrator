@@ -2,7 +2,7 @@ name: .NET Core
 
 on:
   pull_request:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'feat/**']
   push:
     branches: [main, feature/core-foundation]
 
@@ -21,6 +21,12 @@ jobs:
           dotnet-version: 10.0.x
       - name: Restore
         run: dotnet restore AIOrchestrator.sln
+      - name: Validate Browser Bridge extension sources
+        shell: bash
+        run: |
+          node --check components/AIOrchestrator.BrowserBridge/browser-extension/service-worker.js
+          node --check components/AIOrchestrator.BrowserBridge/browser-extension/providers/chatgpt.js
+          python -m json.tool components/AIOrchestrator.BrowserBridge/browser-extension/manifest.json > /dev/null
       - name: Build (retry transient Copilot CLI checksum URL expiry only)
         shell: pwsh
         run: |
