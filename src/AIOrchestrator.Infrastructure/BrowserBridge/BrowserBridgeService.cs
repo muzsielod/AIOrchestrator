@@ -74,18 +74,26 @@ public sealed class BrowserBridgeService : IAsyncDisposable
 
     public async Task<BrowserBridgeSettings> GetSettingsAsync(CancellationToken cancellationToken = default)
     {
-        await LoadSettingsAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await LoadSettingsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            _lastError = "Settings could not be read: " + exception.Message;
+            _settings = new BrowserBridgeSettings(false, ExpectedExtensionId);
+        }
         return _settings;
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        await LoadSettingsAsync(cancellationToken).ConfigureAwait(false);
-        if (!_settings.Enabled)
-            return;
-
         try
         {
+            await LoadSettingsAsync(cancellationToken).ConfigureAwait(false);
+            if (!_settings.Enabled)
+                return;
+
             ValidateExtensionId(_settings.ExtensionId);
             RegisterNativeHost(_settings.ExtensionId);
             StartPipeServer();
@@ -93,6 +101,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
         catch (Exception exception)
         {
             _lastError = exception.Message;
+            _settings = new BrowserBridgeSettings(false, ExpectedExtensionId);
         }
     }
 
