@@ -2,127 +2,69 @@
 
 ## Overview
 
-The Chat page is the primary coding workspace. Ollama is the controller: it receives the user's request and conversation, chooses from a host-defined tool catalogue, receives tool results and continues until it can report completion or a blocker. There is no mandatory planner-generated task-plan JSON and no separate Project work screen in the current navigation.
+The **Chats** page is the coding workspace. It supports multiple persistent conversations. Each conversation has its own transcript, active-run checkpoint and selected application-managed detached Git worktree. The local Ollama model is the only tool-using coordinator: it inspects the selected worktree, decomposes multi-part work, delegates bounded analysis to eligible specialists in parallel, reconciles their untrusted findings, and controls each proposed file change.
 
-The current implementation uses one persistent conversation, a local agent controller selected from installed Ollama models, and one explicitly selected application-managed detached Git worktree. Additional verified-free text models can be consulted as specialists; they do not control the host tool loop or write files.
+The primary navigation contains only **Chats** and **Settings**. Provider connections, GitHub repository access, local Git selection, approvals, activity queue, usage, audit history and backups are in Settings.
 
-## Choosing a fast controller
+## Controller and worktree
 
-The controller must support text input/output and report native tool-calling support in Ollama model metadata (the tools capability from /api/show). Models that do not report this capability are not offered as controllers.
+The controller must support text input/output and report native tool-calling support in Ollama model metadata. Auto selection prefers the lightest eligible installed model by reported parameter count and model size, then loaded-state metadata and model ID as deterministic tie-breakers. This is a sizing heuristic, not a measured benchmark.
 
-Auto selection prefers:
-1. Lowest reported parameter count.
-2. Lowest Ollama model disk size.
-3. A model reported as already loaded when earlier sizing metadata ties.
-4. Model ID as a deterministic final tie-breaker.
-
-This is a size-based latency heuristic, not a measured benchmark. Actual tokens/second depends on quantization, context length, CPU/GPU offload, memory bandwidth, prompt size, and whether the model is loaded. A deliberately selected alternative is permitted, but it must still advertise tool calling.
-
-The provider's tool-call requests disable thinking (think:false) and use non-streaming tool turns so the host can validate and execute each complete function call. The model stays warm for 10 minutes after the last turn. The model output budget per turn is bounded.
-
-If no installed model advertises tools, the app explains that a tool-capable Ollama model is required. Qwen 3 4B is an example of a compact model family to evaluate, not an automatic download or a guarantee of the fastest model on every machine. Model pull still requires the separate download confirmation in Setup.
+Each conversation selects an application-managed detached worktree. GitHub App repositories and local Git repositories are exposed through a unified host catalog. The original local checkout remains outside the agent's writable root; local Git work happens in a detached worktree under the AI Orchestrator LocalAppData workspace.
 
 ## Host tool catalogue
 
-The controller is given only these functions:
+The controller receives a fixed set of bounded tools:
 
 | Tool | Purpose | Authorization |
 |---|---|---|
-| list_files | List a bounded number of entries in one relative project directory | Selected registered worktree |
-| read_file | Read one bounded UTF-8 text file | Selected registered worktree |
-| search_text | Literal text search across bounded, non-sensitive text files | Selected registered worktree |
-| write_file | Create or replace one text file inside the selected worktree | Initial per-worktree session authorization; per-task checkbox |
-| git_status | Report the selected worktree identity, recorded HEAD and dirty flag | Selected registered worktree |
-| run_build | Invoke the host-detected project build command | Separate per-task build/test authorization |
-| run_tests | Invoke the host-detected project test command | Separate per-task build/test authorization |
-| consult_free_models | Request up to three independent specialist reviews | Existing FreeOnly routing, eligibility, quota and session-consent gates |
+| list_files | List entries in a relative project directory | Selected registered worktree |
+| read_file | Read bounded UTF-8 text | Selected registered worktree |
+| search_text | Literal text search across bounded non-sensitive files | Selected registered worktree |
+| propose_file_change | Submit complete proposed contents for review; does not write | Per-task file-change permission |
+| approve_file_change | Ask the host to apply one reviewed GREEN proposal | Exact coordinator reread, proposal scope and hash checks; YELLOW additionally requires user approval |
+| git_status | Report detached worktree identity, recorded HEAD and dirty state | Selected registered worktree |
+| run_build / run_tests | Invoke host-detected project command | Separate per-task build/test authorization |
+| delegate_specialist_tasks | Dispatch up to three distinct read-only analysis tasks concurrently | Provider eligibility and explicit session-consent rules |
+| consult_free_models | Request additional independent review | FreeOnly routing, live quota and session consent |
 
-The host never accepts a model-supplied executable, shell fragment, Git command, GitHub URL or arbitrary tool name. Tool arguments are parsed and validated against a fixed allowlist.
+There is no direct write_file tool. A worker cannot bypass the change gate with an arbitrary shell, filesystem, Git, GitHub or network tool. The host resolves every path inside the selected detached worktree and rejects traversal, absolute paths, protected names, sensitive files, binaries, invalid UTF-8 and reparse points.
 
-The model does not receive direct filesystem, shell or network access. The only cloud specialist tool is a host-mediated ChatTaskService call pinned to each candidate's exact provider/model pair and the existing FreeOnly policy. No source file is automatically attached to specialist prompts; only the question generated for that consultation is sent. Never ask a specialist to process secrets or credentials.
+## Traffic-light file-change gate
 
-## Worktree isolation and file handling
+Every file modification follows one host-enforced workflow:
 
-The user must first select a registered, application-managed detached worktree. The tool executor resolves every path relative to that worktree root and rejects absolute paths, drive prefixes, traversal segments, protected/sensitive names, paths outside the root, and reparse points.
+1. The coordinator submits the complete proposed content with propose_file_change. The host records the original content (when present), baseline SHA-256, path, reason, conversation ID, run ID and worktree ID. Nothing is written.
+2. The coordinator must call read_file again for that exact path. The host marks the proposal as reviewed only when the reread matches the recorded baseline.
+3. The host classifies the change:
+   - **GREEN** — ordinary source, documentation and test changes. After the reread, the coordinator may request approval. The host verifies the proposal belongs to that exact conversation/run/worktree, rechecks the current hash and atomically applies only the proposed bytes.
+   - **YELLOW** — elevated-risk project configuration, manifests, dependency files, scripts and CI/workflow definitions. The task pauses for a user dialog showing the target, reason, original contents and proposed replacement. Reject is the default. After approval, the host rechecks the baseline immediately before writing.
+   - **RED** — protected/sensitive paths, invalid paths, binary/reparse-point targets, missing task authorization, cross-conversation proposals and other policy violations. The host refuses the change.
+4. A stale proposal is discarded. An external edit made while the user is reviewing causes a new hash mismatch and no write.
 
-The executor also excludes .git, .ssh, .aws, .azure, .env files, credential/secret/token/password/API-key/private-key names and common certificate/key-store extensions. It rejects binary files and invalid UTF-8. File reads and writes have per-file size limits; search is bounded by recursion depth, number of inspected files and result count. Writes use a temporary file followed by an atomic move where supported.
+The host applies the exact proposed bytes atomically. No worker has a direct write capability. Git push, PR creation and workflow dispatch are separate, one-use approval-controlled actions.
 
-File modification is disabled by default. The first time the user enables it for a worktree during an app session, the app shows a confirmation dialog describing the exact scope: create/replace files inside that worktree. That initial authorization is remembered for that worktree until the app closes. The checkbox remains a per-task switch so the user can disable writes for an individual task. A different worktree requires its own first-use confirmation. The controller cannot change Git metadata or remote repositories through the file tool.
+## Specialist providers
 
-A direct agent edit changes the local worktree immediately after task authorization. It is not a staged proposal and it does not automatically create a commit. Review the diff before any remote write. GitHub push, PR creation and workflow dispatch continue to require their own exact-action approval.
+The Ollama coordinator may assign up to three distinct, bounded tasks concurrently. Provider/model selection is pinned and independently checked. Specialist responses are untrusted task data; Ollama verifies claims against the actual worktree and remains responsible for all changes.
 
-## Project-aware build and test commands
+- **ChatGPT / Codex** — the official Codex CLI ChatGPT OAuth route. A Chat session switch enables read-only Codex review in a sandbox. Codex may inspect the selected worktree but cannot write, build or test. Requests consume the user's ChatGPT plan allowance. ChatGPT web conversations, history and memories are not imported.
+- **GitHub Copilot** — the official Copilot CLI browser OAuth route and Copilot SDK. The CLI owns its Windows Credential Manager credential; AI Orchestrator stores only non-secret connection metadata. Copilot receives only the bounded assignment question and has no repository, file, shell, build/test or other tools. Dispatch requires positive known chat allowance, a session-only user attestation that the account is Copilot Free with additional usage disabled or set to $0, and a separate Chat session consent. The quota RPC does not expose the plan or additional-usage budget, so the attestation is not provider verification. Ambient COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN overrides block the route to prevent silently using a different credential.
+- **OpenRouter Free** — optional specialist candidates only when the account, exact :free model, price, health and current positive quota pass existing FreeOnly checks and session consent is enabled. Questions are sent to OpenRouter and its upstream provider; source files are not attached automatically.
+- **Gemini** — no consumer Google-account OAuth adapter is provided. Google ended the Gemini Code Assist consumer Login-with-Google route for Gemini CLI on June 18, 2026, and the Gemini CLI terms prohibit third-party use of that consumer OAuth. The Gemini Developer API key integration is a separate explicit one-use approval route; model catalog access does not prove free entitlement or remaining quota. Google Cloud OAuth in Settings is a separate read-only project/billing diagnostic. Vertex AI is a separate supported API route, not a consumer CLI login.
 
-The host detects project manifests and selects one of its fixed command patterns:
+No API-key or unknown-cost provider enters the automatic specialist route. The app does not silently fall back to a paid provider.
 
-| Project | Build | Test |
-|---|---|---|
-| .NET solution or project | dotnet build Release | dotnet test Release |
-| Android Gradle wrapper plus settings file | gradlew assembleDebug | gradlew testDebugUnitTest |
-| Node package.json with a build script | npm run build | npm run test, only when a test script exists |
-| Python project indicator | python -m compileall -q . | python -m pytest -q |
+## Multi-chat persistence and recovery
 
-A command is not offered when the required manifest/script is missing. The model cannot change the executable or arguments. Process timeout is at most 45 minutes and combined captured output is capped at 1 MiB. The runner kills the child process tree when the timeout elapses or the user cancels.
+Each conversation stores its visible transcript and, while a task is active, the bounded controller history, model, selected worktree, per-task permissions, turn/tool counts, stage and pending tool-call metadata. The serialized snapshot is protected using Windows DPAPI CurrentUser. SQLite stores only conversation metadata and an opaque checkpoint reference; prompts, source files, tool arguments and provider credentials are not stored in ordinary SQLite rows.
 
-Build/test execution is disabled by default. It requires separate task authorization because MSBuild targets, Gradle plugins, npm scripts and Python tests execute repository-defined code. A repository's build/test scripts may access the network, restore packages or perform arbitrary operations allowed by the user account. This is not a sandbox. Run these commands only in repositories you trust.
+The app checkpoints before model/tool dispatch and after tool completion. On restart, an interrupted conversation can be resumed or explicitly discarded. Replaying a pending side-effecting operation requires separate confirmation because the external operation may already have taken effect before shutdown. A conversation with an active/interrupted run cannot be deleted or assigned a different worktree until the run is resumed or discarded.
 
-Before starting a child process the host strips common environment-variable names associated with cloud, GitHub, API, package-feed, container, deployment and certificate credentials. This is defense in depth, not a substitute for a dedicated low-privilege Windows account or sandbox.
+The app process must remain running and Windows must remain awake for active inference. Checkpoints support manual recovery after restart; they do not turn the desktop app into a Windows service or guarantee unattended completion after shutdown.
 
-## Progress, bounds and failure behavior
+## Build and test commands
 
-The local loop is bounded to 24 model turns and 64 tool calls per run. It reports model turns and tool activity to the Chat page. Each tool's output is capped before it is added to the next model prompt. The controller is asked to read relevant files before replacing them and to report checks only when a host tool returned evidence.
+The host detects only fixed patterns for .NET solutions/projects, Android Gradle wrappers, Node projects with explicit build/test scripts, and Python projects. The model cannot provide an executable or arbitrary shell. Build/test authorization is separate from file-change authorization.
 
-A tool failure is returned to the model as a bounded tool error so it can adapt or explain the blocker. A malformed Ollama response, unsupported tool call, missing controller model, invalid worktree, or exhausted loop limit stops the run. The app does not silently substitute a paid or unknown-cost provider.
-
-After a substantive code change, the controller is instructed to request independent reviews automatically. The host can run up to three other currently eligible free text models in parallel. The specialist results are untrusted suggestions; Ollama remains responsible for deciding how to continue and whether to apply a suggestion. A provider failure is reported as an unavailable review and does not change the controller model. If the optional cloud consent is disabled or a model no longer passes live FreeOnly checks, that candidate is not invoked. No specialist is asked to read local source files automatically; Ollama sends a bounded review question summarizing changed files, design decisions and actual checks.
-
-## Persistent chat and checkpoint recovery
-
-Conversation snapshots include the persistent visible transcript and, while a run is active, the complete agent message history, controller ID, worktree ID, per-task permissions, turn/tool counters, last stage, and pending tool call metadata.
-
-The serialized snapshot is stored through the protected task checkpoint store using Windows DPAPI CurrentUser. SQLite contains one row with an opaque checkpoint reference and update timestamp; it does not contain prompts, source files, tool arguments or credentials. A new protected checkpoint is saved before the SQLite reference changes; the previous checkpoint is deleted only after the new reference is committed.
-
-The agent checkpoints:
-- before the first model invocation;
-- after each model response, including the complete queue of tool calls returned by that response;
-- immediately before a tool is executed, including its name and arguments;
-- after each tool result, advancing the persisted queue to the next pending operation;
-- after final completion, when the active run is cleared.
-
-When the app reopens, it loads the saved transcript and shows the interrupted run's last stage. The user can resume or discard it. The entire outstanding tool-call queue is stored before the first tool runs, so a crash between calls does not lose later calls. A pending read can be repeated automatically. If any queued operation is a file write, build/test command or cloud specialist request, the app requires explicit confirmation before replaying the pending queue because an operation may already have taken effect or consumed free quota. If a run had file-edit permission, the user must authorize file editing again for that worktree in the new app session before resuming it. Discarding continuation data does not revert files already modified in the worktree.
-
-A cloud specialist request may have been dispatched when a crash occurs. The host cannot prove whether an ambiguous provider request completed. Resuming a pending specialist request therefore requires explicit confirmation because replay may send the same question again and consume free quota.
-
-## Overnight operation
-
-Agent runs execute in the AI Orchestrator desktop process. The app prevents the main window from closing while an agent run is active; the user can minimize the window and let the task continue while Windows remains powered on and awake.
-
-This is not a Windows service or independent background daemon. Shutting down Windows, putting the machine to sleep, killing the process, or forcibly terminating the app stops active inference. The latest durable checkpoint remains available for manual recovery after the next launch, but the application cannot guarantee uninterrupted execution after shutdown or power loss.
-
-For long-running work:
-- keep the computer connected to power;
-- configure Windows power settings so it does not sleep during the task;
-- leave AI Orchestrator open and minimized, not closed;
-- make sure Ollama and any local model files remain available;
-- review the saved run and the actual worktree diff after restarting before resuming.
-
-## GitHub authentication and long tasks
-
-The 15-minute GitHub Device Flow user code is only the one-time initial authorization code. It is not the lifetime of the connected account.
-
-The app requests the expiring GitHub App user access token with offline refresh access. It stores the complete access/refresh token pair in Windows Credential Manager. GitHub access tokens expire after a limited lifetime; refresh tokens can rotate. The existing token lifecycle service checks identity and refreshes near expiry, saving the complete replacement pair before further use.
-
-A background token worker starts with runtime initialization, validates the saved identity, refreshes when needed, checks periodically while the app runs and uses exponential backoff for transient failures. It does not start a new interactive login automatically. Revoked or expired refresh authorization is surfaced separately from temporary network failures and repository permission restrictions.
-
-The exact token lifetime is controlled by GitHub. It cannot safely be changed to one day by AI Orchestrator. A long local coding task normally makes no GitHub request for each model turn; GitHub credentials are only needed for relevant repository operations and are refreshed before use.
-
-## Current limitations
-
-- One persistent conversation snapshot is implemented; there is not yet a multi-conversation chat history, named projects list, or conversation switcher.
-- The agent run executes in the desktop process. It checkpoints and resumes manually after restart; it is not an autonomous Windows service.
-- The local Ollama controller is a single model at a time. Other free models can provide parallel, independent reviews but do not get host tools or direct edit access.
-- Auto controller selection ranks by Ollama-reported sizing metadata, not measured benchmark speed. The user should compare small supported models on their hardware.
-- The project-aware runner is manifest-based and intentionally supports only the listed .NET, Android Gradle, Node and Python command patterns.
-- Build/test commands are not sandboxed. The runner does not create an isolated low-privilege OS account or virtual machine.
-- The agent currently does not make commits, push, create PRs, merge, or dispatch GitHub Actions.
-- A real local test against the user's installed Ollama model and selected GitHub App worktree is still required; CI compilation cannot prove model-specific tool-call behavior or actual tokens per second.
+Build files and test suites are repository-defined executable code. They may restore packages, access the network and perform other operations available to the Windows account. The process has time/output limits and common credentials are removed from its environment, but this is not a security sandbox. Run commands only in repositories you trust.

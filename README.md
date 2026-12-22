@@ -10,7 +10,7 @@ The host—not an LLM—owns repository access, file-change approval, build/test
 - **Multiple independent chats.** Create, switch, rename and delete conversations. Transcripts, run checkpoints and selected worktree IDs are stored separately per chat. The original conversation from the former single-chat design is migrated instead of discarded.
 - **GitHub or local Git.** Select an accessible GitHub repository or an existing local Git working-tree root. Both sources use application-managed detached worktrees. The agent does not edit the original local checkout.
 - **The traffic-light gate controls every file change.** Agents propose complete changes. The coordinator re-reads the exact target and reviews the proposal. The host checks a SHA-256 baseline again immediately before applying the exact proposed text atomically. GREEN changes may proceed after coordinator approval; YELLOW changes pause for explicit user approval; RED changes are blocked.
-- **Account login is not API billing.** The ChatGPT specialist uses the official Codex CLI with ChatGPT OAuth and the ChatGPT plan allowance—no OpenAI API key. Other providers are enabled only through their documented authentication routes and checked eligibility.
+- **Account login is not API billing.** ChatGPT/Codex and GitHub Copilot use their official CLI OAuth account routes without an API key. Copilot is a read-only specialist and requires a positive chat allowance, session-only Copilot Free/$0-overage attestation and separate Chat consent. Gemini consumer CLI OAuth is not used; Gemini Developer API requests remain one-use approved.
 - **Privacy by default.** Provider credentials are held by OS-protected stores. Conversation snapshots and active run state are protected with Windows DPAPI CurrentUser. SQLite contains non-secret metadata and opaque checkpoint references.
 - **No silent remote writes.** File changes remain in the local detached worktree. Git push, PR creation and workflow dispatch are separate approval-controlled operations.
 
@@ -30,6 +30,7 @@ Each conversation retains its own selected Git worktree. Switching chats restore
 3. The Ollama coordinator inspects the project and decomposes multi-part work into up to three independent specialist assignments.
 4. Eligible specialists work in parallel. The current automatic specialists are:
    - **ChatGPT / Codex:** connected through the official Codex CLI ChatGPT sign-in, and invoked in read-only, ephemeral mode when session consent is enabled.
+   - **GitHub Copilot:** official CLI OAuth account; bounded, tool-less specialist after quota, Free/$0-overage attestation and session-consent checks.
    - **Verified-free provider models:** selected through the existing FreeOnly routing, with provider/model pinning, health, cost, credential, session-consent and live-quota checks.
 5. The coordinator reconciles specialist findings, checks disagreements and decides what to change.
 6. For each file change, an agent submits a proposal. It must re-read the target after proposing. The host validates the path, protected-file rules, original hash and exact proposal. YELLOW proposals show the original and proposed text in an approval dialog. A rejected or stale proposal writes nothing.
@@ -56,6 +57,12 @@ This is **not** a bridge to your existing ChatGPT.com conversations, history or 
 - **Local Git:** choose the root folder of an existing, non-bare Git working tree. AI Orchestrator validates it with Git and stores the selected root. The agent receives only a detached worktree created under the application's LocalAppData workspace. The original checkout is not the agent's writable directory.
 - Both sources feed a unified, application-managed detached-worktree catalog. The UI shows source, repository name, short worktree ID and clean/modified state.
 - Modified local worktrees cannot be removed. The original selected repository cannot be cleared or switched while application-managed worktrees remain.
+
+## GitHub Copilot account connection
+
+Settings → Connections includes GitHub Copilot account connection through the official Copilot CLI browser OAuth flow. The CLI owns its credential; AI Orchestrator stores only non-secret account metadata. The coordinator may send Copilot a bounded specialist question only when the current chat quota is positive, you attest the account is Copilot Free with additional usage disabled/$0, and you separately enable Copilot for the chat session. The quota API does not independently verify the plan or budget. Copilot receives no local source tree or tools and cannot edit files.
+
+Gemini uses the supported Google AI Studio Developer API key route, not consumer Gemini CLI OAuth. The separate Google Cloud OAuth connection is a read-only project/billing diagnostic. Gemini generation requires a one-use approval and is not an automatic free specialist.
 
 ## Traffic-light file-change policy
 
@@ -93,7 +100,7 @@ The model cannot supply an executable, shell fragment or arbitrary argument list
 - **OpenRouter Free:** optional cloud specialist route. Only exact verified-free models with a connected eligible Free account, current positive quota, healthy route and explicit session consent are included.
 - **Gemini Developer API:** separate API-key connection. It is not the same as signing into a personal Gemini web account.
 - **OpenAI API, Anthropic, DeepSeek and other API connectors:** their API connections or metadata integrations are separate from consumer subscriptions. They are not automatically treated as free.
-- **GitHub Copilot:** an official CLI sign-in and quota/planner integration exists in the codebase; broader automatic specialist delegation is not yet a completed user-facing connection in this redesign.
+- **GitHub Copilot:** an official CLI account connection and read-only parallel specialist adapter are implemented. Automatic use is disabled until the user completes the quota, Free-plan attestation and session-consent gates.
 - Gemini personal-account browser/CLI sign-in is not advertised as a supported automatic integration.
 
 No consumer-web scraping, browser-cookie extraction or automated reading of private website sessions is used.

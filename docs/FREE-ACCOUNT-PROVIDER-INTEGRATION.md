@@ -1,59 +1,39 @@
 # Free account-based provider integration
 
-**Status:** Optional GitHub Copilot planning-only integration.  
-**Product boundary:** Copilot may plan a request once; AI Orchestrator and other verified-free providers execute the work packages.
+## GitHub Copilot — supported OAuth account route
 
-## Product goal
+AI Orchestrator uses the official GitHub Copilot CLI for interactive GitHub OAuth sign-in and the official Copilot SDK for read-only specialist requests.
 
-Provide one project-work chat surface. The user submits the complete software request to AI Orchestrator. The application sends a single bounded planning request to the selected planner. When the planner is GitHub Copilot, it receives the user's request and bounded project context and returns only a strict task plan. AI Orchestrator validates that plan, schedules work packages, and assigns implementation to separate eligible workers through the existing FreeOnly routing and last-mile provider invocation boundary.
+- On a Windows desktop, the official Copilot CLI uses browser authentication. The CLI stores its credential using the supported OS credential mechanism; AI Orchestrator stores only a non-secret provider connection reference.
+- The SDK uses the signed-in Copilot CLI account. The app blocks dispatch when COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN is set because an ambient token can override the intended OAuth identity.
+- Copilot receives only a bounded specialist assignment. Its SDK session has no tools, MCP servers, plugins, memory, source-tree attachment, shell, build/test or write capability. A fresh session is deleted after each request.
+- Automatic specialist dispatch requires (1) a positive known Copilot chat allowance from the official quota RPC, (2) a session-only user attestation that the account is Copilot Free and additional paid usage is disabled or set to $0, and (3) the separate Chat session-consent switch. The quota response does not expose the plan or additional-usage budget, so the attestation is not provider verification.
+- If the CLI is signed out, quota is unknown, the allowance is exhausted, consent is off or the attestation is missing, Copilot is not called. There is no automatic paid fallback.
+- **Forget in AI Orchestrator** removes only local provider metadata and disables session consent. It does not sign the user out of the Copilot CLI or revoke the GitHub OAuth grant. To sign out, use /logout in Copilot CLI; OAuth revocation is managed in GitHub Settings → Applications → Authorized OAuth Apps.
 
-Copilot is not used as a coding agent, worker, subagent launcher, tool host, repository reader, or test runner. It does not receive worker prompts or implementation file contents. There is no separate Copilot Chat tab and no Copilot chat transcript.
+Official documentation:
+- [Copilot CLI authentication](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli)
+- [Copilot SDK authentication](https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/authenticate)
+- [Copilot SDK / CLI compatibility](https://docs.github.com/en/copilot/how-tos/copilot-sdk/troubleshooting/compatibility)
+- [Copilot billing and additional usage](https://github.com/settings/billing)
 
-## Copilot planner boundary
+## Gemini — supported API route, not consumer CLI OAuth
 
-- Use the official GitHub Copilot CLI sign-in and Microsoft Copilot SDK only.
-- Use automatic model selection (auto).
-- Use a fresh SDK session for one planning call, then delete and dispose it.
-- Disable config discovery, cross-session storage, memory, infinite sessions, MCP servers, plugins and all available tools.
-- Do not provide a repository working directory containing source code. The planner receives only the explicitly supplied user request and bounded context.
-- Read the official chat quota bucket immediately before each planning call. Missing, malformed, exhausted or unknown quota blocks the call.
-- Require a session-only user attestation that the account is Copilot Free and the additional-usage budget is $0. The SDK does not independently verify either setting.
-- Do not automatically retry a timeout or ambiguous dispatch. No paid API, paid model, overage, trial or hidden consumer-web automation is permitted.
-- If the Copilot Free account is rejected by the official SDK, leave the Copilot planner unavailable; the user can choose another eligible planner model.
+The Settings page supports the Gemini Developer API through a Google AI Studio API key. The key is stored in Windows Credential Manager and validated with a read-only model-list request. It is not automatically eligible for FreeOnly specialist routing.
 
-## Worker execution
+A successful API-key check establishes access to model metadata only. It does not prove the project is in the Gemini free tier, a selected model is free, billing is disabled, or positive quota remains. Gemini inference therefore stays behind a one-use approval and may incur charges. Google Cloud OAuth in Settings is a separate read-only project/billing/quota diagnostic; it does not authenticate Gemini generation.
 
-The planner output is data, never authority. AI Orchestrator validates the schema, task count, dependency references, dependency acyclicity, task IDs, acceptance criteria, safe relative file paths, path ownership uniqueness, and bounded sizes. Provider/model identifiers, billing decisions, tool permissions and approval decisions are not part of the task-plan schema.
+Do not add Gemini CLI consumer OAuth as an AI Orchestrator provider:
+- Google ended the Login-with-Google route for Gemini Code Assist consumer accounts in Gemini CLI on June 18, 2026.
+- Google's Gemini CLI terms state that third-party tools/services must not reuse consumer Gemini CLI / Gemini Code Assist OAuth to access the underlying services; doing so may lead to account suspension or termination.
+- Use Google AI Studio API keys or Vertex AI for supported third-party integrations.
 
-The Orchestrator:
-1. Gets the current eligible text-model catalogue through ChatTaskService.
-2. Uses only models already classified FreeVerified or FreeTierWithLimits by that catalogue and accepted by the existing account, credential, health, quota, pricing and session-consent checks.
-3. Pins every worker request to the exact provider and model ID. Each request passes through ChatTaskService, LocalTaskExecutionService, the FreeOnly policy and the last-mile ProviderInvocationCoordinator.
-4. Schedules tasks only after all dependencies have completed. Up to three independent packages run concurrently.
-5. Assigns workers using a deterministic provider-balanced round-robin sequence. If fewer models are eligible than tasks, the sequence wraps; the Orchestrator never invents or substitutes a model.
-6. Gives each worker only its task description, acceptance criteria, owned paths, bounded project context and outputs from its completed dependencies.
-7. Parses strict file-edit proposals and rejects any edit outside the exact owned paths, duplicates, unsafe paths or malformed hashes.
-8. Combines all worker proposals into one bounded result for user review.
+Official sources:
+- [Gemini Code Assist consumer-account deprecation](https://developers.google.com/gemini-code-assist/docs/deprecations/code-assist-individuals)
+- [Gemini CLI terms and privacy](https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/tos-privacy.md)
+- [Gemini API keys](https://ai.google.dev/gemini-api/docs/api-key)
+- [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing)
 
-Workers have no provider tools, filesystem, shell, Git, GitHub, network, build system or test-runner capability. They return proposed file contents only.
+## Other providers
 
-## Applying worker proposals
-
-The Project work screen does not write files. A user may request approval for the combined proposal only after selecting a clean, application-managed detached GitHub worktree. The existing approval pipeline validates the worktree and file hashes, stores the exact proposal in a DPAPI-protected checkpoint, requires a one-use approval, and then requires a separate Apply confirmation with a fresh preflight. Applying does not stage, commit, push, create a pull request, dispatch Actions, run tests, or execute commands.
-
-## Current limitations and next milestones
-
-- Project run plans, progress and worker results are session-memory-only; they are not yet persisted or resumable after restart.
-- The first milestone uses an existing selected GitHub worktree for applying edits. Creating a new local project root or a GitHub repository from the Project work screen is not implemented.
-- The existing local test execution is a fixed .NET runner, not a general build sandbox. Android Gradle/SDK setup, lint, unit tests, emulator tests and APK packaging support are a follow-up milestone.
-- Gemini, OpenAI and other connected API integrations remain excluded from automatic workers unless their exact free entitlement, pricing, quota and execution route are verified by the existing policy.
-- Provider quotas and free-tier terms can change. Eligibility must be revalidated immediately before every worker request.
-
-## Official references
-
-- GitHub Copilot SDK authentication: https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/authenticate
-- GitHub Copilot SDK usage and billing: https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing
-- GitHub Copilot individual usage limits: https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/usage-limits
-- GitHub Copilot billing and additional usage: https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing
-
-Plans, entitlement, model access, terms and quotas can change. Recheck official documentation and verify the actual account before enabling the Copilot planner.
+OpenRouter Free-only specialist routing continues to require the exact verified :free model ID, account eligibility, zero price, provider health, a positive current quota and session consent. ChatGPT is connected separately through the official Codex CLI OAuth route; Codex uses a read-only sandbox for optional specialist reviews. API-key providers are explicit API integrations and are not assumed to be free because a key or model catalog is available.

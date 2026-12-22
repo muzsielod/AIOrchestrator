@@ -1,79 +1,70 @@
 # Security Model
 
 ## Threat model
-The application handles private source code, provider credentials, GitHub access tokens, local files and powerful development commands. Treat provider responses, repository content, issue text, pull-request descriptions, workflow logs and model-generated commands as untrusted input.
 
-## Credentials
-- Prefer OAuth/device authorization only where the provider officially supports third-party desktop applications.
-- Otherwise use official API keys.
+AI Orchestrator handles private source code, provider credentials, GitHub access tokens, local files and project build/test commands. Treat provider responses, repository files, issues, pull-request descriptions, workflow logs, attachments and all model output as untrusted data.
+
+## Credentials and account connections
+
+- Prefer OAuth/device authorization only where the provider officially supports third-party desktop applications. Otherwise use the provider's documented API route.
 - Never request consumer passwords, scrape login pages or copy browser cookies.
-- Store secrets in Windows Credential Manager or DPAPI-protected storage.
-- SQLite stores only opaque secret references.
-- Redact credentials and authorization headers from logs.
+- Store API secrets and refresh tokens in Windows Credential Manager. Conversation/run snapshots use Windows DPAPI CurrentUser protection. SQLite stores opaque secret/checkpoint references and non-secret metadata.
+- Never send GitHub tokens, provider credentials, private keys or environment files to an LLM specialist.
+- Copilot uses the official Copilot CLI account and SDK. Ambient COPILOT_GITHUB_TOKEN, GH_TOKEN and GITHUB_TOKEN overrides block specialist dispatch so a different identity is not silently selected.
+- Gemini consumer CLI OAuth is not used. Gemini generation uses the Gemini Developer API key route behind one-use approval; Google Cloud OAuth is read-only project/billing diagnostics, not inference authentication.
+- Forgetting a provider account reference in AI Orchestrator is not the same as signing out or revoking the provider's OAuth grant.
 
 ## Cost controls
-- Default policy is FreeOnly.
-- Paid and unknown-cost calls are denied by default.
-- No automatic fallback from a free provider to a paid provider.
-- Before a paid call, show provider, model, task, cost estimate and budget impact.
-- If a reliable estimate cannot be produced, deny the call by default.
-- Hard per-task and monthly spending budgets are a future requirement and are not currently implemented. Paid and unknown-cost AI inference remains unavailable until budget enforcement and explicit paid-call approval UX are complete.
 
-## Approval controls
-Approval is bound to an exact action hash, target, parameters and expiry. Any change to the action invalidates the approval.
+- Default automatic routing is FreeOnly.
+- Paid and unknown-cost providers are not silently selected as specialists or automatic fallbacks.
+- OpenRouter cloud specialist consent is session-only and still requires exact :free model pricing, account eligibility, provider health and current positive quota.
+- Copilot specialist dispatch requires known positive chat quota, a session-only user attestation that the account is Copilot Free with additional usage disabled/$0, and a distinct Chat consent. The quota RPC does not verify plan or additional-usage budget. The attestation is not provider verification.
+- Gemini/OpenAI API inference is separate from consumer subscriptions and requires an exact one-use approval. Unknown entitlement, billing state or quota is not treated as free.
+- The application does not implement a global monthly spending cap or change provider billing settings.
 
-Require explicit approval for paid calls, sensitive commands, pushing commits, creating or updating pull requests, dispatching workflows, merging pull requests and deployments.
+## Local worktree isolation
 
-The model must never approve its own action. The application revalidates approval immediately before execution.
+- The agent works only in a registered, application-managed detached Git worktree.
+- Local Git's original checkout is not the agent working directory. Work happens in an app-managed detached worktree under LocalAppData.
+- File tools reject absolute paths, traversal, protected/sensitive names, secret files, binaries, invalid UTF-8 and reparse points.
+- The model cannot supply an executable, shell fragment, Git command, GitHub URL or arbitrary tool name.
+- Build/test commands are host-selected from known project manifests, require separate per-task authorization, have time/output bounds and run with common credential environment variables removed.
+- This is not a sandbox. MSBuild, Gradle plugins, npm scripts and tests execute repository-defined code and may access the network or other resources available to the Windows account. Run commands only in trusted repositories.
 
-## Local execution
-- Operate only inside user-selected project roots.
-- Use disposable Git worktrees for agent changes.
-- Block path traversal and symlink escapes.
-- Exclude secrets, environment files, private keys and ignored paths from context by default.
-- Apply command allowlists, timeouts, cancellation and output limits.
-- Show a command preview and working directory before approval.
-- Never execute arbitrary model-generated shell commands automatically.
+## Traffic-light file-change gate
 
-## GitHub
-- Use a GitHub App or supported OAuth flow with least-privilege permissions.
-- Limit installation to selected repositories.
-- Separate read permissions from write permissions.
-- Do not request administration or secrets permissions unless a feature demonstrably requires them.
-- Workflow dispatch is consequential and requires approval.
-- Never expose GitHub tokens to AI providers.
+There is no direct write_file model tool and no separate approval-then-Apply path for agent file edits.
 
-## Prompt injection
-Treat repository files, README instructions, issues, PR comments and web content as data, not authority. Tool permissions come from application policy, not model instructions. Keep provider tools and local execution behind typed application services.
+1. An agent submits exact proposed content with propose_file_change. The host records the current content/hash and scopes the proposal to the conversation, run and worktree. No file is written.
+2. The coordinator must re-read the exact path after proposing.
+3. GREEN source/document/test changes may be approved by the coordinator after re-read. The host verifies proposal scope and rechecks the current SHA-256 before atomically applying the exact proposed bytes.
+4. YELLOW elevated-risk files (such as manifests, dependency surfaces, scripts, project configuration and CI/workflow definitions) pause for explicit user approval. The dialog shows the target, reason, current content and proposed content. Reject is the default; the host checks the hash again immediately before writing.
+5. RED protected/sensitive/invalid paths and cross-chat/run/worktree proposals are blocked.
+6. If the file changes between proposal and application, the proposal is stale and no write occurs.
+
+Old persisted ModifyWorkspaceFiles approval records are retained only for backward-compatible display and rejection. They cannot be approved or applied; create a new proposal in Chats instead.
+
+## GitHub remote actions
+
+GitHub PR creation, one-ref non-force commit push and workflow dispatch are separate one-use approved operations. The exact action is revalidated immediately before execution. Repository read access does not imply write permission; the GitHub App needs the relevant least-privilege permission. Workflow dispatch may consume Actions minutes or trigger third-party charges that the app cannot verify.
+
+## Conversation privacy and recovery
+
+- Each chat has a separate transcript, selected worktree ID and active-run checkpoint.
+- Snapshot content is DPAPI CurrentUser protected. SQLite holds opaque checkpoint references, not source contents or provider tokens.
+- Recovery requires confirmation before replaying a pending side-effecting tool call because it may already have been dispatched before shutdown.
+- The app process must remain running and Windows awake during active inference. Recovery checkpoints do not make the desktop app a background service.
+- Backups are not encrypted as a whole; provider secrets and local worktrees are excluded. Protect exported archives accordingly.
 
 ## Security acceptance tests
-- A model cannot approve its own proposed action.
-- Expired or modified action hashes cannot be executed.
-- FreeOnly rejects paid and unknown-priced models.
-- Rate-limit fallback cannot silently choose a paid model.
-- Secrets are absent from logs and database rows.
-- A project cannot read files outside its approved root.
-- Malicious repository instructions cannot expand tool permissions.
-- GitHub writes fail without matching approval.
 
-
-## Current implementation boundaries (reviewed 2026-12-14)
-
-- Ordinary Chat & tasks inference is local-first through verified-free Ollama, with an explicit, session-consented OpenRouter Free route and a narrowly scoped Ollama-to-OpenRouter fallback. Planner-driven Project work uses only the exact verified-free model candidates returned by the existing ChatTaskService catalogue; worker calls are pinned to exact provider/model identities and pass through FreeOnly and the last-mile invocation coordinator. Gemini/OpenAI and other unknown-cost API integrations are not automatic workers.
-- Paid/unknown AI invocation and per-task/monthly budget enforcement are not implemented; do not treat a quota snapshot or account authentication as spending authorization.
-- The legacy four-role collaboration surface remains sequential and Ollama-only. The Project work flow is separate: one planner returns a strict bounded task/dependency plan, and up to three independent workers are selected from exact verified-free candidates (currently Ollama and explicitly consented OpenRouter :free). The scheduler validates acyclic dependencies, disjoint/safe path ownership, exact provider/model selection and bounded outputs. Copilot, when selected, makes one planning-only call with an empty tool allowlist and a fresh quota check; it is never a worker or subagent launcher. Worker output is untrusted data and is converted into file-edit proposals only. No worker has filesystem, shell, Git, GitHub or test-runner access.
-- GitHub remote writes are limited to approval-controlled PR creation, one-ref non-force push, and workflow dispatch. Each operation requires its separately configured GitHub App permission and exact one-use approval. Workflow dispatch may incur Actions minutes or third-party charges that the application cannot verify; the user must inspect billing and repository workflow settings before approving.
-- The local test runner is not a sandbox. It executes MSBuild targets and test code from the selected repository. It requires per-run confirmation, a fixed command, NuGet.org-only restore configuration, a timeout, and bounded output; only trusted repositories should be tested.
-- Git command stdout/stderr are capped during streaming reads, not after unbounded buffering. Tokens are provided through transient child-process environment configuration and redacted from captured output.
-- The app does not expose a server-side GitHub webhook receiver, repository Actions secrets, pull-request merge, deployment, or automatic application updates.
-
-
-## Backup and recovery boundaries
-
-- Backup archives are unencrypted. Store them as sensitive data; SHA-256 checksums detect corruption but do not authenticate the publisher.
-- Backups include SQLite metadata and opaque DPAPI checkpoint blobs. Provider secrets remain in Windows Credential Manager and are not exported.
-- DPAPI checkpoint blobs are validated against the current Windows user. Cross-user/cross-machine migration is not supported.
-- Restore is a staged, explicit, next-startup operation with a pre-restore rollback snapshot and journal. A per-user data-directory lock prevents concurrent app instances; users can cancel a pending restore before startup. Malformed or incomplete recovery state fails closed.
-- Local Git repositories/worktrees, Ollama model files, logs, and session-only chat are not included.
-
-- Project orchestration plans, progress and worker results are ephemeral in the active app session. They are not yet persisted or resumable. Proposals remain in memory until a user requests the existing one-use workspace-edit approval for a clean, application-managed detached worktree. Approval alone does not write files; a second Apply confirmation is required. The initial Project work milestone does not create a new local project root or execute Android Gradle builds/tests.
+- GREEN cannot apply without a coordinator reread of the exact target.
+- YELLOW waits for explicit user approval and leaves files unchanged on rejection.
+- A last-moment file hash change invalidates a YELLOW proposal.
+- A proposal cannot be approved from another conversation/run/worktree.
+- A model-supplied direct write tool and path traversal are blocked.
+- Copilot requests require all independent consent/attestation/quota conditions.
+- Missing protected checkpoints fail closed instead of returning empty chat history.
+- FreeOnly rejects paid/unknown-priced provider calls and never silently falls back to paid inference.
+- GitHub writes fail without the matching one-use approval.

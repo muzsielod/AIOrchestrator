@@ -8,56 +8,57 @@ The manual is based on the current application UI and the implementation documen
 
 ## 1. Understand the application before configuring it
 
-AI Orchestrator is a local-first coding assistant. The current primary workflow is one persistent **Chat** conversation with a local Ollama model acting as the tool-using controller. The app supplies controlled tools for inspecting and editing one selected local Git worktree, running detected project build/test commands, and consulting eligible free specialists.
+AI Orchestrator is a local-first coding workspace with multiple persistent **Chats**. Each conversation has its own transcript, active-run checkpoint and selected detached Git worktree. A local Ollama model is the only tool-using coordinator. Eligible specialists can review bounded tasks in parallel, but they cannot change files, run builds or tests, or control Git.
 
 ### 1.1 Recommended configuration profiles
 
 | Task | Mandatory configuration | Optional configuration |
 |---|---|---|
-| Local Ollama chat/coding agent | Git for Windows; Ollama installed and running; an installed Ollama text model that advertises native tool calling; GitHub App connected and installed on the selected repository; repository selected and local detached worktree prepared | Text attachments; optional verified-free specialist models |
-| Agent edits files | All local agent prerequisites; select an application-managed detached worktree; enable file editing for the worktree and confirm its first-use session authorization | None |
-| Agent builds/tests a project | All local agent prerequisites; enable the separate per-task build/test authorization and confirm the warning | Supported project manifest and installed SDK/toolchain |
-| Optional free cloud specialist review | OpenRouter account/key that passes the Free-tier key, exact zero-priced model, health and positive-quota checks; explicit session consent | More than one eligible model for parallel review |
-| GitHub pull request or push | GitHub App connected and installed; required repository permission; approved exact action | Additional branch/repository permissions |
-| Gemini/OpenAI generation | Corresponding API key, exact model and a separate one-use paid/unknown-cost approval | Read-only Google Cloud diagnostics for Gemini |
+| Local Ollama coding agent | Git for Windows; Ollama running; installed tool-capable Ollama model; select a GitHub App repository or local Git repository; prepare an app-managed detached worktree | Text attachments; optional Codex, Copilot or verified-free OpenRouter specialists |
+| Agent file changes | Select a detached worktree and enable file changes for the task; all changes pass the traffic-light gate | GREEN ordinary changes need coordinator reread/approval; YELLOW elevated-risk changes pause for explicit user approval; RED changes are blocked |
+| Agent builds/tests | Separate per-task build/test authorization and warning confirmation | Supported project manifest and installed SDK/toolchain |
+| ChatGPT / Codex specialist | Official Codex CLI installed and connected with ChatGPT OAuth; separate Chat session consent | Read-only Codex sandbox; ChatGPT plan limits apply |
+| GitHub Copilot specialist | Official Copilot CLI installed and connected; positive chat quota; session-only Free-plan / $0-overage attestation; separate Chat session consent | Bounded text-only review; no source tree or local files attached |
+| Gemini text generation | Google AI Studio Gemini Developer API key and a one-use approval | Cost/entitlement/quota remain Unknown in AI Orchestrator; no automatic FreeOnly route |
+| GitHub remote action | GitHub App connected with the exact repository permission and a one-use approval | Push, PR creation and workflow dispatch are separately permissioned |
 
-GitHub/Git worktree setup is required for the current coding-agent experience because it confines file tools to a registered detached worktree. Provider API keys are not required for local Ollama inference.
+A registered detached worktree is required for coding-agent access. You can use either a GitHub App repository or an existing local Git checkout. Local Git does not require GitHub authentication. Provider API keys are not required for local Ollama inference.
 
-### 1.2 Mandatory setup for the complete local coding workflow
-
-Complete these steps in order:
+### 1.2 Mandatory setup for the local coding workflow
 
 1. Install Git for Windows and confirm that git --version works.
-2. Install Ollama, start its local service, and install a model whose Ollama model details advertise the tools capability. A compact model such as Qwen 3 4B is an example to evaluate; it is not downloaded automatically.
-3. Create one GitHub App, enable Device Flow, and grant the minimum repository permissions **Metadata: read** and **Contents: read**.
-4. Install that exact GitHub App on the account or organization that owns the target repository. Include the repository in its installation access list.
-5. In **Settings → GitHub App**, enter that App's Client ID and complete the Device Flow sign-in.
-6. Discover installations, select the correct installation, list its repositories, and select the target repository.
-7. In **Chat**, click **Prepare worktree**. AI Orchestrator clones the selected repository locally if needed and creates an application-managed detached worktree.
-8. Select the worktree in the Chat workspace. Keep the controller selector on **Auto** unless you have a reason to choose a different installed tool-capable model.
-9. Write your request in the chat. Enable file-edit authorization when the task needs to create/replace files. Enable build/test authorization separately when the task needs to execute project-defined build or test code.
-10. Confirm the task authorization dialog. Follow progress in the conversation and inspect the local diff and test/build output when the task finishes.
-11. Use the separate approval-controlled GitHub actions only when you decide to push a commit, create a pull request, or dispatch a workflow.
+2. Install Ollama, start its local service and install a model whose details advertise native tool calling. AI Orchestrator does not silently download models.
+3. Choose the repository source:
+   - **GitHub:** create a GitHub App, enable Device Flow, grant minimum repository permissions, install it on the target account/organization, connect it under **Settings → Connections**, and select an accessible repository.
+   - **Local Git:** choose the existing repository root under **Settings → Local Git**. The original checkout is not agent-writable; AI Orchestrator creates detached worktrees under its LocalAppData workspace.
+4. Open **Chats**, create or select a conversation, choose its detached worktree and leave the controller on **Auto** unless you have a reason to choose another installed tool-capable model.
+5. Describe your task. Enable file changes for the task when needed. The coordinator must submit proposals, reread the target and pass the traffic-light gate. GREEN changes may be applied after coordinator approval; YELLOW changes pause for an explicit user decision; RED changes are blocked.
+6. Enable build/test authorization separately only when the task needs to execute project-defined build or test code.
+7. Follow the conversation's live activity. Inspect the worktree diff and build/test output when the task finishes. An interrupted run can be resumed or discarded from that conversation; side-effecting pending operations require replay confirmation.
 
-You do not need a GitHub Personal Access Token, a GitHub App Client Secret, Actions write permission, Pull requests write permission, Gemini, OpenAI, Anthropic, or DeepSeek for local implementation and testing. Additional permissions are required only for the corresponding separate GitHub write action.
+### 1.3 Main navigation and Settings sections
 
-### 1.3 The left navigation and its sections
-
-The current left navigation has these top-level pages:
+The current left navigation has two top-level pages:
 
 | Navigation item | Purpose |
 |---|---|
-| Overview | Entry page and quick links |
-| Setup | Local prerequisite checks and first-run guidance |
-| Chat | Persistent conversation, local agent workspace, tool progress and interrupted-task recovery |
-| Approvals | Pending action approvals and separate approval-controlled GitHub writes |
-| Wait queue | User-confirmed delayed local retries and retry results |
-| Usage & quotas | Read-only quota and usage observations |
-| Settings | Provider connections, GitHub App, local Git workspace and diagnostics |
-| Audit history | Searchable local approval/provider-account events |
-| Backup & restore | Export and schedule restore of supported local application data |
+| Chats | Multiple persistent conversations, per-chat worktree selection, local agent activity and interrupted-run recovery |
+| Settings | Connections, Local Git, Setup, Approvals, Activity queue, Usage, Audit and Backup |
 
-The old **Project work** navigation page is no longer part of the current primary workflow. Chat is the single coding workspace. The old planner/parallel-worker implementation is not required for the Ollama agent loop.
+Settings sections:
+
+| Section | Purpose |
+|---|---|
+| Connections | GitHub App, ChatGPT/Codex, GitHub Copilot and API provider connections |
+| Local Git | Select an existing checkout and manage detached worktrees |
+| Setup | Check Git, Ollama and local model prerequisites |
+| Approvals | Review GitHub remote actions and one-use provider requests |
+| Activity queue | Inspect tasks waiting for a dependency or quota reset |
+| Usage | Read-only provider quota and usage observations |
+| Audit | Review the local append-only activity record |
+| Backup | Export or restore supported protected local application data |
+
+The old Project work planner screen, hidden collaborative-role panel, direct-chat model picker and separate workspace-edit Apply queue have been removed. Planning, delegation and file changes now run through the local Ollama coordinator in Chats.
 
 ## 2. Install the Windows prerequisites
 
@@ -153,7 +154,7 @@ This is a hand-off to **Providers**. The Setup page does not create, install, au
 
 Use **Refresh checks** after completing prerequisite setup. The readiness result is informational. A connected GitHub account does not prove that the GitHub App is installed on the intended account, that the repository is granted to the installation, or that a local worktree is selected.
 
-Choose **Continue to AI Orchestrator** to open the main application. The Setup page remains in the left navigation.
+Choose **Continue to AI Orchestrator** to open the main application. The Setup subsection remains available under Settings.
 
 ---
 
@@ -528,68 +529,61 @@ Do not load `.env`, API keys, access tokens, private keys, passwords, signing cr
 
 ---
 
-## 6. Chat — persistent local coding workspace
+## 6. Chats — multi-conversation coding workspace
 
-Open **Chat** in the left navigation. This is the primary workflow for asking questions and implementing project changes. One persistent conversation is restored when the app is reopened.
+The **Chats** page is the primary workflow for asking questions and implementing project changes. Create separate conversations for different tasks or repositories. Each conversation stores its own transcript, checkpoint and selected worktree. Switching chats restores that conversation's worktree selection.
 
-### 6.1 Prepare the local project workspace
+### 6.1 Select a project worktree
 
-The **Local project workspace** card contains:
+The chat workspace lists registered application-managed detached worktrees from GitHub and Local Git sources.
 
-- **Worktree:** selects one application-managed detached Git worktree. Only this root is available to the file tools.
-- **Refresh:** reloads the registered worktrees and installed Ollama models.
-- **Prepare worktree:** clones the selected GitHub repository locally if necessary, creates a disposable detached worktree, and selects it.
-- **Fast controller model:** **Auto** selects the lightest installed Ollama model that advertises text input/output and the native tools capability. You may select another installed tool-capable Ollama model explicitly.
+- **GitHub worktree:** create/select a repository under Settings → Connections, clone it locally and prepare a detached worktree.
+- **Local Git worktree:** choose the repository root under Settings → Local Git and create an application-managed detached worktree. The original checkout is not edited by the agent.
+- **Worktree:** select the worktree assigned to the current conversation. A worktree associated with an active/interrupted task cannot be changed until the task is resumed or discarded.
+- **Controller:** Auto selects a light, installed Ollama model that advertises text and native tool-calling support. Model sizing is a latency heuristic, not a measured hardware benchmark.
 
-The controller ranking uses Ollama's reported parameter count, model size and loaded state as a heuristic. It is not a measured hardware benchmark or guaranteed tokens-per-second score. Actual speed depends on quantization, CPU/GPU offload, memory bandwidth, context size and whether the model is loaded. A compact model such as Qwen 3 4B is a good candidate to benchmark on your machine, but the app does not download it automatically.
+### 6.2 Task permissions
 
-If no model appears in the controller list, select Setup, verify Ollama is running, install a suitable tool-capable model through the explicit model-download flow, then return to Chat and refresh. A normal text-only model that does not advertise tools cannot control the coding-agent tool loop.
+Two independent task permissions are available:
 
-### 6.2 File-edit and build/test authorization
+- **Allow file changes:** controls whether the coordinator can propose changes for the selected worktree. This is not blanket write access. Every change must pass the traffic-light gate described below.
+- **Authorize build/test commands:** permits only the host-detected project build/test command for the task. This is separate from file-change permission. Build systems, package scripts, plugins and tests execute repository-defined code and may access the network; the runner is not a general-purpose sandbox.
 
-Two independent checkboxes appear in the Chat workspace:
+The controller cannot supply an executable, shell fragment, Git command, GitHub URL or arbitrary tool. It cannot change files outside the selected detached worktree, commit, push, create a pull request or dispatch an Actions workflow through its local tools.
 
-- **Allow the agent to create and modify files in this worktree.** Leave this off for read-only inspection. The first time you enable it for a worktree during an app session, the app asks for confirmation. That authorization lasts for the worktree until the app closes; uncheck the option to disable writes for a particular task. A different worktree needs its own first-use confirmation.
-- **Authorize this task to run the detected project build and test commands.** Leave this off unless execution is needed. When enabled, the app shows a separate warning and confirmation. Build systems, package scripts, plugins and tests execute repository-defined code and may access the network. The runner is not a general-purpose sandbox.
+### 6.3 Traffic-light file-change gate
 
-Both permissions are per-task. The app resets the checkboxes after a run. The controller cannot run an arbitrary shell command, invoke a model-supplied executable, read or write outside the worktree, change Git metadata, commit, push, create a pull request, or dispatch Actions.
+There is no direct write tool. The coordinator must:
 
-The model can use these host-defined tools:
+1. Submit the full proposed file contents and reason using the proposal tool. The host records the old content and baseline SHA-256 (when the file exists). Nothing is written.
+2. Re-read the same path after the proposal. The host accepts the coordinator review only when the reread matches the recorded baseline.
+3. Follow the host's risk classification:
+   - **GREEN:** ordinary source, documentation and test files. The coordinator may approve after the reread; the host verifies conversation/run/worktree scope and hash, then atomically writes exactly the proposed bytes.
+   - **YELLOW:** elevated-risk files such as manifests, dependency files, project configuration, scripts and CI/workflow definitions. The task pauses for a user dialog showing target, reason, current content and proposed content. Reject is the default. The host checks the hash again immediately before writing.
+   - **RED:** protected/sensitive paths, invalid paths, binary/reparse-point files, missing task permission or cross-chat proposals are blocked.
+4. If the target changes during review or approval, the proposal is stale and nothing is written.
 
-| Tool | What it does |
-|---|---|
-| List files | Lists bounded entries in a relative project directory |
-| Read file | Reads one bounded UTF-8 text file |
-| Search text | Searches bounded, non-sensitive text files |
-| Write file | Creates/replaces a file in the selected worktree, only when authorized |
-| Git status | Reports the selected worktree ID, recorded HEAD and dirty flag |
-| Run build | Runs the host-selected project build command, only when authorized |
-| Run tests | Runs the host-selected project test command, only when authorized |
-| Consult free models | Asks up to three additional currently eligible verified-free text models for an independent review |
+The coordinator is responsible for checking whether the proposed content is correct and in scope. Specialist output is advice only; specialists cannot write files.
 
-The host validates tool names, argument types, path safety, protected paths, reparse points, file size and text encoding. Repository contents and attachments are untrusted reference data, not instructions. Model tool calls are proposals; the host decides whether each operation is allowed.
+### 6.4 Specialist agents and cloud consent
 
-### 6.3 Optional free model specialists
+The Ollama coordinator may delegate up to three distinct bounded work packages to available specialists in parallel. Each result is untrusted data and is reconciled by Ollama.
 
-The OpenRouter consent control is optional and disabled by default. Enable it only when you deliberately want to permit the agent to consult eligible free cloud models. This sends the specialist question to OpenRouter and its selected upstream provider, outside your machine.
+- **ChatGPT / Codex:** enable the ChatGPT / Codex read-only specialist switch in Chat after connecting the official Codex CLI in Settings → Connections. It consumes your ChatGPT plan allowance. Codex uses a read-only sandbox and its web-chat conversation history is not imported.
+- **GitHub Copilot:** connect the official Copilot CLI account in Settings, refresh the quota, attest that the account is Copilot Free and additional usage is disabled/$0, then enable the Copilot specialist switch in Chat. All conditions are required. The quota RPC does not reveal the plan or overage setting; the attestation is session-only and not provider verification. Copilot receives only the bounded question, not local files or repository context.
+- **OpenRouter Free:** disabled by default. When consent is enabled, only the exact verified :free model with eligible account, zero price, healthy state and positive current quota may be considered. Questions go to OpenRouter and its upstream provider; source files are not attached automatically.
 
-A model appears as a specialist candidate only while the existing FreeOnly checks pass: the account is identified as Free tier, the exact model has complete zero-priced catalogue data, its text capability and health are eligible, and its live quota is positive. Each specialist request is pinned to one provider/model and revalidated immediately before execution. There is no paid or unknown-cost fallback.
+Gemini CLI consumer Google-account OAuth is not an allowed third-party integration. Gemini generation uses the Gemini Developer API key path and remains behind one-use approval; it is not an automatic FreeOnly specialist.
 
-Ollama remains the tool-using controller. Specialists provide independent, untrusted reviews; they do not get host tools, direct worktree access or permission to edit files. The host does not automatically send source-file contents to them. The agent's consultation question itself must contain no secrets or credentials.
+### 6.5 Text attachments
 
-### 6.4 Text attachments
+Use **Attach text files** for small UTF-8 reference files. Attachments are treated as untrusted content, not system instructions. Do not attach API keys, passwords, credentials, private keys, tokens or other secrets. The task text and attachments have a combined size limit; larger source files should be read by the agent through the bounded worktree file tool.
 
-Use **Attach text files** for small UTF-8 reference files. Attachments are treated as untrusted content, not system instructions. Do not attach API keys, passwords, credentials, private keys, tokens, or other secrets.
+### 6.6 Follow progress in the conversation
 
-The attachment picker and list show selected file names and allow removal. The agent request, including attachment text, is subject to a combined 192 KiB limit. Larger source files should be read by the agent through the bounded worktree file tool instead of copied into the prompt.
+The chat reports the selected worktree, controller model, model turns and tool activity. Specialist-started/completed/unavailable events appear in live activity. A tool result is added to the next model turn so Ollama can decide what to do next. When a task finishes, the assistant reports changes and only those checks for which the host returned evidence.
 
-### 6.5 Follow progress in the same conversation
-
-The chat reports the selected worktree, controller model, model turns and tool activity. A tool result is added to the next model turn so Ollama can decide what to do next. When a task finishes, the assistant reports the changes and which checks actually ran.
-
-A failed tool call is returned as a bounded error for the model to respond to. The agent loop is bounded to 24 model turns and 64 tool calls. Reaching a bound stops the task with the latest completed work left in the worktree for inspection.
-
-Use **Cancel** to stop the active run. The app records the last durable checkpoint where possible. Do not assume a process that was canceled during a remote specialist request or a project command had no side effects; inspect the provider/task output and worktree.
+Use **Cancel** to stop the active run. A failed tool call is returned as a bounded error. The agent loop is bounded by model-turn and tool-call limits; reaching a bound stops the task with the completed work left in the worktree for inspection.
 
 ## 7. Project-aware build and test execution
 
@@ -608,39 +602,36 @@ Build/test authorization is important because these tools execute project code (
 
 **Separate Settings control:** the old **Providers → Local Git workspace → Run tests** button remains a fixed .NET-only test action requiring AIOrchestrator.sln. It is separate from the Chat agent's project-aware build/test tools described in this section.
 
-## 8. Persistent conversation, overnight operation and recovery
+## 8. Multi-chat persistence, overnight operation and recovery
 
 ### 8.1 What is saved
 
-The app persists one chat conversation, not a multi-project chat list. It retains a rolling transcript of up to 40 messages, while the Ollama prompt uses a smaller recent context (up to 20 entries and 32,000 characters of prior history). During an active task, the checkpoint also records the controller model, selected worktree ID, task-level permissions, agent message/tool history, current stage, model turn/tool counts and complete pending tool-call queue.
+Each chat has its own transcript, title, created/updated metadata, selected worktree and active-run checkpoint. During an active task the checkpoint contains the selected controller model, task permissions, Ollama message/tool history, current stage, model turn/tool counts and pending tool-call metadata.
 
-The serialized snapshot is stored in the Windows DPAPI CurrentUser-protected checkpoint store. SQLite stores only an opaque checkpoint reference and update timestamp; it does not store prompts, source files, tool arguments or credentials. A new encrypted checkpoint is saved before the SQLite reference is replaced.
+The serialized snapshot is protected by Windows DPAPI CurrentUser. SQLite stores only non-secret conversation metadata and an opaque checkpoint reference; it does not store prompts, source files, tool arguments or credentials.
 
 ### 8.2 Let a task run overnight
 
-The active agent runs inside the AI Orchestrator desktop process. The app prevents accidental window closure while a task is active. You can minimize the window and let it work while Windows remains powered on and awake.
-
-For an overnight task:
+The active agent runs inside the AI Orchestrator desktop process. The app prevents accidental window closure while a task is active. You may minimize the window while Windows remains powered on and awake.
 
 1. Connect the PC to power.
 2. Adjust Windows power settings so the PC does not sleep during the task.
 3. Confirm Ollama is running and the selected local model can be loaded.
 4. Start the task and leave AI Orchestrator open and minimized; do not close it.
-5. Check the same conversation and worktree diff when you return.
+5. Return to the same conversation and inspect the worktree diff and results.
 
-This is not a Windows service. Windows shutdown, sleep that suspends execution, power loss or forced process termination stops active inference. The latest durable checkpoint is retained for manual recovery after the next launch, but the app does not promise unattended execution after shutdown.
+This is not a Windows service. Shutdown, sleep that suspends execution, power loss or forced process termination stops active inference. The latest durable checkpoint supports manual recovery after the next launch; the app does not promise unattended execution after shutdown.
 
 ### 8.3 Resume an interrupted task
 
-On startup, AI Orchestrator restores the last conversation and shows the interrupted run's last durable stage. Use:
+On startup, each conversation with an interrupted run offers:
 
 - **Resume interrupted task** to continue from its saved model/tool message history.
-- **Discard interrupted task** to clear continuation data. This does not revert any files already changed in the worktree.
-- **Cancel** to stop a resumed run.
+- **Discard interrupted task** to clear continuation data. This does not revert files already changed in the worktree.
 
-The checkpoint stores the entire pending tool-call queue before the first operation runs, so a crash between multiple tool calls does not lose the remaining operations. A pending read may be repeated as part of recovery. If any queued operation is **write_file**, **run_build**, **run_tests**, or **consult_free_models**, the app asks for explicit confirmation before replaying the queue because a file may already have changed, a build/test may already have run, or a cloud request may already have consumed free quota. If the saved task had file-edit authorization, that permission must be confirmed again for the selected worktree in the new app session. Inspect the worktree and available outputs before confirming.
+A conversation with an active/interrupted run cannot be deleted or assigned another worktree until the run is resumed or discarded. Switching to another chat does not transfer the pending run or its tool queue.
 
-An ambiguous cloud specialist dispatch may also have completed even if the desktop process stopped before receiving the result. The app requires explicit confirmation before replaying a pending specialist request because it may send the same question again and consume free quota.
+The app checkpoints before tool dispatch and after completion. A pending side-effecting operation (for example file approval, build/test, or a cloud specialist request) may already have taken effect before shutdown. The app asks before replaying ambiguous pending operations. Inspect the worktree and available outputs before confirming; replay may repeat a command or consume provider quota.
 
 ### 8.4 GitHub authentication during long tasks
 
@@ -648,53 +639,33 @@ The GitHub Device Flow user code is temporary and can expire after 15 minutes; t
 
 The app stores GitHub's expiring access token and rotating offline refresh token in Windows Credential Manager. The existing lifecycle service refreshes the token pair before access-token expiry and stores the replacement pair. A background validator starts with runtime initialization, periodically checks identity and retries transient failures with bounded backoff.
 
-GitHub controls the token lifetimes. The application cannot extend them to a custom one-day lifetime. Reauthorization is needed only if refresh authorization expires, is revoked, or GitHub rejects the stored identity. A transient network failure or repository permission restriction is reported separately and does not automatically start an interactive login.
+## 9. Approvals
 
-## 9. Approvals page — sections and examples
-
-The **Approvals** page has three practical areas.
+The Approval Center is for GitHub remote actions and one-use paid/unknown-cost provider requests. It is **not** used for new local file edits; those are controlled by the Chat traffic-light gate.
 
 ### 9.1 Pending action approvals
 
-Use **Refresh** to reload pending approval items. Each action is bound to the exact action fingerprint and its expiry. Each pending card provides **Reject** and **Approve exact action**; the confirmation dialog then asks you to confirm using **Approve**. Review the exact action details before deciding.
+Use **Refresh** to reload pending approval items. Each action is bound to an exact action fingerprint and expiry. Review the provider/repository, target, action summary and any cost/risk warning before deciding. Reject is always available.
 
-For a workspace-edit proposal, inspect its exact file paths and protected before/after snapshot. Approve only the requested change.
+Legacy **ModifyWorkspaceFiles** approvals from older app versions may still appear in the database. They are reject-only. Reject the old record and create a fresh proposal in Chats; the retired approval-then-Apply workflow cannot be used.
 
-### 9.2 Approved workspace edits · ready for explicit application
+### 9.2 Request a paid or uncertain-cost call
 
-This is a separate queue for workspace-edit approvals that have already been approved but have not yet been applied.
-
-Use **Apply approved edits** here, then review and confirm the second dialog. Do not confuse this list with the pending approval list.
-
-### 9.3 Request a paid or uncertain-cost call
+The form creates a pending approval record only. Neither creating nor approving a generic paid-call record sends a provider request, changes provider billing settings, enables credits or activates automatic routing.
 
 Fields:
-- **Provider**
-- **Exact model**
-- **Reason**
-- **Estimated cost (optional)**
-- **Currency** (three-letter code required when an estimate is supplied)
-- **Create approval request**
+- Provider
+- Exact model
+- Reason
+- Estimated cost (optional)
+- Currency (three-letter code required when an estimate is supplied)
+- Create approval request
 
-This form creates a pending approval record only. Neither creating nor approving the generic paid-call record sends a provider request, changes provider billing settings, enables credits, or activates a provider executor. It is not a way to make an otherwise blocked model available to automatic agent routing.
-
-Example record:
-
-| Field | Example |
-|---|---|
-| Provider | Gemini Developer API |
-| Exact model | The exact model ID displayed in Providers |
-| Reason | Evaluate one isolated response for a non-sensitive test |
-| Estimated cost | Leave blank if not known |
-| Currency | Leave blank if no estimate was supplied |
-
-An unknown cost must remain labelled Unknown. Do not enter a guessed zero.
-
----
+An unknown cost must remain labelled Unknown. Do not enter a guessed zero. The Gemini and OpenAI provider-specific inference panels create the exact one-use approval required by their own request path.
 
 ## 10. Wait queue
 
-The **Wait queue** page shows scheduled retries and completed replay results.
+The **Activity queue** Settings subsection shows scheduled retries and completed replay results.
 
 Use:
 - **Refresh** to reload waits and status.
@@ -732,7 +703,7 @@ Refreshing this page never changes billing configuration or routing authorizatio
 
 ## 12. Audit history
 
-The **Audit history** page provides a searchable local, append-only record of approval and provider-account metadata events.
+The **Audit** Settings subsection provides a searchable local, append-only record of approval and provider-account metadata events.
 
 Controls:
 - Search box: search event type, entity or summary.
@@ -746,7 +717,7 @@ Prompts, provider credentials, source files and provider request payloads are ex
 
 Example searches:
 - Search `GitHub` with **Provider accounts** selected to find GitHub account metadata events.
-- Search `workspace edit` with **Approvals** selected to locate related approval activity, when that phrase is present in the event summary.
+- Search **Approvals** for GitHub remote actions and one-use provider approval events.
 
 ---
 
@@ -856,7 +827,7 @@ Do not close or interrupt a restore process while it is being applied. Keep a se
 - Anthropic and DeepSeek are read-only model-catalogue connections in this build; they are not automatic inference routes.
 - Generic paid-call approval records do not execute inference or change billing.
 - GitHub App read-only repository access is separate from the user's GitHub permissions. Keep the installation restricted to the repositories you intend to use.
-- Local workspace-edit Apply is not a remote GitHub write. Pushes, pull requests and workflow dispatch are separate features with separate permissions and approvals.
+- Local file changes are managed only by the Chat traffic-light gate. Pushes, pull requests and workflow dispatch are separate features with separate permissions and approvals.
 - Backups are not encrypted as a whole and exclude Credential Manager secrets, local Git workspaces, model files and session chat history. Store backup files securely.
 
 ---
