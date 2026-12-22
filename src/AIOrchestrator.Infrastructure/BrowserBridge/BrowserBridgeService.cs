@@ -8,7 +8,7 @@ using Microsoft.Win32;
 
 namespace AIOrchestrator.Infrastructure.BrowserBridge;
 
-public sealed record BrowserBridgeSettings(bool Enabled, string ExtensionId);
+public sealed record BrowserBridgeSettings(bool Enabled, string ExtensionId, bool FreeWebAccessConfirmed);
 
 public sealed record BrowserBridgeResponse(
     bool Success,
@@ -40,7 +40,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
     private readonly ConcurrentDictionary<string, TaskCompletionSource<BrowserBridgeResponse>> _pending = new();
     private readonly ConcurrentDictionary<Guid, string> _conversationIds = new();
 
-    private BrowserBridgeSettings _settings = new(false, ExpectedExtensionId);
+    private BrowserBridgeSettings _settings = new(false, ExpectedExtensionId, false);
     private CancellationTokenSource? _serverCancellation;
     private Task? _serverTask;
     private NamedPipeServerStream? _activePipe;
@@ -61,7 +61,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
             "AIOrchestrator.BrowserBridge.NativeHost.exe");
     }
 
-    public bool IsEnabled => _settings.Enabled;
+    public bool IsEnabled => _settings.Enabled && _settings.FreeWebAccessConfirmed;
     public bool IsConnected => _connected;
     public string ExtensionDirectory => _extensionDirectory;
     public string StatusDescription => !IsEnabled
@@ -81,7 +81,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
         catch (Exception exception)
         {
             _lastError = "Settings could not be read: " + exception.Message;
-            _settings = new BrowserBridgeSettings(false, ExpectedExtensionId);
+            _settings = new BrowserBridgeSettings(false, ExpectedExtensionId, false);
         }
         return _settings;
     }
@@ -91,7 +91,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
         try
         {
             await LoadSettingsAsync(cancellationToken).ConfigureAwait(false);
-            if (!_settings.Enabled)
+            if (!IsEnabled)
                 return;
 
             ValidateExtensionId(_settings.ExtensionId);
@@ -108,6 +108,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
     public async Task ConfigureAsync(
         bool enabled,
         string? extensionId,
+        bool freeWebAccessConfirmed,
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -117,6 +118,8 @@ public sealed class BrowserBridgeService : IAsyncDisposable
 
         if (enabled)
         {
+            if (!freeWebAccessConfirmed)
+                throw new UnauthorizedAccessException("Confirm that you are using the provider's free web-chat access before enabling Browser Bridge.");
             ValidateExtensionId(normalizedId);
             if (!File.Exists(_nativeHostExecutable))
                 throw new FileNotFoundException(
@@ -126,7 +129,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
                     "The Browser Bridge extension files are missing. Repair or reinstall AI Orchestrator.");
 
             RegisterNativeHost(normalizedId);
-            _settings = new BrowserBridgeSettings(true, normalizedId);
+            _settings = new BrowserBridgeSettings(true, normalizedId, true);
             await SaveSettingsAsync(cancellationToken).ConfigureAwait(false);
             _lastError = null;
             StartPipeServer();
@@ -135,7 +138,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
 
         await StopPipeServerAsync().ConfigureAwait(false);
         UnregisterNativeHost();
-        _settings = new BrowserBridgeSettings(false, normalizedId);
+        _settings = new BrowserBridgeSettings(false, normalizedId, false);
         await SaveSettingsAsync(cancellationToken).ConfigureAwait(false);
         _lastError = null;
         _conversationIds.Clear();
