@@ -9,7 +9,7 @@ namespace AIOrchestrator.Infrastructure.BrowserBridge;
 public sealed record BrowserBridgeSettings(bool Enabled, string ExtensionId, bool AutomationPolicyAcknowledged);
 
 /// <summary>
-/// Optional, local-only transport to an authenticated browser chat session.
+/// Optional, local-only transport to the Browser Bridge extension.
 /// It never reads browser credentials or cookies and never performs automatic retries.
 /// </summary>
 public sealed class BrowserBridgeService : IAsyncDisposable
