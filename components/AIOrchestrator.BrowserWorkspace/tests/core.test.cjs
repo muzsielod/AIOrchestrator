@@ -11,6 +11,9 @@ test("default settings enable the nine providers used by the initial grid", () =
   assert.ok(settings.providers.some((provider) => provider.id === "chatgpt"));
   assert.ok(settings.providers.some((provider) => provider.id === "gemini"));
   assert.ok(settings.providers.some((provider) => provider.id === "perplexity"));
+  const enabledIds = settings.providers.filter((provider) => provider.enabled).map((provider) => provider.id);
+  assert.deepEqual(enabledIds.slice(0, 3), ["chatgpt", "gemini", "zai"]);
+  assert.equal(enabledIds[4], "perplexity");
 });
 
 test("prompt composition puts concise instructions before the user request", () => {
@@ -33,18 +36,18 @@ test("provider URLs must be HTTPS and cannot embed credentials", () => {
   assert.throws(() => Core.validateProviderUrl("https://user:pass@example.com"), /credentials/);
 });
 
-test("grid geometry tiles six windows without overlapping the composer", () => {
+test("grid geometry tiles the nine default windows without overlapping the composer", () => {
   const result = Core.calculateGridLayout(
     { left: 0, top: 0, width: 1920, height: 1080 },
-    6,
+    9,
     3,
     250,
     8
   );
 
-  assert.equal(result.tiles.length, 6);
+  assert.equal(result.tiles.length, 9);
   assert.equal(result.columns, 3);
-  assert.equal(result.rows, 2);
+  assert.equal(result.rows, 3);
   assert.equal(result.composer.top, 830);
   for (const tile of result.tiles) {
     assert.ok(tile.left >= 0);
