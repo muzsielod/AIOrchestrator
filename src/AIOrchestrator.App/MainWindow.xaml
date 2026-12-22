@@ -1151,7 +1151,8 @@
                 Margin="0,0,0,10">
             <ScrollViewer x:Name="ChatHistoryScroll"
                           HorizontalScrollBarVisibility="Disabled"
-                          VerticalScrollBarVisibility="Auto">
+                          VerticalScrollBarVisibility="Auto"
+                          ViewChanged="OnChatHistoryViewChanged">
                 <StackPanel x:Name="ChatMessages" Spacing="12">
                     <TextBlock Text="What would you like to work on?"
                                FontSize="22" FontWeight="SemiBold"
