@@ -1,5 +1,6 @@
 using AIOrchestrator.Core.Execution;
 using AIOrchestrator.Infrastructure.Persistence;
+using AIOrchestrator.Infrastructure.Providers;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
@@ -85,6 +86,85 @@ public sealed class SqliteAgentConversationStateStoreTests
             Assert.Null(await store.LoadAsync(firstId, CancellationToken.None));
             Assert.NotNull(await store.LoadAsync(secondId, CancellationToken.None));
             Assert.Single(protectedStore.Items);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            var directory = Path.GetDirectoryName(path)!;
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RoundTripsInterruptedRunStateAndSelectedWorktreePerConversation()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "AIOrchestratorTests",
+            Guid.NewGuid().ToString("N"), "orchestrator.db");
+        var protectedStore = new FakeCheckpointStore();
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var firstRunId = Guid.NewGuid();
+        try
+        {
+            var store = new SqliteAgentConversationStateStore(
+                new SqliteOrchestratorDatabase(path), protectedStore);
+
+            var interruptedRun = new AgentRunCheckpoint(
+                firstRunId,
+                "local-worktree-one",
+                "qwen3:4b",
+                AllowFileEdits: true,
+                AllowProjectCommands: false,
+                State: "Interrupted",
+                LastStage: "Waiting for approval replay",
+                Messages: [new OllamaAgentChatMessage("user", "continue the feature")],
+                ModelTurns: 4,
+                ToolCalls: 7,
+                PendingToolName: "approve_file_change",
+                PendingToolArgumentsJson: """{"proposal_id":"0123456789abcdef0123456789abcdef","justification":"Apply the reviewed change"}""",
+                PendingSideEffectReplayRequired: true,
+                PendingToolCallsJson: """[{"name":"approve_file_change","arguments":{"proposal_id":"0123456789abcdef0123456789abcdef","justification":"Apply the reviewed change"}}]""");
+
+            var firstSnapshot = new AgentConversationSnapshot(
+                1, firstId, DateTimeOffset.UtcNow,
+                [new AgentConversationMessage("user", "continue the feature")],
+                interruptedRun, "Feature implementation", "local-worktree-one");
+            var secondSnapshot = new AgentConversationSnapshot(
+                1, secondId, DateTimeOffset.UtcNow,
+                [new AgentConversationMessage("user", "review a different repository")],
+                null, "Separate review", "github-worktree-two");
+
+            await store.SaveAsync(firstId, firstSnapshot.Title, true,
+                System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(firstSnapshot), CancellationToken.None);
+            await store.SaveAsync(secondId, secondSnapshot.Title, false,
+                System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(secondSnapshot), CancellationToken.None);
+
+            var restoredFirstBytes = await store.LoadAsync(firstId, CancellationToken.None);
+            var restoredSecondBytes = await store.LoadAsync(secondId, CancellationToken.None);
+            var restoredFirst = System.Text.Json.JsonSerializer.Deserialize<AgentConversationSnapshot>(restoredFirstBytes!);
+            var restoredSecond = System.Text.Json.JsonSerializer.Deserialize<AgentConversationSnapshot>(restoredSecondBytes!);
+
+            Assert.NotNull(restoredFirst);
+            Assert.Equal(firstId, restoredFirst.ConversationId);
+            Assert.Equal("local-worktree-one", restoredFirst.SelectedWorktreeId);
+            Assert.NotNull(restoredFirst.ActiveRun);
+            Assert.Equal(firstRunId, restoredFirst.ActiveRun.RunId);
+            Assert.Equal("local-worktree-one", restoredFirst.ActiveRun.WorktreeId);
+            Assert.Equal("approve_file_change", restoredFirst.ActiveRun.PendingToolName);
+            Assert.True(restoredFirst.ActiveRun.PendingSideEffectReplayRequired);
+            Assert.Equal(4, restoredFirst.ActiveRun.ModelTurns);
+            Assert.Equal(7, restoredFirst.ActiveRun.ToolCalls);
+
+            Assert.NotNull(restoredSecond);
+            Assert.Equal(secondId, restoredSecond.ConversationId);
+            Assert.Equal("github-worktree-two", restoredSecond.SelectedWorktreeId);
+            Assert.Null(restoredSecond.ActiveRun);
+
+            var metadata = await store.ListAsync(CancellationToken.None);
+            Assert.Contains(metadata, item =>
+                item.ConversationId == firstId && item.HasActiveRun && item.Title == "Feature implementation");
+            Assert.Contains(metadata, item =>
+                item.ConversationId == secondId && !item.HasActiveRun && item.Title == "Separate review");
         }
         finally
         {
