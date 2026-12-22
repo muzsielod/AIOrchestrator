@@ -25,6 +25,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
     public const string ProviderId = "browser-chatgpt";
     public const string ModelId = "chatgpt-web";
     public const string NativeHostName = "com.muzsielod.aiorchestrator_browser_bridge";
+    public const string ExpectedExtensionId = "mefnkjjppelkhmcpopjpmimnijopgndc";
     public const string PipeName = "AIOrchestrator.BrowserBridge";
 
     private const int MaximumFrameBytes = 1_048_576;
@@ -39,7 +40,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
     private readonly ConcurrentDictionary<string, TaskCompletionSource<BrowserBridgeResponse>> _pending = new();
     private readonly ConcurrentDictionary<Guid, string> _conversationIds = new();
 
-    private BrowserBridgeSettings _settings = new(false, string.Empty);
+    private BrowserBridgeSettings _settings = new(false, ExpectedExtensionId);
     private CancellationTokenSource? _serverCancellation;
     private Task? _serverTask;
     private NamedPipeServerStream? _activePipe;
@@ -101,7 +102,9 @@ public sealed class BrowserBridgeService : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        var normalizedId = (extensionId ?? string.Empty).Trim().ToLowerInvariant();
+        var normalizedId = string.IsNullOrWhiteSpace(extensionId)
+            ? ExpectedExtensionId
+            : extensionId.Trim().ToLowerInvariant();
 
         if (enabled)
         {
@@ -261,7 +264,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
     {
         if (!File.Exists(_settingsPath))
         {
-            _settings = new BrowserBridgeSettings(false, string.Empty);
+            _settings = new BrowserBridgeSettings(false, ExpectedExtensionId);
             return;
         }
 
@@ -271,7 +274,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
             stream, cancellationToken: cancellationToken).ConfigureAwait(false);
         _settings = settings is { Enabled: true } && IsValidExtensionId(settings.ExtensionId)
             ? settings
-            : new BrowserBridgeSettings(false, settings?.ExtensionId ?? string.Empty);
+            : new BrowserBridgeSettings(false, ExpectedExtensionId);
     }
 
     private async Task SaveSettingsAsync(CancellationToken cancellationToken)
@@ -335,15 +338,14 @@ public sealed class BrowserBridgeService : IAsyncDisposable
 
     private static void ValidateExtensionId(string extensionId)
     {
-        if (!IsValidExtensionId(extensionId))
+        if (!string.Equals(extensionId, ExpectedExtensionId, StringComparison.Ordinal))
             throw new ArgumentException(
-                "Enter the 32-character extension ID shown by Chrome or Edge after loading the unpacked extension.",
+                "The extension ID does not match the pinned AIOrchestrator Browser Bridge extension.",
                 nameof(extensionId));
     }
 
     private static bool IsValidExtensionId(string? extensionId) =>
-        extensionId is { Length: 32 } &&
-        extensionId.All(character => character is >= 'a' and <= 'p');
+        string.Equals(extensionId, ExpectedExtensionId, StringComparison.Ordinal);
 
     private void StartPipeServer()
     {
