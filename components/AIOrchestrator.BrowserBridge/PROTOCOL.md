@@ -6,7 +6,7 @@ All messages are UTF-8 JSON objects framed as a 4-byte little-endian signed leng
 
 ```json
 {
-  "type": "provider.send",
+  "type": "bridge.request",
   "requestId": "unique-id-8-or-more",
   "providerId": "chatgpt",
   "conversationMode": "new",
@@ -47,11 +47,11 @@ Failure:
 }
 ```
 
-The desktop must match responses to the exact outstanding request ID, reject unknown/late responses, apply a finite request timeout, and never retry a request after it may have been submitted to the website. A lost connection after dispatch is an unknown outcome, not proof that the request was not sent.
+The desktop matches responses to the exact outstanding request ID, ignores unknown/late responses, applies a three-minute request timeout, and never retries a request after it may have been submitted to the website. A lost connection after dispatch is an unknown outcome, not proof that the request was not sent.
 
 ## Security
 
-- The desktop pipe server must use a current-user-only ACL and reject multiple concurrent clients unless explicitly supported.
+- The desktop pipe server uses the current-user-only pipe option and permits one Native Messaging host client at a time.
 - Validate message type, request ID, provider ID, conversation mode, prompt length, and response size at both ends.
 - Do not accept arbitrary URLs, JavaScript, selectors, or provider origins from desktop messages.
 - Do not log prompts or full responses by default.
