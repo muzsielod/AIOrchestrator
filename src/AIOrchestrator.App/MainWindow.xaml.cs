@@ -4153,7 +4153,38 @@ public sealed partial class MainWindow : Window
                 : "The replay returned another wait suggestion. Unattended follow-up waits are not scheduled automatically. " +
                   parsed.WaitSuggestion.Explanation;
             if (display.Length == 0)
-                display = "The replay completed but returned no dis    private async Task RefreshApprovalsAsync()
+                display = "The replay completed but returned no displayable text.";
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = RootNavigation.XamlRoot,
+                Title = "Completed task result",
+                Content = new ScrollViewer
+                {
+                    MaxHeight = 480,
+                    Content = new TextBlock
+                    {
+                        Text = display,
+                        TextWrapping = TextWrapping.Wrap,
+                        IsTextSelectionEnabled = true
+                    }
+                },
+                CloseButtonText = "Close"
+            };
+            await dialog.ShowAsync();
+        }
+        catch (Exception exception)
+        {
+            ShowError("Could not read replay result", exception.Message);
+        }
+        finally
+        {
+            if (result is not null)
+                CryptographicOperations.ZeroMemory(result);
+        }
+    }
+
+    private async Task RefreshApprovalsAsync()
     {
         if (_runtime is null)
         {
