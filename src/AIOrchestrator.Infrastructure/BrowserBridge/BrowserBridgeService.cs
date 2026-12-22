@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Pipes;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
@@ -181,6 +182,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
         RegisterBrowserHost(@"Software\Microsoft\Edge\NativeMessagingHosts\" + NativeHostName);
     }
 
+    [SupportedOSPlatform("windows")]
     private void RegisterBrowserHost(string registryPath)
     {
         using var key = Registry.CurrentUser.CreateSubKey(registryPath, writable: true)
