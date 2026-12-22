@@ -21,7 +21,7 @@ async function openWorkspaceWindow() {
 
   if (Number.isInteger(existingId)) {
     try {
-      await chrome.windows.update(existingId, { focused: true });
+      await chrome.windows.update(existingId, { state: "normal", focused: true });
       return;
     } catch {
       await chrome.storage.local.remove(WORKSPACE_WINDOW_KEY);
