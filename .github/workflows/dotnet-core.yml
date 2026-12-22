@@ -25,6 +25,7 @@ jobs:
         shell: bash
         run: |
           node --check components/AIOrchestrator.BrowserBridge/browser-extension/service-worker.js
+          node --check components/AIOrchestrator.BrowserBridge/browser-extension/popup.js
           python -m json.tool components/AIOrchestrator.BrowserBridge/browser-extension/manifest.json > /dev/null
       - name: Build (retry transient Copilot CLI checksum URL expiry only)
         shell: pwsh
