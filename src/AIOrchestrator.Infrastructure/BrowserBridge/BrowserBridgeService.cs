@@ -1,6 +1,4 @@
 using System.Buffers.Binary;
-using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
@@ -104,7 +102,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
 
         if (enabled)
         {
-            if (!freeWebAccessConfirmed)
+            if (!automationPolicyAcknowledged)
                 throw new UnauthorizedAccessException("Confirm that you understand Browser Bridge currently enables only the local transport; no website provider automation is enabled.");
             ValidateExtensionId(normalizedId);
             if (!File.Exists(_nativeHostExecutable))
@@ -141,7 +139,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
             FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
         var settings = await JsonSerializer.DeserializeAsync<BrowserBridgeSettings>(
             stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        _settings = settings is { Enabled: true, FreeWebAccessConfirmed: true } && IsValidExtensionId(settings.ExtensionId)
+        _settings = settings is { Enabled: true, AutomationPolicyAcknowledged: true } && IsValidExtensionId(settings.ExtensionId)
             ? settings
             : new BrowserBridgeSettings(false, ExpectedExtensionId, false);
     }
@@ -253,7 +251,6 @@ public sealed class BrowserBridgeService : IAsyncDisposable
                 {
                     _connected = false;
                     _activePipe = null;
-                    FailPending("The browser extension disconnected before the response was received.");
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -263,7 +260,6 @@ public sealed class BrowserBridgeService : IAsyncDisposable
             catch (Exception exception)
             {
                 _lastError = exception.Message;
-                FailPending("The local Browser Bridge connection was interrupted.");
                 try { await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
             }
@@ -287,8 +283,14 @@ public sealed class BrowserBridgeService : IAsyncDisposable
             if (root.ValueKind != JsonValueKind.Object ||
                 !root.TryGetProperty("type", out var type) ||
                 type.ValueKind != JsonValueKind.String ||
-                type.GetString() != "bridge.hello")
-                throw new InvalidDataException("The browser extension sent an unsupported message. No provider adapter is currently enabled.");
+                type.GetString() != "bridge.hello" ||
+                !root.TryGetProperty("protocolVersion", out var version) ||
+                version.ValueKind != JsonValueKind.Number ||
+                version.GetInt32() != 1 ||
+                !root.TryGetProperty("extensionId", out var extensionId) ||
+                extensionId.ValueKind != JsonValueKind.String ||
+                !string.Equals(extensionId.GetString(), ExpectedExtensionId, StringComparison.Ordinal))
+                throw new InvalidDataException("The connected browser extension identity or protocol version is invalid.");
         }
     }
 
@@ -307,7 +309,6 @@ public sealed class BrowserBridgeService : IAsyncDisposable
         }
         cancellation?.Dispose();
         _connected = false;
-        FailPending("Browser Bridge was disabled.");
     }
 
     private void ThrowIfDisposed()
@@ -323,14 +324,3 @@ public sealed class BrowserBridgeService : IAsyncDisposable
     }
 }
 
-internal static class JsonElementExtensions
-{
-    public static bool TryGetPropertyString(this JsonElement element, out string? value)
-    {
-        value = null;
-        if (element.ValueKind != JsonValueKind.String)
-            return false;
-        value = element.GetString();
-        return value is not null;
-    }
-}
