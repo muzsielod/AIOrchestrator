@@ -37,6 +37,9 @@ public sealed partial class MainWindow : Window
     private bool _refreshingAgentWorkspace;
     private bool _restoringConversationWorkspace;
     private bool _loadingLocalGitWorktrees;
+    private bool _chatHistoryFollowingTail = true;
+    private bool _chatHistoryScrollQueued;
+    private bool _forceChatHistoryScrollQueued;
 
     private OrchestratorRuntime? _runtime;
     private bool _chatBusy;
@@ -3821,6 +3824,7 @@ public sealed partial class MainWindow : Window
                 DiscardAgentRunButton.IsEnabled = false;
             }
             await RefreshAgentConversationListAsync();
+            QueueChatHistoryScrollToBottom(force: true);
         }
         catch (Exception exception)
         {
@@ -4246,7 +4250,48 @@ public sealed partial class MainWindow : Window
 
         while (ChatMessages.Children.Count > 80)
             ChatMessages.Children.RemoveAt(0);
-        ChatHistoryScroll.ChangeView(null, ChatHistoryScroll.ExtentHeight, null);
+
+        // A newly sent message should always become visible. Other additions follow
+        // the conversation only while the user is already at (or near) the bottom.
+        QueueChatHistoryScrollToBottom(force: role == "You");
+    }
+
+    private void OnChatHistoryViewChanged(object sender, ScrollViewerViewChangedEventArgs args)
+    {
+        const double bottomThreshold = 72;
+        _chatHistoryFollowingTail =
+            ChatHistoryScroll.ScrollableHeight - ChatHistoryScroll.VerticalOffset <= bottomThreshold;
+    }
+
+    private void QueueChatHistoryScrollToBottom(bool force = false)
+    {
+        if (!force && !_chatHistoryFollowingTail)
+            return;
+
+        _forceChatHistoryScrollQueued |= force;
+        if (_chatHistoryScrollQueued)
+            return;
+
+        _chatHistoryScrollQueued = true;
+        if (!_dispatcherQueue.TryEnqueue(() =>
+        {
+            _chatHistoryScrollQueued = false;
+            var forceScroll = _forceChatHistoryScrollQueued;
+            _forceChatHistoryScrollQueued = false;
+            if (_isClosing || (!forceScroll && !_chatHistoryFollowingTail))
+                return;
+
+            // Measure the newly appended message before calculating the final offset.
+            ChatMessages.UpdateLayout();
+            ChatHistoryScroll.UpdateLayout();
+            _chatHistoryFollowingTail = true;
+            ChatHistoryScroll.ChangeView(
+                null, ChatHistoryScroll.ScrollableHeight, null, disableAnimation: true);
+        }))
+        {
+            _chatHistoryScrollQueued = false;
+            _forceChatHistoryScrollQueued = false;
+        }
     }
 
     /// <summary>
