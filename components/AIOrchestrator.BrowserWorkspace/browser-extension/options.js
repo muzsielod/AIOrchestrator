@@ -116,7 +116,7 @@ $("add-provider").addEventListener("click", () => {
   const provider = {
     id: id,
     name: "Custom provider",
-    url: "https://example.com/",
+    url: "",
     enabled: true,
     custom: true
   };

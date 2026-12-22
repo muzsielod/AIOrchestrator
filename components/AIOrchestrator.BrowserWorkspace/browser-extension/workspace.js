@@ -272,6 +272,9 @@ function updatePromptPreview() {
 async function copyPrompt(focusAfterCopy) {
   const provider = selectedProvider();
   try {
+    if (focusAfterCopy && !provider) {
+      throw new Error("Choose an enabled provider first.");
+    }
     const prompt = Core.buildPrompt(
       $("request-text").value,
       $("response-style").value,
@@ -280,7 +283,6 @@ async function copyPrompt(focusAfterCopy) {
     await copyText(prompt);
 
     if (focusAfterCopy) {
-      if (!provider) throw new Error("Choose an enabled provider first.");
       await ensureProviderWindow(provider, null, true);
       await renderProviderShortcuts();
       setStatus("Prompt copied. " + provider.name + " is focused; paste the prompt and submit it yourself.", "success");
