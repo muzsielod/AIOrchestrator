@@ -45,6 +45,25 @@ if (-not (Test-Path -LiteralPath $applicationExecutable -PathType Leaf)) {
     throw "Published application executable was not found: $applicationExecutable"
 }
 
+$browserWorkspaceSourceDirectory = Join-Path $repositoryRoot 'components\AIOrchestrator.BrowserWorkspace\browser-extension'
+$browserWorkspacePublishDirectory = Join-Path $publishDirectory 'BrowserWorkspace\Extension'
+$browserWorkspaceManifest = Join-Path $browserWorkspaceSourceDirectory 'manifest.json'
+if (-not (Test-Path -LiteralPath $browserWorkspaceManifest -PathType Leaf)) {
+    throw "Browser Workspace extension manifest not found: $browserWorkspaceManifest"
+}
+if (Test-Path -LiteralPath $browserWorkspacePublishDirectory) {
+    Remove-Item -LiteralPath $browserWorkspacePublishDirectory -Recurse -Force
+}
+New-Item -ItemType Directory -Path $browserWorkspacePublishDirectory -Force | Out-Null
+Get-ChildItem -LiteralPath $browserWorkspaceSourceDirectory -Force |
+    Copy-Item -Destination $browserWorkspacePublishDirectory -Recurse -Force
+$publishedBrowserWorkspaceManifest = Join-Path $browserWorkspacePublishDirectory 'manifest.json'
+$manifestData = Get-Content -LiteralPath $publishedBrowserWorkspaceManifest -Raw | ConvertFrom-Json
+if ($manifestData.manifest_version -ne 3) {
+    throw 'Packaged Browser Workspace extension is not a valid Manifest V3 package.'
+}
+Write-Host "Browser Workspace extension copied to $browserWorkspacePublishDirectory"
+
 # WinUI's compiled XAML needs the PRI resource index beside the unpackaged executable.
 $publishedPriFiles = @(Get-ChildItem -LiteralPath $publishDirectory -File -Filter '*.pri')
 if ($publishedPriFiles.Count -eq 0) {

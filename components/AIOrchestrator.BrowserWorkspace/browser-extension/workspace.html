@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AIOrchestrator Browser Workspace</title>
+  <link rel="stylesheet" href="workspace.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>AIOrchestrator <span>Browser Workspace</span></h1>
+        <p>Real provider windows · you remain in control of each chat</p>
+      </div>
+      <div class="toolbar">
+        <button id="arrange-all" class="secondary" type="button">Open / Arrange</button>
+        <button id="restore-grid" class="secondary" type="button">Restore grid</button>
+        <button id="maximize-selected" class="secondary" type="button">Maximize selected</button>
+        <button id="open-settings" class="icon-button" type="button" title="Workspace settings">Settings</button>
+      </div>
+    </header>
+
+    <section class="compose-controls">
+      <label class="field target-field">
+        <span>Send prompt to</span>
+        <select id="provider-target" aria-label="Target provider"></select>
+      </label>
+      <label class="field style-field">
+        <span>Response style</span>
+        <select id="response-style" aria-label="Response style">
+          <option value="direct">Direct · concise</option>
+          <option value="technical">Technical · precise</option>
+          <option value="thorough">Thorough · structured</option>
+        </select>
+      </label>
+      <div class="provider-shortcuts" id="provider-shortcuts" aria-label="Open provider chats"></div>
+    </section>
+
+    <section class="composer">
+      <label class="request-field">
+        <span class="sr-only">Your request</span>
+        <textarea id="request-text" placeholder="Write the question or task you want to send to the selected provider…" spellcheck="true"></textarea>
+      </label>
+      <div class="composer-actions">
+        <button id="copy-only" class="secondary" type="button">Copy prompt</button>
+        <button id="copy-and-focus" class="primary" type="button">Copy &amp; focus chat</button>
+        <p>Paste into the selected website and submit it yourself. Responses stay in the provider's real chat.</p>
+      </div>
+    </section>
+
+    <details class="prompt-preview">
+      <summary>Show the exact prompt that will be copied</summary>
+      <pre id="prompt-preview"></pre>
+    </details>
+    <div id="status" class="status" role="status" aria-live="polite">Ready. Open or arrange your provider windows to begin.</div>
+  </main>
+
+  <script src="core.js"></script>
+  <script src="workspace.js"></script>
+</body>
+</html>

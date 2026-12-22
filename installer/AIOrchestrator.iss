@@ -41,6 +41,33 @@ Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
+[InstallDelete]
+; Remove the obsolete Browser Bridge binaries when upgrading to Browser Workspace.
+Type: filesandordirs; Name: "{app}\BrowserBridge"
+
+
 [Icons]
 Name: "{autoprograms}\AI Orchestrator"; Filename: "{app}\AIOrchestrator.App.exe"
 Name: "{autodesktop}\AI Orchestrator"; Filename: "{app}\AIOrchestrator.App.exe"; Tasks: desktopicon
+
+[Code]
+procedure RemoveLegacyBrowserBridgeRegistration;
+begin
+  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER,
+    'Software\Google\Chrome\NativeMessagingHosts\com.muzsielod.aiorchestrator_browser_bridge');
+  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER,
+    'Software\Microsoft\Edge\NativeMessagingHosts\com.muzsielod.aiorchestrator_browser_bridge');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    RemoveLegacyBrowserBridgeRegistration;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    RemoveLegacyBrowserBridgeRegistration;
+end;
+

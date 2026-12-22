@@ -109,6 +109,10 @@ No consumer-web scraping, browser-cookie extraction or automated reading of priv
 
 The PR must pass Core build/tests, WinUI desktop compilation and Windows installer lifecycle/integration tests on the exact latest branch head. CI compilation does not prove a real model's function-calling behavior, ChatGPT OAuth availability, plan quota or desktop UI experience. Test the latest Windows installer on the target PC before relying on the new multi-chat, Codex and Local Git paths.
 
+## Optional Browser Workspace
+
+The Browser Workspace extension arranges real consumer AI chat websites in separate browser windows and provides a shared prompt composer. It copies prompts only after a user action; provider-page interaction and response handling remain manual. See [Browser Workspace setup](docs/BROWSER-WORKSPACE-SETUP.md).
+
 ## Documentation
 
 - [Detailed Windows setup guide](docs/SETUP-GUIDE.md)

@@ -1,10 +1,11 @@
 name: .NET Core
+# Browser Workspace validation is included in this feature-branch CI run.
 
 on:
   pull_request:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'feat/**']
   push:
-    branches: [main, feature/core-foundation]
+    branches: [main, feature/core-foundation, 'feat/**']
 
 permissions:
   contents: read
@@ -21,6 +22,19 @@ jobs:
           dotnet-version: 10.0.x
       - name: Restore
         run: dotnet restore AIOrchestrator.sln
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate Browser Workspace extension
+        shell: bash
+        run: |
+          node --check components/AIOrchestrator.BrowserWorkspace/browser-extension/core.js
+          node --check components/AIOrchestrator.BrowserWorkspace/browser-extension/background.js
+          node --check components/AIOrchestrator.BrowserWorkspace/browser-extension/workspace.js
+          node --check components/AIOrchestrator.BrowserWorkspace/browser-extension/options.js
+          node --test components/AIOrchestrator.BrowserWorkspace/tests/core.test.cjs
+          python -m json.tool components/AIOrchestrator.BrowserWorkspace/browser-extension/manifest.json > /dev/null
       - name: Build (retry transient Copilot CLI checksum URL expiry only)
         shell: pwsh
         run: |
