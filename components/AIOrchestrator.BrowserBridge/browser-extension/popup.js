@@ -4,10 +4,14 @@
 const statusElement = document.getElementById("status");
 const connectButton = document.getElementById("connect");
 
-function showStatus(connected, error) {
+function showStatus(connected, error, connecting = false) {
   if (connected) {
     statusElement.textContent = "Connected to the local desktop transport. No provider adapters are enabled.";
     connectButton.textContent = "Connected";
+    connectButton.disabled = true;
+  } else if (connecting) {
+    statusElement.textContent = "Waiting for the desktop app to acknowledge the local connection…";
+    connectButton.textContent = "Connecting…";
     connectButton.disabled = true;
   } else {
     statusElement.textContent = error
@@ -24,7 +28,7 @@ function refreshStatus() {
       showStatus(false, chrome.runtime.lastError.message);
       return;
     }
-    showStatus(Boolean(response?.connected), response?.error);
+    showStatus(Boolean(response?.connected), response?.error, Boolean(response?.connecting));
   });
 }
 
@@ -42,7 +46,7 @@ connectButton.addEventListener("click", () => {
 
 chrome.runtime.onMessage.addListener(message => {
   if (message?.type === "bridge.connectionChanged") {
-    showStatus(Boolean(message.connected), message.error);
+    showStatus(Boolean(message.connected), message.error, false);
   }
 });
 
