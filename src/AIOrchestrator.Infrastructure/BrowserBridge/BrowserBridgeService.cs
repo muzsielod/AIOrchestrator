@@ -64,10 +64,10 @@ public sealed class BrowserBridgeService : IAsyncDisposable
     public bool IsEnabled => _settings.Enabled && _settings.FreeWebAccessConfirmed;
     public bool IsConnected => _connected;
     public string ExtensionDirectory => _extensionDirectory;
-    public string StatusDescription => !IsEnabled
-        ? "Browser Bridge is disabled. Existing local and API providers are unaffected."
-        : _lastError is not null
-            ? "Browser Bridge is enabled but needs attention: " + _lastError
+    public string StatusDescription => _lastError is not null
+        ? "Browser Bridge needs attention: " + _lastError
+        : !IsEnabled
+            ? "Browser Bridge is disabled. Existing local and API providers are unaffected."
             : IsConnected
                 ? "Connected to the desktop app. Provider sign-in is checked when a chat request is sent."
                 : "Enabled; waiting for the browser extension to connect. Open or reload the unpacked extension in Chrome or Edge.";
@@ -101,7 +101,6 @@ public sealed class BrowserBridgeService : IAsyncDisposable
         catch (Exception exception)
         {
             _lastError = exception.Message;
-            _settings = new BrowserBridgeSettings(false, ExpectedExtensionId, false);
         }
     }
 
