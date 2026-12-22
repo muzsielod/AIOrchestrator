@@ -311,4 +311,24 @@ $("response-style").addEventListener("change", async () => {
 });
 $("request-text").addEventListener("input", updatePromptPreview);
 
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== "local") return;
+
+  if (changes[SETTINGS_KEY]) {
+    settings = Core.normalizeSettings(changes[SETTINGS_KEY].newValue);
+    populateControls();
+    updatePromptPreview();
+    renderProviderShortcuts().catch((error) =>
+      setStatus("Could not refresh provider shortcuts: " + error.message, "error")
+    );
+  }
+
+  if (changes[PROVIDER_WINDOWS_KEY]) {
+    providerWindowIds = changes[PROVIDER_WINDOWS_KEY].newValue || {};
+    renderProviderShortcuts().catch((error) =>
+      setStatus("Could not refresh provider windows: " + error.message, "error")
+    );
+  }
+});
+
 loadState().catch((error) => setStatus("Workspace initialization failed: " + error.message, "error"));
