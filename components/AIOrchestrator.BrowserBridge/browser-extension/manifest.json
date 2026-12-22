@@ -6,8 +6,7 @@
   "description": "Optional local bridge between AIOrchestrator and explicitly supported web-chat accounts.",
   "permissions": [
     "nativeMessaging",
-    "storage",
-    "tabs"
+    "storage"
   ],
   "host_permissions": [
     "https://chatgpt.com/*"
