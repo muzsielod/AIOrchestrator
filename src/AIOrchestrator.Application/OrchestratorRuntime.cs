@@ -126,11 +126,6 @@ public sealed class OrchestratorRuntime : IDisposable
         OllamaAgent = new OllamaToolAgentService(
             ollama, AgentWorktreeCatalog, ProjectBuildTests, AgentConversationState,
             ChatTasks, CodexSpecialist, CopilotSpecialist);
-        WorkspaceEditApprovals = new WorkspaceEditApprovalService(
-            GitHubLocalWorkspaces, checkpoints, approvals);
-        WorkspaceEditConsumption = new WorkspaceEditApprovalConsumptionService(
-            GitHubLocalWorkspaces, checkpoints, approvals);
-        WorkspaceEditApplication = new WorkspaceEditApplicationService(GitHubLocalWorkspaces);
         GitHubPullRequests = new GitHubApprovedPullRequestService(GitHubRepositories, githubAppRepositoryClient, approvals);
         GitHubPushes = new GitHubApprovedPushService(GitHubRepositories, GitHubLocalWorkspaces, approvals);
         GitHubWorkflowDispatches = new GitHubApprovedWorkflowDispatchService(GitHubRepositories, _githubAppRepositoryClient, approvals);
@@ -141,9 +136,6 @@ public sealed class OrchestratorRuntime : IDisposable
     public IApprovalService Approvals { get; }
     public ApprovalInboxService ApprovalInbox { get; }
     public PaidCallApprovalService PaidCallApprovals { get; }
-    public WorkspaceEditApprovalService WorkspaceEditApprovals { get; }
-    public WorkspaceEditApprovalConsumptionService WorkspaceEditConsumption { get; }
-    public WorkspaceEditApplicationService WorkspaceEditApplication { get; }
     public IAuditEventStore AuditEvents { get; }
     public SqliteOrchestratorDatabase Database { get; }
     public LocalDataBackupService LocalDataBackups { get; }

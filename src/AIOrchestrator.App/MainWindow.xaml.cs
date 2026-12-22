@@ -4153,59 +4153,7 @@ public sealed partial class MainWindow : Window
                 : "The replay returned another wait suggestion. Unattended follow-up waits are not scheduled automatically. " +
                   parsed.WaitSuggestion.Explanation;
             if (display.Length == 0)
-                display = "The replay completed but returned no displayable text.";
-
-            var dialog = new ContentDialog
-            {
-                XamlRoot = RootNavigation.XamlRoot,
-                Title = "Completed task result",
-                Content = new ScrollViewer
-                {
-                    MaxHeight = 480,
-                    Content = new TextBlock
-                    {
-                        Text = display,
-                        TextWrapping = TextWrapping.Wrap,
-                        IsTextSelectionEnabled = true
-                    }
-                },
-                CloseButtonText = "Close"
-            };
-            await dialog.ShowAsync();
-        }
-        catch (Exception exception)
-        {
-            ShowError("Could not read replay result", exception.Message);
-        }
-        finally
-        {
-            if (result is not null)
-                CryptographicOperations.ZeroMemory(result);
-        }
-    }
-
-    private async Task CancelWaitAsync(Guid waitId)
-    {
-        if (_runtime is null) return;
-        var dialog = new ContentDialog
-        {
-            XamlRoot = RootNavigation.XamlRoot,
-            Title = "Cancel this scheduled wait?",
-            Content = "The orchestrator will not automatically retry this wait. The original task and checkpoint are not deleted.",
-            PrimaryButtonText = "Cancel wait",
-            CloseButtonText = "Keep waiting",
-            DefaultButton = ContentDialogButton.Close
-        };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-        try
-        {
-            await _runtime.WaitingTasks.CancelAsync(waitId, CancellationToken.None);
-            await RefreshWaitsAsync();
-        }
-        catch (Exception exception) { ShowError("Could not cancel wait", exception.Message); }
-    }
-
-    private async Task RefreshApprovalsAsync()
+                display = "The replay completed but returned no dis    private async Task RefreshApprovalsAsync()
     {
         if (_runtime is null)
         {
@@ -4217,29 +4165,8 @@ public sealed partial class MainWindow : Window
         {
             RefreshButton.IsEnabled = false;
             var pending = await _runtime.ApprovalInbox.GetPendingAsync(CancellationToken.None);
-            var approvedWorkspaceEdits =
-                await _runtime.ApprovalInbox.GetApprovedWorkspaceEditsAsync(CancellationToken.None);
-            var terminalWorkspaceEdits =
-                await _runtime.ApprovalInbox.GetTerminalWorkspaceEditsAsync(CancellationToken.None);
-
-            var cleanupFailures = 0;
-            foreach (var terminal in terminalWorkspaceEdits)
-            {
-                try
-                {
-                    await _runtime.WorkspaceEditApprovals.CleanupTerminalCheckpointAsync(
-                        terminal, CancellationToken.None);
-                }
-                catch
-                {
-                    cleanupFailures++;
-                }
-            }
-
             ApprovalItems.Children.Clear();
-            ApprovedWorkspaceEditItems.Children.Clear();
-            ApprovalCountText.Text =
-                $"{pending.Count} pending · {approvedWorkspaceEdits.Count} approved workspace edit(s) ready";
+            ApprovalCountText.Text = $"{pending.Count} pending";
 
             if (pending.Count == 0)
             {
@@ -4254,7 +4181,7 @@ public sealed partial class MainWindow : Window
                         Children =
                         {
                             new TextBlock { Text = "No pending approvals", FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
-                            new TextBlock { Text = "New requests will appear here. Approved workspace edits are listed separately below and are not applied automatically.", Opacity = 0.75, TextWrapping = TextWrapping.Wrap }
+                            new TextBlock { Text = "New GitHub actions and one-use provider requests will appear here. File changes are managed separately by the Chat traffic-light gate.", Opacity = 0.75, TextWrapping = TextWrapping.Wrap }
                         }
                     }
                 });
@@ -4264,271 +4191,9 @@ public sealed partial class MainWindow : Window
                 foreach (var record in pending.OrderBy(item => item.ExpiresAt))
                     ApprovalItems.Children.Add(CreateApprovalCard(record));
             }
-
-            if (approvedWorkspaceEdits.Count == 0)
-            {
-                ApprovedWorkspaceEditItems.Children.Add(new Border
-                {
-                    Background = new SolidColorBrush(Color.FromArgb(255, 38, 41, 48)),
-                    CornerRadius = new CornerRadius(12),
-                    Padding = new Thickness(16),
-                    Child = new TextBlock
-                    {
-                        Text = "No approved workspace edits are waiting to be applied.",
-                        Opacity = 0.75,
-                        TextWrapping = TextWrapping.Wrap
-                    }
-                });
-            }
-            else
-            {
-                foreach (var record in approvedWorkspaceEdits.OrderBy(item => item.ExpiresAt))
-                    ApprovedWorkspaceEditItems.Children.Add(CreateApprovedWorkspaceEditCard(record));
-            }
-
-            if (cleanupFailures > 0)
-            {
-                StatusBar.Severity = InfoBarSeverity.Warning;
-                StatusBar.Title = "Protected proposal cleanup incomplete";
-                StatusBar.Message = $"{cleanupFailures} terminal workspace approval checkpoint(s) could not be deleted. Refresh again or inspect the local data directory.";
-                StatusBar.IsOpen = true;
-            }
         }
         catch (Exception exception) { ShowError("Could not load approvals", exception.Message); }
         finally { RefreshButton.IsEnabled = true; }
-    }
-
-    private UIElement CreateApprovedWorkspaceEditCard(ApprovalRecord record)
-    {
-        var details = new StackPanel { Spacing = 8 };
-        details.Children.Add(new TextBlock
-        {
-            Text = "Workspace edit approved · not yet applied",
-            FontSize = 17,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
-        });
-        details.Children.Add(new TextBlock
-        {
-            Text = record.Summary ?? "No summary supplied.",
-            TextWrapping = TextWrapping.Wrap,
-            IsTextSelectionEnabled = true
-        });
-        details.Children.Add(new TextBlock
-        {
-            Text = $"Target: {record.Target ?? "Not specified"}",
-            Opacity = 0.75,
-            TextWrapping = TextWrapping.Wrap
-        });
-        details.Children.Add(new TextBlock
-        {
-            Text = $"Expires: {record.ExpiresAt.LocalDateTime:g} · Action fingerprint: {record.ActionHash}",
-            FontSize = 12,
-            Opacity = 0.65,
-            TextWrapping = TextWrapping.Wrap
-        });
-
-        var apply = new Button
-        {
-            Content = "Apply approved edits…",
-            HorizontalAlignment = HorizontalAlignment.Right
-        };
-        apply.Click += async (_, _) => await ApplyApprovedWorkspaceEditAsync(record.ActionId, apply);
-        details.Children.Add(apply);
-
-        return new Border
-        {
-            Background = new SolidColorBrush(Color.FromArgb(255, 38, 41, 48)),
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(20),
-            Child = details
-        };
-    }
-
-    private async Task ApplyApprovedWorkspaceEditAsync(Guid actionId, Button applyButton)
-    {
-        if (_runtime is null) return;
-
-        var approvedRecords = await _runtime.ApprovalInbox.GetApprovedWorkspaceEditsAsync(CancellationToken.None);
-        var approval = approvedRecords.FirstOrDefault(record => record.ActionId == actionId);
-        if (approval is null)
-        {
-            await RefreshApprovalsAsync();
-            ShowError("Workspace approval is no longer available",
-                "The approval may have expired, changed, or already been consumed. Refresh the inbox and request a new approval when necessary.");
-            return;
-        }
-
-        WorkspaceEditApprovalPreview preview;
-        try
-        {
-            preview = await _runtime.WorkspaceEditConsumption.GetPreviewAsync(approval, CancellationToken.None);
-        }
-        catch (Exception exception)
-        {
-            ShowError("Could not load the protected workspace-edit review snapshot", exception.Message);
-            return;
-        }
-
-        var dialog = new ContentDialog
-        {
-            XamlRoot = RootNavigation.XamlRoot,
-            Title = "Apply these approved workspace edits?",
-            Content = CreateWorkspaceEditReviewPanel(
-                preview,
-                "This consumes the exact approval once and revalidates the clean detached worktree and every original-file hash immediately before writing. It writes only the listed files. Each replacement is atomic and ordinary failures trigger rollback; a crash between files can still require manual recovery. No Git staging, commit, push, pull request, workflow dispatch, command execution, or test run is included. This approval cannot be retried."),
-            PrimaryButtonText = "Apply approved edits",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close
-        };
-
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-
-        applyButton.IsEnabled = false;
-        try
-        {
-            var plan = await _runtime.WorkspaceEditConsumption.ConsumeApprovedAsync(
-                approval, CancellationToken.None);
-            var result = await _runtime.WorkspaceEditApplication.ApplyConsumedAsync(
-                plan, CancellationToken.None);
-
-            StatusBar.Severity = result.CleanupWarnings.Count == 0
-                ? InfoBarSeverity.Success
-                : InfoBarSeverity.Warning;
-            StatusBar.Title = result.CleanupWarnings.Count == 0
-                ? "Approved workspace edits applied"
-                : "Workspace edits applied; transaction cleanup needs attention";
-            StatusBar.Message =
-                $"{string.Join(", ", result.AppliedPaths)}" +
-                (result.RecoveryDirectory is null ? string.Empty : $" · Recovery data: {result.RecoveryDirectory}") +
-                (result.CleanupWarnings.Count == 0 ? string.Empty : $" · {result.CleanupWarnings.Count} cleanup warning(s)");
-            StatusBar.IsOpen = true;
-        }
-        catch (WorkspaceEditApplicationException exception)
-        {
-            StatusBar.Severity = InfoBarSeverity.Warning;
-            StatusBar.Title = exception.RollbackCompleted
-                ? "Workspace apply failed · rollback completed"
-                : "Workspace apply failed · recovery required";
-            StatusBar.Message = exception.RollbackCompleted
-                ? "The approval was consumed and all changes from this attempt were rolled back."
-                : $"Rollback incomplete. Review: {exception.RecoveryDirectory ?? "the managed repository recovery area"}. " +
-                  string.Join(" | ", exception.RollbackFailures);
-            StatusBar.IsOpen = true;
-            ShowError("Could not apply approved workspace edits",
-                exception.Message + Environment.NewLine + string.Join(Environment.NewLine, exception.RollbackFailures));
-        }
-        catch (Exception exception)
-        {
-            ShowError("Could not apply approved workspace edits",
-                exception.Message + Environment.NewLine +
-                "The exact approval may have been consumed. Refresh the inbox and inspect the worktree before requesting another attempt.");
-        }
-        finally
-        {
-            await RefreshApprovalsAsync();
-            await RefreshGitHubLocalWorkspaceAsync();
-        }
-    }
-
-    private UIElement CreateWorkspaceEditReviewPanel(
-        WorkspaceEditApprovalPreview preview,
-        string decisionNotice)
-    {
-        var content = new StackPanel { Spacing = 10 };
-        content.Children.Add(new TextBlock
-        {
-            Text = $"Repository: {preview.RepositoryFullName} · Worktree: {preview.WorktreeId}\nBase commit: {preview.CommitSha}",
-            TextWrapping = TextWrapping.Wrap,
-            IsTextSelectionEnabled = true,
-            Opacity = 0.8
-        });
-        content.Children.Add(new TextBlock
-        {
-            Text = preview.Summary,
-            TextWrapping = TextWrapping.Wrap,
-            IsTextSelectionEnabled = true,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
-        });
-        content.Children.Add(new TextBlock
-        {
-            Text = "Protected snapshot captured when this approval request was created. It is not a live file view; application repeats all worktree and file-hash checks.",
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.75
-        });
-
-        foreach (var edit in preview.Edits)
-        {
-            content.Children.Add(new Border
-            {
-                BorderBrush = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)),
-                BorderThickness = new Thickness(0, 0, 0, 1),
-                Margin = new Thickness(0, 4, 0, 4)
-            });
-            content.Children.Add(new TextBlock
-            {
-                Text = $"{edit.Operation.ToUpperInvariant()} · {edit.RelativePath}",
-                FontSize = 15,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                TextWrapping = TextWrapping.Wrap,
-                IsTextSelectionEnabled = true
-            });
-            content.Children.Add(new TextBlock
-            {
-                Text = $"Original SHA-256: {edit.OriginalSha256 ?? "ABSENT"}\nProposed SHA-256: {edit.ProposedSha256}",
-                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
-                FontSize = 11,
-                Opacity = 0.75,
-                TextWrapping = TextWrapping.Wrap,
-                IsTextSelectionEnabled = true
-            });
-            content.Children.Add(new TextBlock { Text = "BEFORE", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            if (edit.Operation == "create")
-            {
-                content.Children.Add(new TextBlock
-                {
-                    Text = "[File does not exist — this proposal creates a new file.]",
-                    Opacity = 0.7,
-                    TextWrapping = TextWrapping.Wrap
-                });
-            }
-            else
-            {
-                content.Children.Add(new TextBox
-                {
-                    Text = edit.OriginalContent ?? string.Empty,
-                    IsReadOnly = true,
-                    AcceptsReturn = true,
-                    TextWrapping = TextWrapping.Wrap,
-                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
-                    MinHeight = 72,
-                    MaxHeight = 170
-                });
-            }
-            content.Children.Add(new TextBlock { Text = "PROPOSED", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            content.Children.Add(new TextBox
-            {
-                Text = edit.ProposedContent,
-                IsReadOnly = true,
-                AcceptsReturn = true,
-                TextWrapping = TextWrapping.Wrap,
-                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
-                MinHeight = 72,
-                MaxHeight = 170
-            });
-        }
-
-        content.Children.Add(new TextBlock
-        {
-            Text = decisionNotice,
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.85
-        });
-        return new ScrollViewer
-        {
-            Content = content,
-            MaxHeight = 560,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-        };
     }
 
     private UIElement CreateApprovalCard(ApprovalRecord record)
@@ -4560,10 +4225,20 @@ public sealed partial class MainWindow : Window
         });
         details.Children.Add(new TextBlock { Text = $"Expires: {record.ExpiresAt.LocalDateTime:g}", Opacity = 0.65 });
 
+        var legacyWorkspaceEdit = record.ActionKind == ProposedActionKind.ModifyWorkspaceFiles;
+        if (legacyWorkspaceEdit)
+        {
+            details.Children.Add(new TextBlock
+            {
+                Text = "Legacy file-edit approval. This old approval/apply path has been retired. Reject this request and create a new change from Chats using the traffic-light gate. It cannot be approved here.",
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.85
+            });
+        }
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         var reject = new Button { Content = "Reject" };
         reject.Click += async (_, _) => await DecideAsync(record.ActionId, approve: false);
-        var approve = new Button { Content = "Approve exact action" };
+        var approve = new Button { Content = "Approve exact action", IsEnabled = !legacyWorkspaceEdit };
         approve.Click += async (_, _) => await DecideAsync(record.ActionId, approve: true);
         actions.Children.Add(reject);
         actions.Children.Add(approve);
@@ -4588,30 +4263,23 @@ public sealed partial class MainWindow : Window
         var isPullRequest = pendingRecord.ActionKind == ProposedActionKind.CreatePullRequest;
         var isPushCommit = pendingRecord.ActionKind == ProposedActionKind.PushCommit;
         var isWorkflowDispatch = pendingRecord.ActionKind == ProposedActionKind.DispatchWorkflow;
-        var isWorkspaceEdit = pendingRecord.ActionKind == ProposedActionKind.ModifyWorkspaceFiles;
+        var isLegacyWorkspaceEdit = pendingRecord.ActionKind == ProposedActionKind.ModifyWorkspaceFiles;
         var isGeminiInference = pendingRecord.ActionKind == ProposedActionKind.PaidProviderCall &&
             pendingRecord.Target?.StartsWith("google-gemini-api/", StringComparison.Ordinal) == true;
         var isOpenAiInference = pendingRecord.ActionKind == ProposedActionKind.PaidProviderCall &&
             pendingRecord.Target?.StartsWith("openai-api/", StringComparison.Ordinal) == true;
-        WorkspaceEditApprovalPreview? workspaceEditPreview = null;
-        if (approve && isWorkspaceEdit)
+        if (approve && isLegacyWorkspaceEdit)
         {
-            try
-            {
-                workspaceEditPreview = await _runtime.WorkspaceEditConsumption.GetPreviewAsync(
-                    pendingRecord, CancellationToken.None);
-            }
-            catch (Exception exception)
-            {
-                ShowError("Could not load the protected workspace-edit review snapshot", exception.Message);
-                return;
-            }
+            ShowError(
+                "Legacy file approval cannot be approved",
+                "This request belongs to the retired workspace-edit approval/apply workflow. Reject it, then create a new file-change proposal in Chats. The current traffic-light gate is the only supported file-edit route.");
+            return;
         }
         var dialog = new ContentDialog
         {
             XamlRoot = RootNavigation.XamlRoot,
             Title = approve
-                ? isPullRequest ? "Create this pull request?" : isPushCommit ? "Push this local commit?" : isWorkflowDispatch ? "Dispatch this workflow?" : isWorkspaceEdit ? "Approve this file-edit proposal?" : isGeminiInference ? "Send this Gemini request?" : isOpenAiInference ? "Send this OpenAI API request?" : "Approve this exact action?"
+                ? isPullRequest ? "Create this pull request?" : isPushCommit ? "Push this local commit?" : isWorkflowDispatch ? "Dispatch this workflow?" : isGeminiInference ? "Send this Gemini request?" : isOpenAiInference ? "Send this OpenAI API request?" : "Approve this exact action?"
                 : "Reject this action?",
             Content = approve
                 ? isPullRequest
@@ -4641,11 +4309,7 @@ public sealed partial class MainWindow : Window
                               "This may consume billable GitHub Actions minutes or trigger paid third-party services. The app cannot verify your quota, billing settings, or spending limits. " +
                               "Only proceed if you have checked those settings and explicitly accept any resulting charges. No workflow inputs or secrets are sent. " +
                               "If the result is unclear, inspect GitHub Actions before requesting another attempt."
-                            : isWorkspaceEdit
-                                ? CreateWorkspaceEditReviewPanel(
-                                    workspaceEditPreview!,
-                                    "Approving only records consent for these exact before/after snapshots. No file is written at this stage. After approval, the request appears in the separate approved-workspace-edits section, where you must choose Apply approved edits and confirm again. The one-use approval is consumed immediately before final worktree and file-hash checks.")
-                                : "This records approval for the exact action fingerprint in the request. It does not approve future or modified actions."
+                            : "This records approval for the exact action fingerprint in the request. It does not approve future or modified actions."
                 : "This permanently rejects the pending action. It cannot be re-approved.",
             PrimaryButtonText = approve ? "Approve" : "Reject",
             CloseButtonText = "Cancel",
@@ -4706,13 +4370,6 @@ public sealed partial class MainWindow : Window
                     StatusBar.Severity = InfoBarSeverity.Success;
                     StatusBar.Title = "Workflow dispatch accepted";
                     StatusBar.Message = "GitHub accepted the dispatch request. Check the repository's Actions tab for the run; no job completion is implied.";
-                    StatusBar.IsOpen = true;
-                }
-                else if (decision.ActionKind == ProposedActionKind.ModifyWorkspaceFiles)
-                {
-                    StatusBar.Severity = InfoBarSeverity.Success;
-                    StatusBar.Title = "Workspace edit proposal approved";
-                    StatusBar.Message = "No files were changed. The exact proposal is now listed below as approved and ready for your separate Apply confirmation.";
                     StatusBar.IsOpen = true;
                 }
                 else

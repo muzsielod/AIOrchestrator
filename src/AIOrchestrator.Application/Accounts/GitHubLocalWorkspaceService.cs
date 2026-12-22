@@ -1,7 +1,5 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using AIOrchestrator.Core.Accounts;
-using AIOrchestrator.Application.Approvals;
 using AIOrchestrator.Infrastructure.Git;
 using AIOrchestrator.Infrastructure.Execution;
 
@@ -36,15 +34,13 @@ public sealed record GitHubDisposableWorktreeInfo(
 /// GitHub repository. The Git repository metadata is the source of truth; no credentials
 /// or source contents are copied into SQLite.
 /// </summary>
-public sealed partial class GitHubLocalWorkspaceService : IWorkspaceEditPreflight, IAgentWorktreeProvider
+public sealed partial class GitHubLocalWorkspaceService : IAgentWorktreeProvider
 {
     private const int MaximumWorktrees = 64;
     private static readonly TimeSpan CloneTimeout = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan LocalCommandTimeout = TimeSpan.FromSeconds(30);
     private readonly IGitHubRepositoryCloneContext _repositoryContext;
     private readonly IGitCommandRunner _git;
-    private readonly IWorkspaceEditFileSystem _workspaceEditFileSystem;
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _workspaceEditApplyGates = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _workspaceRoot;
     private readonly StringComparison _pathComparison =
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -53,13 +49,11 @@ public sealed partial class GitHubLocalWorkspaceService : IWorkspaceEditPrefligh
         IGitHubRepositoryCloneContext repositoryContext,
         IGitCommandRunner git,
         string workspaceRoot,
-        ILocalDotnetTestRunner? dotnetTestRunner = null,
-        IWorkspaceEditFileSystem? workspaceEditFileSystem = null)
+        ILocalDotnetTestRunner? dotnetTestRunner = null)
     {
         _repositoryContext = repositoryContext ?? throw new ArgumentNullException(nameof(repositoryContext));
         _git = git ?? throw new ArgumentNullException(nameof(git));
         _dotnetTestRunner = dotnetTestRunner;
-        _workspaceEditFileSystem = workspaceEditFileSystem ?? new PhysicalWorkspaceEditFileSystem();
         ArgumentException.ThrowIfNullOrWhiteSpace(workspaceRoot);
         _workspaceRoot = Path.GetFullPath(workspaceRoot);
     }
