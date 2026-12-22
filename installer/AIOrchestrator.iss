@@ -36,10 +36,35 @@ WizardStyle=modern
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
 
+[InstallDelete]
+; Remove the obsolete Browser Bridge binaries when upgrading to Browser Workspace.
+Type: filesandordirs; Name: "{app}\BrowserBridge"
+
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[Code]
+procedure RemoveLegacyBrowserBridgeRegistration;
+begin
+  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER,
+    'Software\Google\Chrome\NativeMessagingHosts\com.muzsielod.aiorchestrator_browser_bridge');
+  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER,
+    'Software\Microsoft\Edge\NativeMessagingHosts\com.muzsielod.aiorchestrator_browser_bridge');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    RemoveLegacyBrowserBridgeRegistration;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    RemoveLegacyBrowserBridgeRegistration;
+end;
 
 [Icons]
 Name: "{autoprograms}\AI Orchestrator"; Filename: "{app}\AIOrchestrator.App.exe"
