@@ -188,110 +188,6 @@
 
 
 
-                            <StackPanel x:Name="ProjectWorkPanel" Spacing="16" Visibility="Collapsed">
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="Project work" FontSize="30" FontWeight="SemiBold" />
-                                    <TextBlock Text="Describe the complete outcome you want. One planner breaks it into work packages; AI Orchestrator assigns them to independent, verified-free LLM workers and combines their proposals."
-                                               FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
-                                         Title="Planner plans · workers implement"
-                                         Message="Copilot, when enabled, is used for one planning request only. It does not write code, launch subagents, or implement work. Actual implementation is sent to eligible Ollama and explicitly enabled OpenRouter Free models. Worker output is untrusted proposed file content; no files change until you request approval and separately apply the approved edits." />
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="18">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="Optional GitHub Copilot planner" FontSize="18" FontWeight="SemiBold" />
-                                        <TextBlock x:Name="CopilotPlannerConnectionStatusText"
-                                                   Text="Checking for the official Copilot CLI and saved account…"
-                                                   TextWrapping="Wrap" />
-                                        <TextBlock x:Name="CopilotPlannerQuotaText"
-                                                   Text="Quota has not been checked."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <Button x:Name="ConnectCopilotPlannerButton" Content="Connect with GitHub Copilot"
-                                                    Click="OnCopilotPlannerConnectClick" />
-                                            <Button x:Name="RefreshCopilotPlannerQuotaButton" Content="Refresh allowance"
-                                                    Click="OnCopilotPlannerRefreshClick" />
-                                        </StackPanel>
-                                        <HyperlinkButton Content="Open GitHub billing and additional-usage settings"
-                                                        NavigateUri="https://github.com/settings/billing"
-                                                        HorizontalAlignment="Left" />
-                                        <CheckBox x:Name="UseCopilotPlannerCheckBox"
-                                                  Content="Use GitHub Copilot for the planning step only (one request)"
-                                                  IsChecked="False"
-                                                  Checked="OnProjectPlannerModeChanged"
-                                                  Unchecked="OnProjectPlannerModeChanged" />
-                                        <CheckBox x:Name="CopilotPlannerZeroBudgetCheckBox"
-                                                  Content="I confirm this is a Copilot Free account and additional usage is set to $0"
-                                                  IsChecked="False"
-                                                  Visibility="Collapsed"
-                                                  Checked="OnCopilotPlannerZeroBudgetChanged"
-                                                  Unchecked="OnCopilotPlannerZeroBudgetChanged" />
-                                        <TextBlock Text="The Free-plan and $0-budget confirmation is session-only user attestation, not provider-verified account state. The SDK reports quota but does not expose your plan or additional-usage budget. Copilot is never assigned implementation, review, test, tool or subagent work."
-                                                   TextWrapping="Wrap" Opacity="0.75" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="18">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="Planner and worker pool" FontSize="18" FontWeight="SemiBold" />
-                                        <TextBlock Text="Choose a verified-free planner model, or enable the one-shot Copilot planner above. Workers are assigned automatically across the currently eligible provider/model catalogue, with up to three independent tasks running in parallel."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <TextBlock Text="Planner model" FontWeight="SemiBold" />
-                                        <ComboBox x:Name="ProjectPlannerModelSelector"
-                                                  PlaceholderText="Select an eligible planner model"
-                                                  SelectionChanged="OnProjectPlannerModelSelectionChanged" />
-                                        <CheckBox x:Name="ProjectOpenRouterConsentBox"
-                                                  Content="Allow verified-free OpenRouter models as optional specialists for this session"
-                                                  IsChecked="False"
-                                                  Checked="OnProjectOpenRouterConsentChanged"
-                                                  Unchecked="OnProjectOpenRouterConsentChanged" />
-                                        <TextBlock Text="When enabled, specialist questions may be sent to OpenRouter and its selected upstream model provider. Cloud consent is session-only and resets when the app closes. Only exact, verified :free models with current positive quota are eligible."
-                                                   TextWrapping="Wrap" Opacity="0.75" />
-                                        <TextBlock x:Name="ProjectWorkerPoolText"
-                                                   Text="Loading eligible worker models…"
-                                                   TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="18">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="Your project request" FontSize="18" FontWeight="SemiBold" />
-                                        <TextBox x:Name="ProjectTaskRequestBox"
-                                                 Header="What should I build or change?"
-                                                 AcceptsReturn="True" TextWrapping="Wrap"
-                                                 MinHeight="110" MaxHeight="220"
-                                                 MaxLength="16000"
-                                                 PlaceholderText="Create an Android game inspired by the classic Nokia Snake. Include gameplay, controls, scoring, menus and tests…" />
-                                        <TextBox x:Name="ProjectTaskContextBox"
-                                                 Header="Project context (optional · up to 4,000 characters)"
-                                                 AcceptsReturn="True" TextWrapping="Wrap"
-                                                 MinHeight="75" MaxHeight="150"
-                                                 MaxLength="4000"
-                                                 PlaceholderText="Architecture, requirements, existing file contents and exact SHA-256 hashes, project conventions. Do not include secrets." />
-                                        <Button Content="Use the explicitly loaded GitHub worktree context"
-                                                Click="OnUseLoadedProjectContextClick"
-                                                HorizontalAlignment="Left" />
-                                        <TextBlock Text="For an existing repository, first select a clean detached worktree in the GitHub workspace page and load only the files you explicitly choose. No repository-wide scan is performed. New-file proposals can be created without existing-file context; replacements require exact source content and SHA-256 information."
-                                                   TextWrapping="Wrap" Opacity="0.75" />
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <Button x:Name="RunProjectTaskButton"
-                                                    Content="Plan and delegate"
-                                                    Click="OnRunProjectTaskClick"
-                                                    IsEnabled="False" />
-                                            <Button x:Name="CancelProjectTaskButton"
-                                                    Content="Cancel"
-                                                    Click="OnCancelProjectTaskClick"
-                                                    IsEnabled="False" />
-                                        </StackPanel>
-                                        <TextBlock x:Name="ProjectTaskStatusText"
-                                                   Text="Ready. Select an eligible planner and ensure at least one verified-free worker is available."
-                                                   TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </Border>
-                                <StackPanel x:Name="ProjectTaskResults" Spacing="10" />
-                            </StackPanel>
-
                             <StackPanel x:Name="ApprovalsPanel" Spacing="16" Visibility="Collapsed">
                                 <StackPanel Spacing="4">
                                     <TextBlock Text="Approval center" FontSize="30" FontWeight="SemiBold" />
@@ -617,8 +513,11 @@
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="Google Gemini Developer API" FontSize="19"
                                                    FontWeight="SemiBold" />
-                                        <TextBlock Text="Connect an API key from Google AI Studio. The key is stored in Windows Credential Manager and validated using a read-only model-list request."
+                                        <TextBlock Text="Use a Google AI Studio Gemini Developer API key. Consumer Google-account sign-in for Gemini CLI / Gemini Code Assist ended on June 18, 2026; the separate Google Cloud OAuth connection below is read-only project and billing diagnostics, not Gemini inference authentication."
                                                    TextWrapping="Wrap" Opacity="0.8" />
+                                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
+                                                 Title="No supported Gemini consumer OAuth route"
+                                                 Message="Google ended the Gemini Code Assist consumer Login-with-Google route for Gemini CLI and prohibits third-party tools from reusing that consumer OAuth. Use the supported Gemini Developer API key route here, or a separately configured Vertex AI integration. A valid API key still does not prove free-tier eligibility or remaining quota; every Gemini request requires one-use approval." />
                                         <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
                                                  Title="Inference requires one-use approval"
                                                  Message="A valid key does not prove free-tier entitlement, billing state, or remaining quota. Model costs remain Unknown. Each text request requires explicit one-use approval and may incur charges. Google may use Free-tier content to improve its products; do not send private source code unless that data-use policy is acceptable." />
@@ -695,6 +594,50 @@
                                                             NavigateUri="https://chatgpt.com/codex/settings/usage" />
                                         </StackPanel>
                                         <TextBlock Text="No API key is used by this connection. The app removes ambient OpenAI API-key variables from Codex child processes and forces ChatGPT OAuth for this isolated profile. Only a verified ChatGPT OAuth login is eligible. Your ChatGPT web conversations are not imported."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="12" Padding="20">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="GitHub Copilot account · read-only specialist" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock Text="Connect with GitHub's official Copilot CLI browser OAuth. The CLI keeps its OAuth credential in Windows Credential Manager; AI Orchestrator stores only non-secret connection metadata. Copilot is an optional read-only specialist. It receives only the bounded assignment question, has no repository, file, shell, build or test tools, and cannot apply changes."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="ConnectCopilotButton"
+                                                    Content="Connect with GitHub Copilot"
+                                                    Click="OnConnectCopilotClick" />
+                                            <Button x:Name="RefreshCopilotButton"
+                                                    Content="Check connection and allowance"
+                                                    Click="OnRefreshCopilotClick" />
+                                            <Button x:Name="ForgetCopilotButton"
+                                                    Content="Forget in AI Orchestrator"
+                                                    Click="OnForgetCopilotClick"
+                                                    IsEnabled="False" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="CopilotConnectionStatusText"
+                                                   Text="Copilot CLI connection has not been checked."
+                                                   TextWrapping="Wrap" Opacity="0.85" />
+                                        <TextBlock x:Name="CopilotQuotaText"
+                                                   Text="No Copilot chat-quota observation yet."
+                                                   TextWrapping="Wrap" Opacity="0.8" />
+                                        <CheckBox x:Name="CopilotFreePlanAttestationCheckBox"
+                                                  Content="I confirm this is a Copilot Free account and additional paid usage is disabled / set to $0"
+                                                  IsChecked="False"
+                                                  IsEnabled="False"
+                                                  Checked="OnCopilotFreePlanAttestationChanged"
+                                                  Unchecked="OnCopilotFreePlanAttestationChanged" />
+                                        <TextBlock Text="Copilot's quota response does not reveal the account plan or its additional-usage budget. This is a session-only user attestation, not provider verification. A positive chat allowance, this attestation, and a separate Chat session consent are all required before a specialist request can be sent."
+                                                   TextWrapping="Wrap" Opacity="0.75" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <HyperlinkButton Content="Install Copilot CLI"
+                                                            NavigateUri="https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli" />
+                                            <HyperlinkButton Content="Copilot usage and billing"
+                                                            NavigateUri="https://github.com/settings/billing" />
+                                            <HyperlinkButton Content="Authentication and sign-out guide"
+                                                            NavigateUri="https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli" />
+                                        </StackPanel>
+                                        <TextBlock Text="For sign-out, open the Copilot CLI and use /logout. Forgetting the account here disables Orchestrator use but intentionally does not delete the CLI's Windows Credential Manager credential or revoke the OAuth grant on GitHub."
                                                    TextWrapping="Wrap" Opacity="0.75" />
                                     </StackPanel>
                                 </Border>
@@ -1004,6 +947,14 @@
                                           Checked="OnCodexSpecialistConsentChanged"
                                           Unchecked="OnCodexSpecialistConsentChanged" />
                                 <TextBlock Text="When connected and enabled, the coordinator can ask Codex to inspect this worktree in read-only mode after substantive changes. Reviews use your ChatGPT plan allowance, are subject to its limits, and are returned directly to the coordinator. Codex never writes files."
+                                           TextWrapping="Wrap" Opacity="0.8" />
+                                <CheckBox x:Name="CopilotSpecialistConsentCheckBox"
+                                          Content="Allow GitHub Copilot as a read-only specialist for this session"
+                                          IsChecked="False"
+                                          IsEnabled="False"
+                                          Checked="OnCopilotSpecialistConsentChanged"
+                                          Unchecked="OnCopilotSpecialistConsentChanged" />
+                                <TextBlock Text="When connected, with a positive chat allowance and the Free-plan / $0-overage attestation enabled in Settings, the coordinator may send Copilot one bounded specialist question. No source tree or files are attached automatically. Its response is untrusted advice; Ollama remains the only tool-using coordinator and controls every file change."
                                            TextWrapping="Wrap" Opacity="0.8" />
                                 <CheckBox x:Name="OpenRouterCloudConsentBox"
                                           Content="Allow verified-free OpenRouter models as optional specialists for this session"

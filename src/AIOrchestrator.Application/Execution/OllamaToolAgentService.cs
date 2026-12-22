@@ -130,7 +130,8 @@ public sealed class OllamaToolAgentService
         IProjectAwareBuildTestRunner commandRunner,
         IAgentConversationCollectionStore stateStore,
         ChatTaskService chatTasks,
-        CodexCliSpecialistService codexSpecialist)
+        CodexCliSpecialistService codexSpecialist,
+        GitHubCopilotSpecialistService copilotSpecialist)
     {
         _ollama = ollama ?? throw new ArgumentNullException(nameof(ollama));
         _tools = new LocalWorktreeAgentToolExecutor(
@@ -139,6 +140,7 @@ public sealed class OllamaToolAgentService
         _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
         _tools.SetChatTaskService(chatTasks ?? throw new ArgumentNullException(nameof(chatTasks)));
         _tools.SetCodexSpecialist(codexSpecialist ?? throw new ArgumentNullException(nameof(codexSpecialist)));
+        _tools.SetCopilotSpecialist(copilotSpecialist ?? throw new ArgumentNullException(nameof(copilotSpecialist)));
     }
 
     public Task<AgentConversationSnapshot> LoadConversationAsync(CancellationToken cancellationToken) =>
@@ -785,6 +787,7 @@ internal sealed class LocalWorktreeAgentToolExecutor
     private readonly SemaphoreSlim _fileWriteGate = new(1, 1);
     private ChatTaskService? _chatTasks;
     private CodexCliSpecialistService? _codexSpecialist;
+    private GitHubCopilotSpecialistService? _copilotSpecialist;
     private Func<AgentFileChangeApprovalRequest, CancellationToken, Task<bool>>? _fileChangeApprovalHandler;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
@@ -828,6 +831,9 @@ internal sealed class LocalWorktreeAgentToolExecutor
 
     public void SetCodexSpecialist(CodexCliSpecialistService codexSpecialist) =>
         _codexSpecialist = codexSpecialist ?? throw new ArgumentNullException(nameof(codexSpecialist));
+
+    public void SetCopilotSpecialist(GitHubCopilotSpecialistService copilotSpecialist) =>
+        _copilotSpecialist = copilotSpecialist ?? throw new ArgumentNullException(nameof(copilotSpecialist));
 
     public void SetFileChangeApprovalHandler(
         Func<AgentFileChangeApprovalRequest, CancellationToken, Task<bool>> approvalHandler) =>
@@ -1353,7 +1359,7 @@ internal sealed class LocalWorktreeAgentToolExecutor
         var jobs = new List<Task<string>>();
         var nextAssignment = 0;
         var codex = _codexSpecialist;
-        if (codex is not null && codex.IsSessionConsentEnabled)
+        if (codex is not null && codex.IsSessionConsentEnabled && nextAssignment < assignments.Count)
         {
             var status = await codex.GetStatusAsync(cancellationToken).ConfigureAwait(false);
             if (status.IsConnectedWithChatGPT)
@@ -1371,6 +1377,30 @@ internal sealed class LocalWorktreeAgentToolExecutor
                 progress?.Report(new LocalAgentProgress(
                     "agent-unavailable",
                     "ChatGPT / Codex skipped: " + status.Message,
+                    "delegate_specialist_tasks", true));
+            }
+        }
+
+        var copilot = _copilotSpecialist;
+        if (copilot is not null && copilot.IsSessionConsentEnabled && nextAssignment < assignments.Count)
+        {
+            var quota = await copilot.ReadQuotaAsync(cancellationToken).ConfigureAwait(false);
+            if (quota.IsKnown && quota.RemainingRequests is > 0)
+            {
+                var assignment = assignments[nextAssignment++];
+                progress?.Report(new LocalAgentProgress(
+                    "agent-started",
+                    $"GitHub Copilot started: {assignment.Role} · read-only",
+                    "delegate_specialist_tasks"));
+                jobs.Add(RunCopilotSpecialistTaskAsync(
+                    assignment, copilot, progress, cancellationToken));
+            }
+            else
+            {
+                progress?.Report(new LocalAgentProgress(
+                    "agent-unavailable",
+                    "GitHub Copilot skipped: no positive, known chat allowance is available. " +
+                        (quota.Diagnostic ?? "No Copilot prompt was sent."),
                     "delegate_specialist_tasks", true));
             }
         }
@@ -1519,6 +1549,41 @@ internal sealed class LocalWorktreeAgentToolExecutor
                 $"ChatGPT / Codex failed: {assignment.Role}",
                 "delegate_specialist_tasks", true));
             return $"{assignment.Role} · ChatGPT / Codex\nSpecialist unavailable: " +
+                (detail.Length > 600 ? detail[..600] : detail);
+        }
+    }
+
+    private async Task<string> RunCopilotSpecialistTaskAsync(
+        SpecialistTaskAssignment assignment,
+        GitHubCopilotSpecialistService copilot,
+        IProgress<LocalAgentProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = await copilot.ReviewAsync(
+                assignment.Role, assignment.Question, cancellationToken).ConfigureAwait(false);
+            if (response.Length > 18_000)
+                response = response[..18_000] + "\n[specialist result truncated]";
+            progress?.Report(new LocalAgentProgress(
+                "agent-completed",
+                $"GitHub Copilot completed: {assignment.Role} · read-only",
+                "delegate_specialist_tasks"));
+            return $"{assignment.Role} · GitHub Copilot (account plan · read-only)\n{response}";
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            var detail = string.IsNullOrWhiteSpace(exception.Message)
+                ? exception.GetType().Name : exception.Message;
+            progress?.Report(new LocalAgentProgress(
+                "agent-error",
+                $"GitHub Copilot failed: {assignment.Role}",
+                "delegate_specialist_tasks", true));
+            return $"{assignment.Role} · GitHub Copilot\nSpecialist unavailable: " +
                 (detail.Length > 600 ? detail[..600] : detail);
         }
     }
