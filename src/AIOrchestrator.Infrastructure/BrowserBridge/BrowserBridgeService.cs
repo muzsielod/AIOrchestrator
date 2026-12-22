@@ -69,7 +69,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
         : _lastError is not null
             ? "Browser Bridge is enabled but needs attention: " + _lastError
             : IsConnected
-                ? "Connected. The browser extension has an authenticated provider tab available."
+                ? "Connected to the desktop app. Provider sign-in is checked when a chat request is sent."
                 : "Enabled; waiting for the browser extension to connect. Open or reload the unpacked extension in Chrome or Edge.";
 
     public async Task<BrowserBridgeSettings> GetSettingsAsync(CancellationToken cancellationToken = default)
