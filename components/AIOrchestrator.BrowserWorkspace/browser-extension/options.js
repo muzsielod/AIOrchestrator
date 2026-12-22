@@ -90,6 +90,8 @@ function collectSettings() {
     columns: $("columns").value,
     composerHeight: $("composer-height").value,
     gap: $("gap").value,
+    selectedProviderId: settings.selectedProviderId,
+    selectedStyleId: settings.selectedStyleId,
     styles: {
       direct: $("style-direct").value,
       technical: $("style-technical").value,

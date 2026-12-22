@@ -88,3 +88,15 @@ test("custom provider names and duplicate IDs are normalized safely", () => {
   assert.equal(normalized.providers.length, 1);
   assert.equal(normalized.providers[0].name, "Custom A");
 });
+
+test("extension manifest requests only window management, local storage and clipboard write", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const manifest = JSON.parse(fs.readFileSync(
+    path.join(__dirname, "../browser-extension/manifest.json"),
+    "utf8"
+  ));
+  assert.deepEqual(manifest.permissions, ["windows", "storage", "clipboardWrite"]);
+  assert.equal(Object.hasOwn(manifest, "host_permissions"), false);
+  assert.equal(Object.hasOwn(manifest, "content_scripts"), false);
+});
