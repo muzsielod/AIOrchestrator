@@ -99,17 +99,58 @@ public sealed partial class MainWindow : Window
         _agentRunCancellation?.Cancel();
     }
 
-    private void CompleteDeferredWindowClose()
+    private async Task CompleteDeferredWindowCloseAsync()
     {
         if (!_closeWhenAgentStops || _chatBusy)
             return;
 
+        // Verify the exact protected snapshot can be read back before closing.
+        // Any active-run checkpoint is resumable; a completed task is also safe
+        // once its final assistant message is durable.
+        try
+        {
+            if (_runtime is null)
+                throw new InvalidOperationException("The local agent runtime is unavailable.");
+
+            var snapshot = await _runtime.OllamaAgent.LoadConversationAsync(
+                _currentAgentConversationId, CancellationToken.None);
+            var hasRecoverableRun = snapshot.ActiveRun is not null;
+            var completedBeforeCancellation =
+                snapshot.ActiveRun is null &&
+                snapshot.Messages.LastOrDefault()?.Role == "assistant";
+
+            if (!hasRecoverableRun && !completedBeforeCancellation)
+            {
+                _closeWhenAgentStops = false;
+                AgentStatusText.Text = "The task stopped, but a resumable checkpoint could not be verified.";
+                StatusBar.Severity = InfoBarSeverity.Warning;
+                StatusBar.Title = "Checkpoint not verified — app kept open";
+                StatusBar.Message =
+                    "The saved conversation does not contain an active-run checkpoint or a confirmed final result. " +
+                    "AI Orchestrator has stayed open to avoid losing the task. Check local storage access and try again.";
+                StatusBar.IsOpen = true;
+                return;
+            }
+        }
+        catch (Exception exception)
+        {
+            _closeWhenAgentStops = false;
+            AgentStatusText.Text = "The task stopped, but its saved checkpoint could not be verified.";
+            StatusBar.Severity = InfoBarSeverity.Error;
+            StatusBar.Title = "Could not verify task checkpoint";
+            StatusBar.Message =
+                "AI Orchestrator has stayed open because it could not read back the protected task state. " +
+                exception.Message;
+            StatusBar.IsOpen = true;
+            return;
+        }
+
         _closeWhenAgentStops = false;
-        AgentStatusText.Text = "The interrupted task checkpoint is saved. Closing AI Orchestrator…";
+        AgentStatusText.Text = "The protected task state is verified. Closing AI Orchestrator…";
         StatusBar.Severity = InfoBarSeverity.Success;
         StatusBar.Title = "Task saved for later";
         StatusBar.Message =
-            "The latest protected conversation checkpoint is stored locally. Reopen AI Orchestrator to resume the interrupted task.";
+            "The protected conversation checkpoint was read back successfully. Reopen AI Orchestrator to resume the interrupted task.";
         StatusBar.IsOpen = true;
 
         // Let the current async event handler finish unwinding before Window.Close
@@ -4148,7 +4189,7 @@ public sealed partial class MainWindow : Window
             }
             finally
             {
-                CompleteDeferredWindowClose();
+                await CompleteDeferredWindowCloseAsync();
             }
         }
     }
@@ -4239,7 +4280,7 @@ public sealed partial class MainWindow : Window
             CancelAgentRunButton.IsEnabled = false;
             _agentRunCancellation?.Dispose();
             _agentRunCancellation = null;
-            CompleteDeferredWindowClose();
+            await CompleteDeferredWindowCloseAsync();
         }
     }
 
