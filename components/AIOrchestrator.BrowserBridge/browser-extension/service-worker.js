@@ -36,7 +36,7 @@ function connectNative() {
   } catch (error) {
     nativePort = null;
     console.warn("AIOrchestrator Browser Bridge:", error);
-    reconnectTimer = setTimeout(connectNative, 3000);
+    reconnectTimer = setTimeout(connectNative, 10000);
   }
 }
 
