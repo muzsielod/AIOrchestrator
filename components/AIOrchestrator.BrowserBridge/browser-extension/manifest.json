@@ -5,8 +5,7 @@
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuGFbC89YS14NXKI37augIsaA+Xmn5JGXYZIOyBqIYiA1IYp1pidJhzTdenbWFTgUzyxEuWiKr9Q8nwxW5L2M8SrVpEY7Xto5w3pnhQbeIOqutAL0S5CvHHUpPuCRFxQussVCuDWHufrk8XPQ8TSGQ4OdsQ8XmnKwfiKhSyLXbCPKunwQ/QQALPqO/wAAy+6ADSiEU0/Zwh0wNoM3fBY5tpD3P2B/Xv6NQFKibni++SxoTftstzfcmTjYo5RKRtVMratXkA1TEzQhZ7A+IE4+AbblXjDPCD5wNN3Q2Fi7I6RKngNIvP9ting+IZ5RenxbgXYSo57dUDzmqKYBTFhz9QIDAQAB",
   "description": "Optional local bridge between AIOrchestrator and explicitly supported web-chat accounts.",
   "permissions": [
-    "nativeMessaging",
-    "storage"
+    "nativeMessaging"
   ],
   "background": {
     "service_worker": "service-worker.js"
