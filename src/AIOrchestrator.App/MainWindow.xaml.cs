@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Windows.Storage.Pickers;
@@ -108,7 +107,6 @@ public sealed partial class MainWindow : Window
         try
         {
             _runtime ??= OrchestratorRuntime.CreateForCurrentUser();
-            await _runtime.BrowserBridge.InitializeAsync();
             _runtime.OllamaAgent.SetFileChangeApprovalHandler(RequestAgentFileChangeApprovalAsync);
             if (!_githubTokenWorkerSubscribed)
             {
@@ -187,7 +185,6 @@ public sealed partial class MainWindow : Window
         QuotaPanel.Visibility = section == "quotas" ? Visibility.Visible : Visibility.Collapsed;
         AuditPanel.Visibility = section == "audit" ? Visibility.Visible : Visibility.Collapsed;
         BackupPanel.Visibility = section == "backup" ? Visibility.Visible : Visibility.Collapsed;
-        BrowserBridgePanel.Visibility = section == "browser-bridge" ? Visibility.Visible : Visibility.Collapsed;
 
         SettingsSectionStatusText.Text = section switch
         {
@@ -199,7 +196,6 @@ public sealed partial class MainWindow : Window
             "quotas" => "Usage · inspect provider limits and remaining allowances.",
             "audit" => "Audit · review the local append-only activity record.",
             "backup" => "Backup · export or restore protected local application data.",
-            "browser-bridge" => "Browser Bridge · optional local transport for your signed-in consumer web-chat account.",
             _ => "Settings"
         };
 
@@ -221,7 +217,6 @@ public sealed partial class MainWindow : Window
         }
         if (section == "local-git") _ = RefreshLocalGitRepositoryStatusAsync();
         if (section == "quotas") _ = RefreshCopilotQuotaAsync();
-        if (section == "browser-bridge") _ = RefreshBrowserBridgePanelAsync();
     }
 
     private void OnOpenApprovalsClick(object sender, RoutedEventArgs e) =>
@@ -245,7 +240,7 @@ public sealed partial class MainWindow : Window
         var settingsSection = tag switch
         {
             "providers" or "local-git" or "setup" or "approvals" or
-                "waits" or "quotas" or "audit" or "backup" or "browser-bridge" => tag,
+                "waits" or "quotas" or "audit" or "backup" => tag,
             _ => null
         };
         if (settingsSection is null)
@@ -3713,85 +3708,6 @@ public sealed partial class MainWindow : Window
         }
     }
 
-
-    private async Task RefreshBrowserBridgePanelAsync()
-    {
-        if (_runtime is null)
-        {
-            await InitializeRuntimeAsync();
-            if (_runtime is null) return;
-        }
-
-        try
-        {
-            var settings = await _runtime.BrowserBridge.GetSettingsAsync();
-            BrowserBridgeExtensionIdBox.Text = settings.ExtensionId;
-            BrowserBridgeEnabledCheckBox.IsChecked = settings.Enabled;
-            BrowserBridgeAutomationPolicyAcknowledgementCheckBox.IsChecked = settings.AutomationPolicyAcknowledged;
-            BrowserBridgeExtensionPathText.Text = _runtime.BrowserBridge.ExtensionDirectory;
-            BrowserBridgeStatusText.Text = _runtime.BrowserBridge.StatusDescription;
-            BrowserBridgeApplyButton.Content = settings.Enabled ? "Save and apply" : "Save and enable";
-        }
-        catch (Exception exception)
-        {
-            BrowserBridgeStatusText.Text = "Could not read Browser Bridge settings: " + exception.Message;
-        }
-    }
-
-    private async void OnBrowserBridgeApplyClick(object sender, RoutedEventArgs e)
-    {
-        if (_runtime is null)
-        {
-            await InitializeRuntimeAsync();
-            if (_runtime is null) return;
-        }
-
-        BrowserBridgeApplyButton.IsEnabled = false;
-        try
-        {
-            await _runtime.BrowserBridge.ConfigureAsync(
-                BrowserBridgeEnabledCheckBox.IsChecked == true,
-                BrowserBridgeExtensionIdBox.Text,
-                BrowserBridgeAutomationPolicyAcknowledgementCheckBox.IsChecked == true,
-                CancellationToken.None);
-            await RefreshBrowserBridgePanelAsync();
-            await RefreshChatModelsAsync();
-        }
-        catch (Exception exception)
-        {
-            BrowserBridgeStatusText.Text = "Settings were not applied: " + exception.Message;
-            ShowError("Browser Bridge configuration failed", exception.Message);
-        }
-        finally
-        {
-            BrowserBridgeApplyButton.IsEnabled = true;
-        }
-    }
-
-    private async void OnBrowserBridgeRefreshClick(object sender, RoutedEventArgs e)
-    {
-        await RefreshBrowserBridgePanelAsync();
-        await RefreshChatModelsAsync();
-    }
-
-    private void OnBrowserBridgeOpenExtensionFolderClick(object sender, RoutedEventArgs e)
-    {
-        if (_runtime is null) return;
-        try
-        {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "explorer.exe",
-                Arguments = "\"" + _runtime.BrowserBridge.ExtensionDirectory + "\"",
-                UseShellExecute = true
-            });
-        }
-        catch (Exception exception)
-        {
-            ShowError("Could not open Browser Bridge extension folder", exception.Message);
-        }
-    }
-
     private async Task RefreshChatModelsAsync()
     {
         if (_runtime is null) return;
@@ -3815,6 +3731,7 @@ public sealed partial class MainWindow : Window
                     Name = model.ProviderId
                 });
             }
+
             var preferred = ChatModelSelector.Items.OfType<ComboBoxItem>()
                 .FirstOrDefault(item =>
                     string.Equals(item.Tag?.ToString(), selectedModel, StringComparison.Ordinal) &&

@@ -44,15 +44,3 @@ Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{autoprograms}\AI Orchestrator"; Filename: "{app}\AIOrchestrator.App.exe"
 Name: "{autodesktop}\AI Orchestrator"; Filename: "{app}\AIOrchestrator.App.exe"; Tasks: desktopicon
-
-[Code]
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-begin
-  if CurUninstallStep = usUninstall then
-  begin
-    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER,
-      'Software\Google\Chrome\NativeMessagingHosts\com.muzsielod.aiorchestrator_browser_bridge');
-    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER,
-      'Software\Microsoft\Edge\NativeMessagingHosts\com.muzsielod.aiorchestrator_browser_bridge');
-  end;
-end;

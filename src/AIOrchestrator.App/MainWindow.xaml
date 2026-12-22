@@ -33,7 +33,6 @@
                                 <StackPanel Orientation="Horizontal" Spacing="6" Padding="0,4"
                                             HorizontalAlignment="Left">
                                     <Button Content="Connections" Tag="providers" Click="OnSettingsSectionClick" />
-                                    <Button Content="Browser Bridge" Tag="browser-bridge" Click="OnSettingsSectionClick" />
                                     <Button Content="Local Git" Tag="local-git" Click="OnSettingsSectionClick" />
                                     <Button Content="Setup" Tag="setup" Click="OnSettingsSectionClick" />
                                     <Button Content="Approvals" Tag="approvals" Click="OnSettingsSectionClick" />
@@ -45,61 +44,6 @@
                                 <TextBlock x:Name="SettingsSectionStatusText"
                                            Text="Connections · GitHub, local Git and AI providers."
                                            Opacity="0.7" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <StackPanel x:Name="BrowserBridgePanel" Spacing="16" Visibility="Collapsed">
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="Browser Bridge" FontSize="30" FontWeight="SemiBold" />
-                                    <TextBlock Text="Optional local connection to a separate Chromium extension. It is isolated from API providers and does not change the main chat layout or automate consumer web-chat accounts."
-                                               TextWrapping="Wrap" Opacity="0.8" />
-                                </StackPanel>
-                                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
-                                         Title="Browser account transport"
-                                         Message="The extension connects only to the local AIOrchestrator transport. No consumer web-chat adapter is enabled because current provider terms restrict automated access or output extraction. No website messages are sent by this build." />
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="20">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="1 · Load the extension once" FontSize="19" FontWeight="SemiBold" />
-                                        <TextBlock Text="Open the extension folder below. In Chrome, visit chrome://extensions; in Edge, visit edge://extensions. Turn on Developer mode, choose Load unpacked, and select this folder. No provider adapter is currently enabled. Provider adapters will be added only when the provider explicitly permits this automation."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <TextBlock x:Name="BrowserBridgeExtensionPathText"
-                                                   Text="Extension folder is not available."
-                                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                                        <Button Content="Open extension folder"
-                                                Click="OnBrowserBridgeOpenExtensionFolderClick"
-                                                HorizontalAlignment="Left" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="20">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="2 · Register the browser connection" FontSize="19" FontWeight="SemiBold" />
-                                        <TextBlock Text="The extension has a pinned public identity so Chrome and Edge use the same ID. Verify that the ID shown by the browser matches the value below. Saving writes a per-user Native Messaging registration for Chrome and Edge; no administrator privileges are required. The extension does not connect automatically: open its toolbar popup and click Connect after enabling."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <TextBox x:Name="BrowserBridgeExtensionIdBox"
-                                                 Header="Pinned Browser Bridge extension ID"
-                                                 IsReadOnly="True"
-                                                 MaxLength="32" />
-                                        <CheckBox x:Name="BrowserBridgeEnabledCheckBox"
-                                                  Content="Enable optional Browser Bridge transport"
-                                                  IsChecked="False" />
-                                        <CheckBox x:Name="BrowserBridgeAutomationPolicyAcknowledgementCheckBox"
-                                                  Content="I understand this enables only the local transport; no provider website automation is currently enabled."
-                                                  IsChecked="False" />
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Button x:Name="BrowserBridgeApplyButton"
-                                                    Content="Save and enable"
-                                                    Click="OnBrowserBridgeApplyClick" />
-                                            <Button Content="Refresh connection status"
-                                                    Click="OnBrowserBridgeRefreshClick" />
-                                        </StackPanel>
-                                        <TextBlock x:Name="BrowserBridgeStatusText"
-                                                   Text="Browser Bridge is disabled."
-                                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                                    </StackPanel>
-                                </Border>
-                                <InfoBar IsOpen="True" IsClosable="False" Severity="Warning"
-                                         Title="Prototype limitations"
-                                         Message="No consumer web-chat adapter is currently enabled. Several providers' terms expressly restrict automated access or output extraction. Do not use this transport to automate a provider unless its current terms or written permission explicitly allow it. Do not enable browser extensions on a managed work device unless your organization permits them." />
                             </StackPanel>
                             <StackPanel x:Name="LocalGitPanel" Spacing="16" Visibility="Collapsed">
                                 <StackPanel Spacing="3">
