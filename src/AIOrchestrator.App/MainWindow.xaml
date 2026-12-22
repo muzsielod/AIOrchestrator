@@ -49,7 +49,7 @@
                             <StackPanel x:Name="BrowserBridgePanel" Spacing="16" Visibility="Collapsed">
                                 <StackPanel Spacing="4">
                                     <TextBlock Text="Browser Bridge" FontSize="30" FontWeight="SemiBold" />
-                                    <TextBlock Text="Optional transport for a consumer web-chat account already signed in through Chrome or Edge. It is separate from API providers and does not change the main chat layout."
+                                    <TextBlock Text="Optional local connection to a separate Chromium extension. It is isolated from API providers and does not change the main chat layout or automate consumer web-chat accounts."
                                                TextWrapping="Wrap" Opacity="0.8" />
                                 </StackPanel>
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
