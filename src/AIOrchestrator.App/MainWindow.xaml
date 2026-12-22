@@ -54,7 +54,7 @@
                                 </StackPanel>
                                 <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
                                          Title="Browser account transport"
-                                         Message="The extension uses the normal visible ChatGPT website interface and your existing browser sign-in. It does not read passwords, website cookies, browser profile data, or session tokens. Its own extension storage is used only for temporary conversation-tab mapping. Website limits and terms still apply; no automatic retries or paid fallback are performed." />
+                                         Message="The extension uses the normal visible ChatGPT website interface and your existing browser sign-in. It does not read passwords, website cookies, browser profile data, or session tokens. Its own extension storage is used only for temporary conversation-tab mapping. Website limits and terms still apply; no automatic retries or paid fallback are performed. The app cannot verify your web-account plan; enabling requires your confirmation that this is free web-chat access." />
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="20">
                                     <StackPanel Spacing="10">
@@ -81,6 +81,9 @@
                                                  MaxLength="32" />
                                         <CheckBox x:Name="BrowserBridgeEnabledCheckBox"
                                                   Content="Enable optional Browser Bridge transport"
+                                                  IsChecked="False" />
+                                        <CheckBox x:Name="BrowserBridgeFreeAccountConsentCheckBox"
+                                                  Content="I confirm this is the provider's free web-chat access; I accept its usage limits and data policies."
                                                   IsChecked="False" />
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <Button x:Name="BrowserBridgeApplyButton"
