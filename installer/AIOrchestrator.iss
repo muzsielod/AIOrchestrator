@@ -44,3 +44,9 @@ Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{autoprograms}\AI Orchestrator"; Filename: "{app}\AIOrchestrator.App.exe"
 Name: "{autodesktop}\AI Orchestrator"; Filename: "{app}\AIOrchestrator.App.exe"; Tasks: desktopicon
+
+[UninstallRun]
+; Remove only the Browser Bridge Native Messaging registration. User settings, chat data,
+; browser profiles, and Windows Credential Manager entries remain outside the install folder.
+Filename: "{sys}\reg.exe"; Parameters: "delete ""HKCU\Software\Google\Chrome\NativeMessagingHosts\com.muzsielod.aiorchestrator_browser_bridge"" /f"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveBrowserBridgeChromeHost"
+Filename: "{sys}\reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.muzsielod.aiorchestrator_browser_bridge"" /f"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveBrowserBridgeEdgeHost"
