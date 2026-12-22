@@ -8,6 +8,8 @@
             x:Name="RootNavigation"
             Loaded="OnLoaded"
             PaneDisplayMode="Left"
+            OpenPaneLength="184"
+            CompactPaneLength="48"
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="False"
             SelectionChanged="OnNavigationSelectionChanged"
@@ -21,7 +23,7 @@
                 </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.Content>
-                <Grid Padding="32">
+                <Grid Padding="20">
                     <ScrollViewer x:Name="PageScrollViewer" VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="20">
                             <StackPanel x:Name="SettingsPanel" Spacing="12" Visibility="Collapsed">
@@ -893,204 +895,330 @@
                                            TextWrapping="Wrap" />
                             </StackPanel>
 
-                            <InfoBar x:Name="StatusBar" IsOpen="False" IsClosable="True"
-                                     Severity="Error" />
                         </StackPanel>
                     </ScrollViewer>
 <Grid x:Name="ChatPanel" Visibility="Collapsed" Background="Transparent">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="2*" MinHeight="130" />
-                                    <RowDefinition Height="3*" MinHeight="180" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <ScrollViewer Grid.Row="0" x:Name="ChatWorkspaceScroll"
-                                              VerticalScrollBarVisibility="Auto"
-                                              HorizontalScrollBarVisibility="Disabled">
-                                    <StackPanel Spacing="16">
-<StackPanel Spacing="4">
-                                    <TextBlock Text="Chat" FontSize="30" FontWeight="SemiBold" />
-                                    <TextBlock Text="Describe the work in one conversation. The local Ollama agent inspects, edits, builds and tests the selected Git worktree; eligible free providers can be added as optional specialists."
-                                               FontSize="15" Opacity="0.75" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
-                                         Title="Local-first coding agent · changes stay in your local worktree"
-                                         Message="Ollama is the tool-using controller. The app automatically chooses the smallest installed model that advertises tool-calling support. File edits and project build/test execution each require explicit authorization for the task. Cloud providers remain opt-in and limited to verified-free routes." />
-                                <CheckBox x:Name="CodexSpecialistConsentCheckBox"
-                                          Content="Allow ChatGPT / Codex to review this worktree using my ChatGPT plan (read-only)"
-                                          IsChecked="False"
-                                          Checked="OnCodexSpecialistConsentChanged"
-                                          Unchecked="OnCodexSpecialistConsentChanged" />
-                                <TextBlock Text="When connected and enabled, the coordinator can ask Codex to inspect this worktree in read-only mode after substantive changes. Reviews use your ChatGPT plan allowance, are subject to its limits, and are returned directly to the coordinator. Codex never writes files."
-                                           TextWrapping="Wrap" Opacity="0.8" />
-                                <CheckBox x:Name="CopilotSpecialistConsentCheckBox"
-                                          Content="Allow GitHub Copilot as a read-only specialist for this session"
-                                          IsChecked="False"
-                                          IsEnabled="False"
-                                          Checked="OnCopilotSpecialistConsentChanged"
-                                          Unchecked="OnCopilotSpecialistConsentChanged" />
-                                <TextBlock Text="When connected, with a positive chat allowance and the Free-plan / $0-overage attestation enabled in Settings, the coordinator may send Copilot one bounded specialist question. No source tree or files are attached automatically. Its response is untrusted advice; Ollama remains the only tool-using coordinator and controls every file change."
-                                           TextWrapping="Wrap" Opacity="0.8" />
-                                <CheckBox x:Name="OpenRouterCloudConsentBox"
-                                          Content="Allow verified-free OpenRouter models as optional specialists for this session"
-                                          IsChecked="False"
-                                          Checked="OnOpenRouterCloudConsentChanged"
-                                          Unchecked="OnOpenRouterCloudConsentChanged" />
-                                <TextBlock Text="Optional cloud use: only models whose exact free pricing, account status and live quota are verified are eligible. Enabling this may send a specialist review question summarizing your task to OpenRouter and its upstream provider; no source files are attached automatically. Never include secrets. Consent resets when the app closes; no paid or unknown-cost route is allowed."
-                                           TextWrapping="Wrap" Opacity="0.8" />
-                                
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="16">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="Project source" FontWeight="SemiBold" />
-                                        <ComboBox x:Name="AgentWorkspaceSourceSelector"
-                                                  SelectedIndex="0"
-                                                  SelectionChanged="OnAgentWorkspaceSourceSelectionChanged">
-                                            <ComboBoxItem Content="GitHub repository" Tag="github" />
-                                            <ComboBoxItem Content="Local Git repository" Tag="local-git" />
-                                        </ComboBox>
-                                        <TextBlock Text="Choose where this chat should work. Both sources use separate application-managed detached worktrees."
-                                                   TextWrapping="Wrap" Opacity="0.75" />
-                                        <TextBlock Text="Local project workspace" FontSize="19" FontWeight="SemiBold" />
-                                        <Grid ColumnSpacing="8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <ComboBox x:Name="AgentWorktreeSelector" Grid.Column="0"
-                                                      PlaceholderText="Select a local detached Git worktree"
-                                                      SelectionChanged="OnAgentWorktreeSelectionChanged" />
-                                            <Button x:Name="RefreshAgentWorkspaceButton" Grid.Column="1"
-                                                    Content="Refresh" Click="OnRefreshAgentWorkspaceClick" />
-                                            <Button x:Name="PrepareAgentWorkspaceButton" Grid.Column="2"
-                                                    Content="Prepare worktree" Click="OnPrepareAgentWorkspaceClick" />
-                                        </Grid>
-                                        <TextBlock x:Name="AgentWorkspaceStatusText"
-                                                   Text="Connect GitHub, select a repository in Settings, then prepare a local worktree."
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <Grid ColumnSpacing="8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Controller model (Auto = lightest)"
-                                                       VerticalAlignment="Center" Grid.Column="0" />
-                                            <ComboBox x:Name="AgentControllerModelSelector" Grid.Column="1"
-                                                      PlaceholderText="Auto · lightest installed tool-capable Ollama model" />
-                                        </Grid>
-                                        <TextBlock x:Name="AgentControllerModelStatusText"
-                                                   Text="Finding an installed Ollama model with function calling…"
-                                                   TextWrapping="Wrap" Opacity="0.8" />
-                                        <CheckBox x:Name="AgentEditConsentCheckBox"
-                                                  Content="Allow the agent to create and modify files in this worktree (initial confirmation once per session)"
-                                                  IsChecked="False" />
-                                        <CheckBox x:Name="AgentProjectCommandConsentCheckBox"
-                                                  Content="Allow the agent to run the detected build/test commands for this task"
-                                                  IsChecked="False" />
-                                        <TextBlock Text="File-edit permission is confirmed once per worktree for this app session; uncheck it to disable writes for an individual task. Build/test permission is confirmed separately each time because these commands execute project-defined code and may access the network. The agent cannot run arbitrary shell commands, access files outside the selected worktree, commit, push or write to GitHub."
-                                                   TextWrapping="Wrap" Opacity="0.75" />
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Button x:Name="ResumeAgentRunButton"
-                                                    Content="Resume interrupted task"
-                                                    Click="OnResumeAgentRunClick"
-                                                    IsEnabled="False" />
-                                            <Button x:Name="DiscardAgentRunButton"
-                                                    Content="Discard interrupted task"
-                                                    Click="OnDiscardAgentRunClick"
-                                                    IsEnabled="False" />
-                                            <Button x:Name="CancelAgentRunButton"
-                                                    Content="Cancel"
-                                                    Click="OnCancelAgentRunClick"
-                                                    IsEnabled="False" />
-                                        </StackPanel>
-                                        <TextBlock x:Name="AgentStatusText"
-                                                   Text="Ready · local agent idle"
-                                                   TextWrapping="Wrap" />
-                                        <TextBlock Text="Live activity" FontWeight="SemiBold" />
-                                        <TextBlock x:Name="AgentActivityText"
-                                                       FontFamily="Consolas" FontSize="12"
-                                                       TextWrapping="Wrap"
-                                                       IsTextSelectionEnabled="True"
-                                                       Text="No agent activity in this session." />
-                                    </StackPanel>
-                                </Border>
-                                <TextBlock x:Name="ChatAvailabilityText" Opacity="0.7" TextWrapping="Wrap" />
+    <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="264" />
+        <ColumnDefinition Width="14" />
+        <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
 
+    <!-- Persistent conversation sidebar -->
+    <Border Grid.Column="0"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="14"
+            Padding="14">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Spacing="3" Margin="2,2,2,14">
+                <TextBlock Text="Your workspace" FontSize="13" FontWeight="SemiBold"
+                           Opacity="0.65" />
+                <TextBlock Text="Chats" FontSize="25" FontWeight="SemiBold" />
+            </StackPanel>
+
+            <Button x:Name="NewAgentConversationButton"
+                    Grid.Row="1"
+                    Content="＋  New chat"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left"
+                    Padding="12,10"
+                    Click="OnNewAgentConversationClick"
+                    Margin="0,0,0,10" />
+
+            <Grid Grid.Row="2" ColumnSpacing="8" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="RenameAgentConversationButton"
+                        Grid.Column="0"
+                        Content="Rename"
+                        Click="OnRenameAgentConversationClick"
+                        IsEnabled="False" />
+                <Button x:Name="DeleteAgentConversationButton"
+                        Grid.Column="1"
+                        Content="Delete"
+                        Click="OnDeleteAgentConversationClick"
+                        IsEnabled="False" />
+            </Grid>
+
+            <ListView x:Name="AgentConversationList"
+                      Grid.Row="3"
+                      SelectionMode="Single"
+                      SelectionChanged="OnAgentConversationSelectionChanged"
+                      Background="Transparent"
+                      BorderThickness="0" />
+
+            <StackPanel Grid.Row="4" Spacing="6" Margin="2,12,2,2">
+                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                <TextBlock x:Name="AgentConversationListStatusText"
+                           Text="Conversations are stored locally and protected with Windows DPAPI."
+                           TextWrapping="Wrap"
+                           Opacity="0.65"
+                           FontSize="11" />
+            </StackPanel>
+        </Grid>
+    </Border>
+
+    <!-- Main conversation surface -->
+    <Grid Grid.Column="2">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="14"
+                Padding="18,14"
+                Margin="0,0,0,10">
+            <Grid ColumnSpacing="14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Text="AI Orchestrator" FontSize="23" FontWeight="SemiBold" />
+                    <TextBlock Text="A local-first coding workspace, coordinated by Ollama."
+                               Opacity="0.68" TextWrapping="Wrap" />
+                    <TextBlock x:Name="AgentStatusText"
+                               Text="Ready · local agent idle"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Opacity="0.82"
+                               TextWrapping="Wrap"
+                               Margin="0,5,0,0" />
+                    <TextBlock x:Name="ChatAvailabilityText"
+                               Opacity="0.72"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Button Grid.Column="1"
+                        Content="Workspace  ▾"
+                        VerticalAlignment="Center"
+                        Padding="14,10">
+                    <Button.Flyout>
+                        <Flyout Placement="Bottom">
+                            <ScrollViewer MaxHeight="680"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          VerticalScrollBarVisibility="Auto">
+                                <StackPanel Width="460" Spacing="12" Padding="4">
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="Conversation workspace"
+                                                   FontSize="20" FontWeight="SemiBold" />
+                                        <TextBlock Text="Choose the isolated Git worktree and local model for this chat. Each conversation remembers its own worktree."
+                                                   TextWrapping="Wrap" Opacity="0.72" />
                                     </StackPanel>
-                                </ScrollViewer>
-<Grid Grid.Row="1" ColumnSpacing="12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="240" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border Grid.Column="0"
-                                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                            CornerRadius="12" Padding="12">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock Text="Conversations" FontSize="18" FontWeight="SemiBold" />
-                                            <Button x:Name="NewAgentConversationButton"
-                                                    Content="New chat" Click="OnNewAgentConversationClick"
-                                                    HorizontalAlignment="Stretch" />
-                                            <Grid ColumnSpacing="6">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <Button x:Name="RenameAgentConversationButton"
-                                                        Content="Rename" Click="OnRenameAgentConversationClick"
-                                                        IsEnabled="False" />
-                                                <Button x:Name="DeleteAgentConversationButton"
-                                                        Grid.Column="1" Content="Delete"
-                                                        Click="OnDeleteAgentConversationClick"
-                                                        IsEnabled="False" />
-                                            </Grid>
-                                            <ListView x:Name="AgentConversationList"
-                                                      SelectionMode="Single"
-                                                      SelectionChanged="OnAgentConversationSelectionChanged"
-                                                      MaxHeight="600" />
-                                            <TextBlock x:Name="AgentConversationListStatusText"
-                                                       Text="Your conversations are stored locally and protected with Windows DPAPI."
-                                                       TextWrapping="Wrap" Opacity="0.7" FontSize="12" />
-                                        </StackPanel>
-                                    </Border>
-<Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        CornerRadius="12" Padding="14">
-                                    <ScrollViewer x:Name="ChatHistoryScroll" HorizontalScrollBarVisibility="Disabled"
-                                                  VerticalScrollBarVisibility="Auto">
-                                        <StackPanel x:Name="ChatMessages" Spacing="10">
-                                            <TextBlock Text="Select an eligible model and send a message to begin."
-                                                       Opacity="0.7" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </ScrollViewer>
-                                </Border>
-                                </Grid>
-                                <StackPanel Grid.Row="2" x:Name="ChatComposerPanel" Spacing="8">
-<StackPanel x:Name="ChatAttachmentPanel" Spacing="8">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <Button x:Name="ChatAttachFilesButton" Content="Attach text files"
-                                                Click="OnAttachFilesClick" />
-                                        <TextBlock x:Name="ChatAttachmentCountText"
-                                                   Text="No attachments · up to 5 files, 256 KiB each, 512 KiB total"
-                                                   VerticalAlignment="Center" Opacity="0.7"
-                                                   TextWrapping="Wrap" />
+
+                                    <TextBlock Text="Repository source" FontWeight="SemiBold" />
+                                    <ComboBox x:Name="AgentWorkspaceSourceSelector"
+                                              SelectedIndex="0"
+                                              SelectionChanged="OnAgentWorkspaceSourceSelectionChanged">
+                                        <ComboBoxItem Content="GitHub repository" Tag="github" />
+                                        <ComboBoxItem Content="Local Git repository" Tag="local-git" />
+                                    </ComboBox>
+
+                                    <TextBlock Text="Detached worktree" FontWeight="SemiBold" />
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="AgentWorktreeSelector"
+                                                  Grid.Column="0"
+                                                  PlaceholderText="Select a local detached Git worktree"
+                                                  SelectionChanged="OnAgentWorktreeSelectionChanged" />
+                                        <Button x:Name="RefreshAgentWorkspaceButton"
+                                                Grid.Column="1"
+                                                Content="Refresh"
+                                                Click="OnRefreshAgentWorkspaceClick" />
+                                    </Grid>
+                                    <Button x:Name="PrepareAgentWorkspaceButton"
+                                            Content="Prepare worktree"
+                                            HorizontalAlignment="Left"
+                                            Click="OnPrepareAgentWorkspaceClick" />
+                                    <TextBlock x:Name="AgentWorkspaceStatusText"
+                                               Text="Connect GitHub, select a repository in Settings, then prepare a local worktree."
+                                               TextWrapping="Wrap" Opacity="0.78" />
+
+                                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,4" />
+                                    <TextBlock Text="Controller model" FontWeight="SemiBold" />
+                                    <ComboBox x:Name="AgentControllerModelSelector"
+                                              PlaceholderText="Auto · lightest installed tool-capable Ollama model" />
+                                    <TextBlock x:Name="AgentControllerModelStatusText"
+                                               Text="Finding an installed Ollama model with function calling…"
+                                               TextWrapping="Wrap" Opacity="0.75" />
+
+                                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,4" />
+                                    <TextBlock Text="Task permissions" FontWeight="SemiBold" />
+                                    <CheckBox x:Name="AgentEditConsentCheckBox"
+                                              Content="Allow this agent to create and modify files in this worktree"
+                                              IsChecked="False" />
+                                    <CheckBox x:Name="AgentProjectCommandConsentCheckBox"
+                                              Content="Allow detected build and test commands for this task"
+                                              IsChecked="False" />
+                                    <TextBlock Text="File-edit authorization is confirmed once per worktree for this app session. Build/test authorization is separate for each task because project commands execute repository code and may access the network. The agent cannot run arbitrary shell commands or access files outside the selected worktree."
+                                               TextWrapping="Wrap" Opacity="0.72" FontSize="12" />
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button x:Name="ResumeAgentRunButton"
+                                                Content="Resume"
+                                                Click="OnResumeAgentRunClick"
+                                                IsEnabled="False" />
+                                        <Button x:Name="DiscardAgentRunButton"
+                                                Content="Discard"
+                                                Click="OnDiscardAgentRunClick"
+                                                IsEnabled="False" />
+                                        <Button x:Name="CancelAgentRunButton"
+                                                Content="Cancel run"
+                                                Click="OnCancelAgentRunClick"
+                                                IsEnabled="False" />
                                     </StackPanel>
-                                    <StackPanel x:Name="ChatAttachmentItems" Spacing="6" />
+
+                                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,4" />
+                                    <TextBlock Text="Optional read-only specialists" FontWeight="SemiBold" />
+                                    <CheckBox x:Name="CodexSpecialistConsentCheckBox"
+                                              Content="Allow ChatGPT / Codex to review this worktree using my ChatGPT plan"
+                                              IsChecked="False"
+                                              Checked="OnCodexSpecialistConsentChanged"
+                                              Unchecked="OnCodexSpecialistConsentChanged" />
+                                    <TextBlock Text="Codex can provide read-only review using your ChatGPT plan allowance. It never writes files."
+                                               TextWrapping="Wrap" Opacity="0.72" FontSize="12" />
+                                    <CheckBox x:Name="CopilotSpecialistConsentCheckBox"
+                                              Content="Allow GitHub Copilot as a read-only specialist for this session"
+                                              IsChecked="False"
+                                              IsEnabled="False"
+                                              Checked="OnCopilotSpecialistConsentChanged"
+                                              Unchecked="OnCopilotSpecialistConsentChanged" />
+                                    <TextBlock Text="Copilot requires a positive chat allowance and the Free-plan / $0-overage attestation in Settings. No source tree or files are attached automatically."
+                                               TextWrapping="Wrap" Opacity="0.72" FontSize="12" />
+                                    <CheckBox x:Name="OpenRouterCloudConsentBox"
+                                              Content="Allow verified-free OpenRouter models as optional specialists"
+                                              IsChecked="False"
+                                              Checked="OnOpenRouterCloudConsentChanged"
+                                              Unchecked="OnOpenRouterCloudConsentChanged" />
+                                    <TextBlock Text="Only exact free pricing, account status and live quota are eligible. A bounded review question may be sent to the upstream provider. No source files are attached automatically; consent resets when the app closes."
+                                               TextWrapping="Wrap" Opacity="0.72" FontSize="12" />
                                 </StackPanel>
-<Grid ColumnSpacing="10">
-<Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="ChatInput" Grid.Column="0"
-                                             AcceptsReturn="True" TextWrapping="Wrap"
-                                             MinHeight="84" MaxHeight="180"
-                                             PlaceholderText="Ask a question or describe a text-only coding task..." />
-                                    <Button x:Name="ChatSendButton" Grid.Column="1"
-                                            Content="Send" Click="OnRunAgentClick"
-                                            VerticalAlignment="Bottom" />
-                                </Grid>
-                                </StackPanel>
-                            </Grid>
+                            </ScrollViewer>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+        </Border>
+
+        <Expander Grid.Row="1"
+                  Header="Live agent activity"
+                  IsExpanded="False"
+                  Margin="0,0,0,8">
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    CornerRadius="10"
+                    Padding="10">
+                <ScrollViewer MaxHeight="116"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <TextBlock x:Name="AgentActivityText"
+                               FontFamily="Consolas"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               IsTextSelectionEnabled="True"
+                               Text="No agent activity in this session." />
+                </ScrollViewer>
+            </Border>
+        </Expander>
+
+        <Border Grid.Row="2"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="14"
+                Padding="22"
+                Margin="0,0,0,10">
+            <ScrollViewer x:Name="ChatHistoryScroll"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="ChatMessages" Spacing="12">
+                    <TextBlock Text="What would you like to work on?"
+                               FontSize="22" FontWeight="SemiBold"
+                               Opacity="0.86"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="Ask a question, describe a change, or give the coordinator a multi-step task. Ollama handles the tools; optional specialists can review when enabled."
+                               Opacity="0.68"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <Border Grid.Row="3"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="14"
+                Padding="14">
+            <StackPanel x:Name="ChatComposerPanel" Spacing="10">
+                <StackPanel x:Name="ChatAttachmentPanel" Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button x:Name="ChatAttachFilesButton"
+                                Content="Attach text files"
+                                Click="OnAttachFilesClick" />
+                        <TextBlock x:Name="ChatAttachmentCountText"
+                                   Text="No attachments · up to 5 files, 256 KiB each, 512 KiB total"
+                                   VerticalAlignment="Center"
+                                   Opacity="0.68"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel x:Name="ChatAttachmentItems" Spacing="6" />
+                </StackPanel>
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="ChatInput"
+                             Grid.Column="0"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             MinHeight="76"
+                             MaxHeight="150"
+                             PlaceholderText="Message AI Orchestrator…" />
+                    <Button x:Name="ChatSendButton"
+                            Grid.Column="1"
+                            Content="Send"
+                            MinWidth="84"
+                            MinHeight="76"
+                            Click="OnRunAgentClick"
+                            VerticalAlignment="Bottom" />
+                </Grid>
+                <TextBlock Text="Local-first by default · File edits and build/test commands require separate authorization."
+                           Opacity="0.62" FontSize="11"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Grid>
+                    <InfoBar x:Name="StatusBar"
+                             IsOpen="False"
+                             IsClosable="True"
+                             Severity="Error"
+                             MaxWidth="760"
+                             HorizontalAlignment="Right"
+                             VerticalAlignment="Bottom"
+                             Margin="12" />
                 </Grid>
             </NavigationView.Content>
         </NavigationView>
