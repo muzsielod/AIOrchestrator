@@ -243,8 +243,6 @@ public sealed class BrowserBridgeService : IAsyncDisposable
 
                 await pipe.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
                 _activePipe = pipe;
-                _connected = true;
-                _lastError = null;
                 try
                 {
                     await ReadResponsesAsync(pipe, cancellationToken).ConfigureAwait(false);
@@ -268,9 +266,10 @@ public sealed class BrowserBridgeService : IAsyncDisposable
         }
     }
 
-    private static async Task ReadResponsesAsync(Stream pipe, CancellationToken cancellationToken)
+    private async Task ReadResponsesAsync(Stream pipe, CancellationToken cancellationToken)
     {
         var header = new byte[sizeof(int)];
+        var handshakeCompleted = false;
         while (!cancellationToken.IsCancellationRequested)
         {
             await pipe.ReadExactlyAsync(header, cancellationToken).ConfigureAwait(false);
@@ -282,18 +281,43 @@ public sealed class BrowserBridgeService : IAsyncDisposable
             await pipe.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
             using var document = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 16 });
             var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object ||
-                !root.TryGetProperty("type", out var type) ||
-                type.ValueKind != JsonValueKind.String ||
-                type.GetString() != "bridge.hello" ||
-                !root.TryGetProperty("protocolVersion", out var version) ||
-                version.ValueKind != JsonValueKind.Number ||
-                version.GetInt32() != 1 ||
-                !root.TryGetProperty("extensionId", out var extensionId) ||
-                extensionId.ValueKind != JsonValueKind.String ||
-                !string.Equals(extensionId.GetString(), ExpectedExtensionId, StringComparison.Ordinal))
-                throw new InvalidDataException("The connected browser extension identity or protocol version is invalid.");
+
+            if (!handshakeCompleted)
+            {
+                if (root.ValueKind != JsonValueKind.Object ||
+                    !root.TryGetProperty("type", out var type) ||
+                    type.ValueKind != JsonValueKind.String ||
+                    type.GetString() != "bridge.hello" ||
+                    !root.TryGetProperty("protocolVersion", out var version) ||
+                    version.ValueKind != JsonValueKind.Number ||
+                    version.GetInt32() != 1 ||
+                    !root.TryGetProperty("extensionId", out var extensionId) ||
+                    extensionId.ValueKind != JsonValueKind.String ||
+                    !string.Equals(extensionId.GetString(), ExpectedExtensionId, StringComparison.Ordinal))
+                    throw new InvalidDataException("The connected browser extension identity or protocol version is invalid.");
+
+                await WriteFrameAsync(pipe, new { type = "bridge.connected", protocolVersion = 1 },
+                    cancellationToken).ConfigureAwait(false);
+                handshakeCompleted = true;
+                _connected = true;
+                _lastError = null;
+                continue;
+            }
+
+            throw new InvalidDataException("The browser extension sent an unexpected message; no provider adapter is enabled.");
         }
+    }
+
+    private static async Task WriteFrameAsync<T>(Stream stream, T message, CancellationToken cancellationToken)
+    {
+        var payload = JsonSerializer.SerializeToUtf8Bytes(message);
+        if (payload.Length is <= 0 or > 1_048_576)
+            throw new InvalidDataException("The Browser Bridge handshake response exceeds the frame limit.");
+        var header = new byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32LittleEndian(header, payload.Length);
+        await stream.WriteAsync(header, cancellationToken).ConfigureAwait(false);
+        await stream.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
+        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task StopPipeServerAsync()
