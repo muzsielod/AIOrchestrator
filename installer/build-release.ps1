@@ -80,7 +80,9 @@ if (-not (Test-Path -LiteralPath $nativeHostExecutable -PathType Leaf)) {
 if (Test-Path -LiteralPath $extensionPublishDirectory) {
     Remove-Item -LiteralPath $extensionPublishDirectory -Recurse -Force
 }
-Copy-Item -LiteralPath $extensionSourceDirectory -Destination $extensionPublishDirectory -Recurse
+New-Item -ItemType Directory -Path $extensionPublishDirectory -Force | Out-Null
+Get-ChildItem -LiteralPath $extensionSourceDirectory -Force |
+    Copy-Item -Destination $extensionPublishDirectory -Recurse -Force
 Write-Host "Browser Bridge native host and extension copied to $bridgePublishDirectory"
 
 # WinUI's compiled XAML needs the PRI resource index beside the unpackaged executable.
