@@ -4,7 +4,7 @@ Optional, separately packaged local transport between AIOrchestrator and a Chrom
 
 ## Current status
 
-The Windows named-pipe server, Native Messaging host, per-user browser registration, Settings-only activation, and installer packaging are implemented. The extension currently performs only a local connection handshake. **No consumer web-chat provider adapter is enabled.** No prompt is sent to any provider website, no provider output is extracted, and no Browser Bridge model is exposed in the Chat selector.
+The Windows named-pipe server, Native Messaging host, per-user browser registration, Settings-only activation, and installer packaging are implemented. The extension currently performs only a local connection handshake, initiated by clicking Connect in its toolbar popup. **No consumer web-chat provider adapter is enabled.** No prompt is sent to any provider website, no provider output is extracted, and no Browser Bridge model is exposed in the Chat selector.
 
 This restriction is intentional. The initial ChatGPT prototype was removed after reviewing the current provider terms. Provider-specific automation will be added only when the provider explicitly permits automated browser interaction and output extraction, or grants written permission.
 
