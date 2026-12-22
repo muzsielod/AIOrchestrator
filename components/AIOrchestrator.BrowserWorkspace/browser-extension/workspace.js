@@ -8,6 +8,7 @@ const $ = (id) => document.getElementById(id);
 let settings = Core.createDefaultSettings();
 let providerWindowIds = {};
 let workspaceWindowId = null;
+let providerShortcutsRenderId = 0;
 
 function currentScreenRect() {
   const screenInfo = window.screen;
@@ -145,6 +146,7 @@ async function dockComposer(focus) {
 }
 
 async function renderProviderShortcuts() {
+  const renderId = ++providerShortcutsRenderId;
   const container = $("provider-shortcuts");
   container.replaceChildren();
 
@@ -162,6 +164,7 @@ async function renderProviderShortcuts() {
     });
 
     const existing = await getExistingWindow(provider.id);
+    if (renderId !== providerShortcutsRenderId) return;
     button.classList.toggle("open", Boolean(existing));
     button.classList.toggle("closed", !existing);
     container.append(button);
