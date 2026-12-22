@@ -55,7 +55,7 @@ public sealed class BrowserBridgeService : IAsyncDisposable
             ? "Browser Bridge is disabled. Existing local and API providers are unaffected."
             : IsConnected
                 ? "Local transport connected. No consumer web-chat provider adapter is enabled; no website messages can be sent."
-                : "Enabled; waiting for the browser extension to connect. Open or reload the unpacked extension in Chrome or Edge.";
+                : "Enabled; waiting for you to open the extension popup and click Connect in Chrome or Edge.";
 
     public async Task<BrowserBridgeSettings> GetSettingsAsync(CancellationToken cancellationToken = default)
     {
