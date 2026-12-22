@@ -938,30 +938,6 @@
                                 <TextBlock Text="Optional cloud use: only models whose exact free pricing, account status and live quota are verified are eligible. Enabling this may send a specialist review question summarizing your task to OpenRouter and its upstream provider; no source files are attached automatically. Never include secrets. Consent resets when the app closes; no paid or unknown-cost route is allowed."
                                            TextWrapping="Wrap" Opacity="0.8" />
                                 
-                                <Grid Visibility="Collapsed" ColumnSpacing="10">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <ComboBox x:Name="ChatModelSelector" Grid.Column="0"
-                                              PlaceholderText="Select an eligible local or OpenRouter Free model"
-                                              SelectionChanged="OnChatModelSelectionChanged" />
-                                    <Button x:Name="RefreshChatModelsButton" Grid.Column="1"
-                                            Content="Refresh models" Click="OnRefreshChatModelsClick" />
-                                </Grid>
-                                <StackPanel Visibility="Collapsed" Spacing="6">
-                                    <CheckBox x:Name="OpenRouterFallbackConsentBox"
-                                              Content="Allow this exact OpenRouter Free model as a fallback if the selected local model cannot be dispatched"
-                                              IsChecked="False"
-                                              IsEnabled="False"
-                                              Checked="OnOpenRouterFallbackConsentChanged"
-                                              Unchecked="OnOpenRouterFallbackConsentChanged" />
-                                    <ComboBox x:Name="OpenRouterFallbackModelSelector"
-                                              PlaceholderText="Select the exact OpenRouter :free fallback model"
-                                              IsEnabled="False" />
-                                    <TextBlock Text="Fallback is limited to this model, and only after a proven pre-dispatch transient failure with no output. HTTP 429 never triggers provider switching; cloud rate limits require a manual retry."
-                                               TextWrapping="Wrap" Opacity="0.7" />
-                                </StackPanel>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         CornerRadius="12" Padding="16">
                                     <StackPanel Spacing="10">
