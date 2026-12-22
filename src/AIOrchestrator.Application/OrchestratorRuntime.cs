@@ -14,6 +14,7 @@ using AIOrchestrator.Infrastructure.GoogleCloud;
 using AIOrchestrator.Infrastructure.GitHub;
 using AIOrchestrator.Infrastructure.Git;
 using AIOrchestrator.Infrastructure.Execution;
+using AIOrchestrator.Infrastructure.BrowserBridge;
 using AIOrchestrator.Infrastructure.Persistence;
 using AIOrchestrator.Infrastructure.Providers;
 using AIOrchestrator.Infrastructure.Security;
@@ -62,6 +63,7 @@ public sealed class OrchestratorRuntime : IDisposable
         ILocalDotnetTestRunner dotnetTestRunner,
         string githubWorkspaceRoot)
     {
+        BrowserBridge = new BrowserBridgeService();
         Accounts = accounts;
         Secrets = secrets;
         Approvals = approvals;
@@ -142,6 +144,7 @@ public sealed class OrchestratorRuntime : IDisposable
         GitHubWorkflowDispatches = new GitHubApprovedWorkflowDispatchService(GitHubRepositories, _githubAppRepositoryClient, approvals);
     }
 
+    public BrowserBridgeService BrowserBridge { get; }
     public IProviderAccountStore Accounts { get; }
     public ISecretStore Secrets { get; }
     public IApprovalService Approvals { get; }
@@ -362,6 +365,7 @@ public sealed class OrchestratorRuntime : IDisposable
     {
         try
         {
+            await BrowserBridge.DisposeAsync().ConfigureAwait(false);
             if (WaitResumeWorker is not null)
                 await WaitResumeWorker.DisposeAsync().ConfigureAwait(false);
             await GitHubTokenRefreshWorker.DisposeAsync().ConfigureAwait(false);
